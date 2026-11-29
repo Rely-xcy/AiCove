@@ -428,6 +428,7 @@ class ResponsesStreamAccumulatorTest {
 
         val reasoningItem = JsonObject().apply {
             addProperty("type", "reasoning")
+            addProperty("id", "rs_stream_1")
             addProperty("encrypted_content", "gAAAAABtest_stream")
             add("summary", JsonArray().apply {
                 add(JsonObject().apply {
@@ -445,6 +446,8 @@ class ResponsesStreamAccumulatorTest {
         assertEquals("正文", resp.content)
         assertEquals("思考总结", resp.reasoning)
         assertTrue(resp.thinkingBlocksJson != null && resp.thinkingBlocksJson!!.contains("gAAAAABtest_stream"))
+        // 快照必须带上 reasoning item 的 id，否则回放时会被判「密文无法校验」。
+        assertTrue(resp.thinkingBlocksJson!!.contains("\"id\":\"rs_stream_1\""))
     }
 
     private fun imageItem(id: String, result: String, outputFormat: String = "png"): JsonObject =

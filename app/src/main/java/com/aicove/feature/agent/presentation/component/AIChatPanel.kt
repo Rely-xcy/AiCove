@@ -255,7 +255,10 @@ internal val ToolGroupMemberPadding = PaddingValues(start = 16.dp)
  */
 private fun AgentUIMessage.isGroupableTool(): Boolean =
     role == MessageRole.TOOL && !isCompactionFailure && !isContextSummary &&
-        !isCompactionMarker && !isBackgroundNotification && attachments.isEmpty()
+        !isCompactionMarker && !isBackgroundNotification && !isLlmFailure && attachments.isEmpty()
+
+/** 仅供测试核对分组归类，避免测试重复实现一份判定逻辑。 */
+internal fun AgentUIMessage.isGroupableToolForTest(): Boolean = isGroupableTool()
 
 /** 分组标识：取组内首条消息 id，保证一批工具调用在追加过程中 item key 稳定（不会重建导致视口跳动）。 */
 private fun toolGroupKey(first: AgentUIMessage): String = "toolgroup:${first.id}"
@@ -657,7 +660,10 @@ internal fun AgentUIMessage.isPersistentInTurn(): Boolean =
  * 轮「结果」或轮末耗时锚点——压缩摘要是 ASSISTANT 角色，不排除会顶掉真正的回复正文。
  */
 private fun AgentUIMessage.isSystemCardInTurn(): Boolean =
-    isCompactionMarker || isContextSummary || isCompactionFailure || isBackgroundNotification
+    isCompactionMarker || isContextSummary || isCompactionFailure || isBackgroundNotification || isLlmFailure
+
+/** 仅供测试核对卡片归类，避免测试重复实现一份判定逻辑。 */
+internal fun AgentUIMessage.isSystemCardInTurnForTest(): Boolean = isSystemCardInTurn()
 
 /** 能否作为一轮的「结果」：最后一条有可见正文的普通助手消息（系统卡片不算，见 [isSystemCardInTurn]）。 */
 internal fun AgentUIMessage.isResultCandidate(): Boolean =

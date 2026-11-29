@@ -2549,7 +2549,20 @@ class AIAgentViewModel @Inject constructor(
                         setRetryState(sessionId, null)
                         setKeySwitchState(sessionId, null)
                         setCompacting(sessionId, false)
-                        setAgentState(sessionId, AgentUIState.Error(describeFailure(event)))
+                        val failureText = describeFailure(event)
+                        setAgentState(sessionId, AgentUIState.Error(failureText))
+                        // 失败文案同时落库：只放内存状态的话，重开会话就只剩一条孤立提问，
+                        // 看起来像「问了没人答」。用无配对 toolCallId 的 TOOL 行承载，
+                        // buildHistory 回放时自动丢弃，不会把错误文本当模型输出回传给模型。
+                        if (failureText.isNotBlank()) {
+                            messagePersistenceUseCase.persist(
+                                sessionId,
+                                MessageRole.TOOL,
+                                failureText,
+                                toolName = LLM_FAILURE_TOOL_NAME,
+                                isError = true
+                            )
+                        }
                         // 子代理会话失败时通知父会话
                         if (isSubAgent) {
                             subagentRunCoordinator.failRun(sessionId) { event.error }

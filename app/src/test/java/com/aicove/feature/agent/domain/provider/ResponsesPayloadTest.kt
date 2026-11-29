@@ -327,8 +327,8 @@ class ResponsesPayloadTest {
 
     @Test
     fun encrypted_reasoning_snapshot_is_sent_back_when_valid() {
-        // OpenAI 官方/通用 Responses 规范：当存有包含有效 encrypted_content 的快照时，回传合法 reasoning item
-        val snapshot = """{"type":"reasoning","encrypted_content":"gAAAAABtest","summary":[{"type":"summary_text","text":"已完成分析"}]}"""
+        // OpenAI 官方/通用 Responses 规范：当存有包含有效 encrypted_content 与 id 的快照时，回传合法 reasoning item
+        val snapshot = """{"type":"reasoning","id":"rs_abc123","encrypted_content":"gAAAAABtest","summary":[{"type":"summary_text","text":"已完成分析"}]}"""
         val items = buildResponsesInput(
             systemPrompt = "",
             systemRole = "system",
@@ -342,6 +342,7 @@ class ResponsesPayloadTest {
         )
         assertEquals(2, items.size)
         assertEquals(ResponsesItem.REASONING, items[0]["type"])
+        assertEquals("rs_abc123", items[0]["id"])
         assertEquals("gAAAAABtest", items[0]["encrypted_content"])
         @Suppress("UNCHECKED_CAST")
         val summary = items[0]["summary"] as List<Map<String, Any>>
@@ -362,6 +363,26 @@ class ResponsesPayloadTest {
                     id = "a1",
                     content = "最终回复",
                     thinkingBlocksJson = invalidSnapshot
+                )
+            )
+        )
+        assertEquals(1, items.size)
+        assertEquals("assistant", items[0]["role"])
+    }
+
+    @Test
+    fun reasoning_snapshot_without_id_is_not_sent_back() {
+        // 缺 id 的密文回传会被中转/官方判为「The encrypted content ... could not be verified」，
+        // 宁可只发正文也不回放一段必被拒的 reasoning item。
+        val snapshot = """{"type":"reasoning","encrypted_content":"gAAAAABtest","summary":[]}"""
+        val items = buildResponsesInput(
+            systemPrompt = "",
+            systemRole = "system",
+            messages = listOf(
+                AgentMessage.AssistantMessage(
+                    id = "a1",
+                    content = "最终回复",
+                    thinkingBlocksJson = snapshot
                 )
             )
         )

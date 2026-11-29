@@ -342,6 +342,19 @@ class RetryPolicyTest {
     }
 
     @Test
+    fun encrypted_content_verification_failure_is_not_retriable() {
+        // 中转站对历史加密思考块验签失败：同一份历史重发多少次都一样，重试只会让用户白等。
+        val verifyFailure = IOException(
+            "a2 The encrypted content gAAA could not be verified. Reason: Encrypted content could not be decrypted or parsed. [code=30000]"
+        )
+        assertEquals(false, isRetriableNetworkError(verifyFailure))
+        // 包在外层异常里也要能识别（cause 链）。
+        assertEquals(false, isRetriableNetworkError(IllegalStateException("wrap", verifyFailure)))
+        // 普通网络异常不受影响。
+        assertEquals(true, isRetriableNetworkError(IOException("connection reset by peer")))
+    }
+
+    @Test
     fun status_code_null_for_non_http_errors() {
         assertNull(SocketTimeoutException().toRetryErrorInfo().statusCode)
         assertNull(IOException().toRetryErrorInfo().statusCode)

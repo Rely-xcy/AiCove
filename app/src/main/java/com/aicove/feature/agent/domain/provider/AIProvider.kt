@@ -54,7 +54,16 @@ data class AIResponse(
      * 元素带 base64 数据；工作流负责落盘并构造 UI 附件。其他 provider / 模型恒为空。
      */
     val images: List<AgentImage> = emptyList()
-) {
+)
+
+/**
+ * 本轮模型是否真的什么都没返回：无正文、无工具调用、无图片。
+ *
+ * 用于区分「模型确实没话可说」与「上游回了个空响应就结束」：后者以前会被当成正常完成，
+ * 本轮静默收尾——界面无回应、库里无痕迹，用户只能看到自己那句提问。
+ */
+fun AIResponse.isEmptyStream(): Boolean =
+    content.isBlank() && toolCalls.isEmpty() && images.isEmpty() {
     val isTruncated: Boolean
         get() = stopReason in TRUNCATION_STOP_REASONS
 

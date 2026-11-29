@@ -158,6 +158,9 @@ data class AgentUIMessage(
     val isContextSummary: Boolean = false,
     // 上下文压缩失败记录（TOOL 消息）：渲染为可展开的失败卡片，展示失败原因。
     val isCompactionFailure: Boolean = false,
+    // 模型调用失败记录（TOOL 消息，toolName 为 [LLM_FAILURE_TOOL_NAME]）：渲染为失败条，
+    // 让「本轮没回成」在重开会话后仍可见。
+    val isLlmFailure: Boolean = false,
     // 后台任务完成通知：参与模型上下文但不显示为普通用户气泡，渲染为轻量提示条。
     val isBackgroundNotification: Boolean = false,
     // 运行中插话（仅 USER 消息）：不开新轮头，归入当前轮内容，仍按普通用户气泡渲染。
@@ -217,6 +220,14 @@ fun splitLegacyModeReminder(content: String): Pair<String, String>? {
  * 该消息无配对 toolCallId，[MessagePersistenceUseCase.buildHistory] 回放时会自动丢弃，不进入模型上下文。
  */
 const val COMPACTION_FAILURE_TOOL_NAME = "上下文压缩"
+
+/**
+ * 模型调用失败记录的 TOOL 消息 toolName。既是落库时的标记，也是 UI 识别失败条的依据。
+ *
+ * 与 [COMPACTION_FAILURE_TOOL_NAME] 同样的机制：无配对 toolCallId，[MessagePersistenceUseCase.buildHistory]
+ * 回放时自动丢弃，不进入模型上下文；但界面能看到这条失败，不会重开会话只剩孤立提问。
+ */
+const val LLM_FAILURE_TOOL_NAME = "调用失败"
 
 /**
  * 一次会话消息查询的结果快照。

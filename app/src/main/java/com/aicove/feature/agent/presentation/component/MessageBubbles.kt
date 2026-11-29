@@ -287,6 +287,11 @@ internal fun AgentMessageItem(
         return
     }
 
+    if (message.isLlmFailure) {
+        LlmFailureBar(message)
+        return
+    }
+
     if (message.isBackgroundNotification) {
         BackgroundNotificationBar(message)
         return
@@ -698,6 +703,37 @@ private fun BackgroundNotificationBar(message: AgentUIMessage) {
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * 模型调用失败条：本轮没拿到任何内容就失败时落库的 TOOL 行，在这里以紧凑横条展示。
+ * 无配对 toolCallId，回放时被丢弃，不进模型上下文；但重开会话仍能看到失败原因。
+ */
+@Composable
+private fun LlmFailureBar(message: AgentUIMessage) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+        ChatHairline()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ChatStyle.toolRowMinHeight),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error)
+            )
+            Text(
+                text = message.content,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }

@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import com.aicove.feature.agent.presentation.AgentAttachment
 import com.aicove.feature.agent.presentation.BACKGROUND_NOTIFICATION_PREFIX
 import com.aicove.feature.agent.presentation.COMPACTION_FAILURE_TOOL_NAME
+import com.aicove.feature.agent.presentation.LLM_FAILURE_TOOL_NAME
 import com.aicove.feature.agent.presentation.MessageRole
 import com.aicove.feature.agent.presentation.AgentUIMessage
 import com.aicove.feature.agent.presentation.splitLegacyModeReminder
@@ -95,6 +96,7 @@ data class AgentMessageEntity(
             isCompactionMarker = isCompactionMarker,
             isContextSummary = isContextSummary,
             isCompactionFailure = roleEnum == MessageRole.TOOL && toolName == COMPACTION_FAILURE_TOOL_NAME,
+            isLlmFailure = roleEnum == MessageRole.TOOL && toolName == LLM_FAILURE_TOOL_NAME,
             isBackgroundNotification = roleEnum == MessageRole.USER &&
                 content.startsWith(BACKGROUND_NOTIFICATION_PREFIX),
             isInterjection = roleEnum == MessageRole.USER && isInterjection,
