@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.children
+import kotlinx.coroutines.isActive
 import com.aicove.R
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleBus
 import com.aicove.feature.agent.data.local.dao.SubagentRunDao
@@ -86,8 +88,13 @@ class AIAgentViewModelCrossWorkspaceExecutionTest {
             val scope = viewModel.viewModelScope
             // Main 必须保留到后台请求消费者退出，否则取消收尾仍可能访问已撤掉的 dispatcher。
             runBlocking {
-                withTimeout(3_000) {
-                    checkNotNull(scope.coroutineContext[Job]).cancelAndJoin()
+                val root = checkNotNull(scope.coroutineContext[Job])
+                root.cancel()
+                val finished = withTimeoutOrNull(3_000) { root.join() }
+                if (finished == null) {
+                    // 只报超时无法定位是谁不退：把还活着的子协程名字带出来。
+                    val stuck = root.children.filter { it.isActive }.joinToString("; ") { it.toString() }
+                    throw AssertionError("viewModelScope 未在 3s 内退出，残留协程：$stuck")
                 }
             }
         }
