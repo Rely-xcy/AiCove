@@ -14,6 +14,7 @@ import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.agent.domain.container.RootfsSource
 import com.aicove.feature.agent.domain.session.SessionUseCase
 import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
+import com.aicove.feature.agent.domain.workflow.AgentWorkflow
 import com.aicove.feature.terminal.domain.TerminalSessionManager
 import com.aicove.feature.terminal.domain.TerminalSessionProvider
 import com.aicove.feature.workspace.domain.FileAccessProvider
@@ -26,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -140,7 +142,11 @@ class AIAgentViewModelCrossWorkspaceExecutionTest {
             every { ctx.getSystemService(Context.POWER_SERVICE) } returns mockk<PowerManager>(relaxed = true)
         }
         return AIAgentViewModel(
-            agentWorkflow = mockk(relaxed = true),
+            agentWorkflow = mockk<AgentWorkflow>(relaxed = true) {
+                // 放行用例会真的跑完守卫之后的流水线：不把事件流打桩成空流，
+                // relaxed mock 的 Flow 会让收集协程一直挂着，收尾时 cancel 也退不出来。
+                every { executeEvents(any(), any(), any()) } returns emptyFlow()
+            },
             toolRegistry = mockk(relaxed = true),
             agentEngine = mockk(relaxed = true),
             agentMessageDao = mockk(relaxed = true),
