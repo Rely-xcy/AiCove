@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.feature.settings.presentation.component.rememberSheetFlingFix
+import com.aicove.core.theme.Spacing
 import com.aicove.feature.agent.domain.container.SshLoginKey
 import com.aicove.feature.workspace.domain.model.RemoteConnection
 import com.aicove.feature.workspace.domain.model.RemoteMount
@@ -201,12 +202,13 @@ private fun SheetSaveButton(
 @Composable
 fun AddRemoteConnectionDialog(
     initialConnection: RemoteConnection? = null,
+    requestedConnectionId: String?,
     loginKeys: List<SshLoginKey> = emptyList(),
     pendingHostKey: PendingHostKeyConfirmation? = null,
     onConfirmHostKey: () -> Unit = {},
     onRejectHostKey: () -> Unit = {},
     onDismiss: () -> Unit,
-    onAdd: (String, String, String, String, RemoteAuth, RemoteProtocol) -> Unit,
+    onSave: (String, String, String, String, RemoteAuth, RemoteProtocol, Boolean) -> Unit,
     onTestConnection: (String, String, String, RemoteAuth, RemoteProtocol, (Boolean, String) -> Unit) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -231,6 +233,13 @@ fun AddRemoteConnectionDialog(
             ?: RemoteAuth.Password("")
         else -> RemoteAuth.Password(password)
     }
+    val effectivePort = port.toIntOrNull() ?: if (protocol == RemoteProtocol.FTP) 21 else 22
+    val affectsExecution = initialConnection != null && initialConnection.id == requestedConnectionId &&
+        (host != initialConnection.host || effectivePort != initialConnection.port || protocol != initialConnection.protocol ||
+            username != initialConnection.username || when (currentAuth) {
+                is RemoteAuth.Password -> initialConnection.authType != "password" || currentAuth.password != initialConnection.password
+                is RemoteAuth.PrivateKey -> initialConnection.authType != "key" || currentAuth.privateKeyPath != initialConnection.authData
+            })
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val configuration = LocalConfiguration.current
@@ -395,12 +404,16 @@ fun AddRemoteConnectionDialog(
                 }
             }
 
+            if (affectsExecution) {
+                Text(stringResource(R.string.remote_save_execution_connection_notice),
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Spacing.lg))
+            }
             SheetSaveButton(
                 text = stringResource(if (initialConnection != null) R.string.common_save else R.string.common_add),
                 enabled = name.isNotBlank() && host.isNotBlank() && username.isNotBlank() &&
                     (protocol == RemoteProtocol.FTP || authMethod == 0 || selectedKeyId.isNotEmpty()),
                 onClick = {
-                    onAdd(name, host, port, username, currentAuth, protocol)
+                    onSave(name, host, port, username, currentAuth, protocol, affectsExecution)
                 }
             )
 

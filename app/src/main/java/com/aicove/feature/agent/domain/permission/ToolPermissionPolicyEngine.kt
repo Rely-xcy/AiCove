@@ -5,6 +5,8 @@ import com.aicove.R
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ToolCapability
+import com.aicove.feature.agent.domain.tool.root.RootCommandClassification
+import com.aicove.feature.agent.domain.tool.root.RootCommandGuard
 import com.aicove.feature.settings.data.repository.ToolSafetySettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -40,7 +42,8 @@ import javax.inject.Singleton
  * （见 StatefulAgentWorkflow 的权限闸门）把它短路掉。
  *
  * [SHIZUKU_TOOL]（Shizuku）按高危处理：无论内置白名单或已记忆规则，一律 ASK 且不可记忆；
- * AUTO 模式也不自动放行（除非已开启「禁用安全拦截」）。
+ * AUTO 模式也不自动放行（除非已开启「禁用安全拦截」）。Root 命令则由 [RootCommandGuard] 分类，
+ * 只读查询放行，状态变更与受控暂存写逐次确认，硬拒绝命令直接拒绝。
  */
 @Singleton
 class ToolPermissionPolicyEngine @Inject constructor(
@@ -53,13 +56,14 @@ class ToolPermissionPolicyEngine @Inject constructor(
         const val TAG = "ToolPermission"
 
         /** 以 `command` 参数承载 shell 命令、按命令前缀做指令级匹配的工具。 */
-        val SHELL_TOOLS = setOf("Bash", SHIZUKU_TOOL, ROOT_TOOL)
+        val SHELL_TOOLS = setOf("Bash", SHIZUKU_TOOL)
 
         /** Shizuku 工具：以 adb shell 身份直接操作宿主 Android 系统，按高危处理（一律弹窗、不可记忆）。 */
         const val SHIZUKU_TOOL = "Shizuku"
 
-        /** Root 工具：以设备 root（uid 0）直接操作宿主 Android 系统，与 Shizuku 同等对待（一律弹窗、不可记忆）。 */
+        /** Root 工具：只读按分类放行；设备状态变更与受控暂存写逐次确认且不可记忆，不可逆命令硬拒。 */
         const val ROOT_TOOL = "Root"
+        const val VSCREEN_START_TOOL = "vscreen_start"
 
         /**
          * 合并后的终端会话工具：其 `start` 动作承载 shell 命令，需走指令级前缀匹配；
@@ -144,8 +148,46 @@ class ToolPermissionPolicyEngine @Inject constructor(
 
     suspend fun evaluate(tool: AgentTool?, toolName: String, args: Map<String, JsonElement>, mode: com.aicove.feature.agent.domain.model.AgentMode): EvalResult {
         val capabilities = tool?.effectiveCapabilities(args).orEmpty()
+        if (toolName == ROOT_TOOL) {
+            val effective = rulesRepo.loadEffectiveForCurrentProject()
+            val unconfirmedLayer = when {
+                !effective.projectRulesConfirmed -> UnconfirmedLayer.PROJECT
+                !effective.globalRulesConfirmed -> UnconfirmedLayer.GLOBAL
+                else -> null
+            }
+            return evaluateRoot(
+                args,
+                effective.rules.filter { it.toolName == toolName },
+                unconfirmedLayer,
+                mode
+            )
+        }
+
         if (mode == com.aicove.feature.agent.domain.model.AgentMode.PLAN && isDangerousTool(toolName, args, capabilities)) {
             return EvalResult(Verdict.DENY, emptyList(), denyReason = context.getString(R.string.permission_plan_mode_deny))
+        }
+
+        if (toolName == VSCREEN_START_TOOL) {
+            val effective = rulesRepo.loadEffectiveForCurrentProject()
+            val rules = effective.rules.filter { it.toolName == toolName }
+            if (rules.any { it.pattern == PermissionRule.WHOLE_TOOL && it.decision == PermissionDecision.DENY }) {
+                return EvalResult(
+                    Verdict.DENY,
+                    emptyList(),
+                    denyReason = context.getString(R.string.permission_deny_tool_by_project_rule)
+                )
+            }
+            val unconfirmedLayer = when {
+                !effective.projectRulesConfirmed -> UnconfirmedLayer.PROJECT
+                !effective.globalRulesConfirmed -> UnconfirmedLayer.GLOBAL
+                else -> null
+            }
+            if (unconfirmedLayer != null) return unconfirmedRulesAsk(unconfirmedLayer)
+            return EvalResult(
+                Verdict.ASK,
+                rememberablePatterns = emptyList(),
+                rememberDisabledReason = context.getString(R.string.permission_vscreen_start_not_rememberable)
+            )
         }
 
         if (mode == com.aicove.feature.agent.domain.model.AgentMode.AUTO) {
@@ -164,14 +206,9 @@ class ToolPermissionPolicyEngine @Inject constructor(
                     }
                 }
             }
-            // Shizuku 与 Root 直接操作宿主系统（后者是 uid 0，破坏力更大），AUTO 下也不自动放行，
-            // 仍需逐次确认（除非已开启「禁用安全拦截」）。与下方 forceAsk 的判定同一口径。
-            if ((toolName == SHIZUKU_TOOL || toolName == ROOT_TOOL) && !safetyDisabled) {
-                val reason = if (toolName == ROOT_TOOL) {
-                    context.getString(R.string.permission_root_not_rememberable)
-                } else {
-                    context.getString(R.string.permission_shizuku_not_rememberable)
-                }
+            // Shizuku 直接操作宿主系统，AUTO 下也不自动放行，仍需逐次确认（除非已开启「禁用安全拦截」）。
+            if (toolName == SHIZUKU_TOOL && !safetyDisabled) {
+                val reason = context.getString(R.string.permission_shizuku_not_rememberable)
                 return EvalResult(Verdict.ASK, emptyList(), rememberDisabledReason = reason)
             }
             return EvalResult(Verdict.ALLOW, emptyList())
@@ -225,7 +262,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
                 toolName = toolName,
                 rules = rules,
                 args = args,
-                forceAsk = toolName == SHIZUKU_TOOL || toolName == ROOT_TOOL,
+                forceAsk = toolName == SHIZUKU_TOOL,
                 unconfirmedLayer = unconfirmedLayer
             )
         } else {
@@ -236,6 +273,67 @@ class ToolPermissionPolicyEngine @Inject constructor(
                 // 仍按已有规则判定，避免「远程没连上就什么都干不了」。
                 dangerous = isDangerousTool(toolName, args, capabilities),
                 unconfirmedLayer = unconfirmedLayer
+            )
+        }
+    }
+
+    private fun evaluateRoot(
+        args: Map<String, JsonElement>,
+        rules: List<PermissionRule>,
+        unconfirmedLayer: UnconfirmedLayer?,
+        mode: com.aicove.feature.agent.domain.model.AgentMode
+    ): EvalResult {
+        val command = (args["command"] as? JsonPrimitive)?.content.orEmpty()
+        val analysis = ShellCommandParser.analyze(command)
+        val deniedByPattern = rules.firstOrNull { rule ->
+            rule.decision == PermissionDecision.DENY &&
+                (rule.pattern == PermissionRule.WHOLE_TOOL ||
+                    analysis.segments.any { ShellCommandParser.matches(rule.pattern, it) })
+        }
+        if (deniedByPattern != null) {
+            val matchedCommand = if (deniedByPattern.pattern == PermissionRule.WHOLE_TOOL) {
+                command
+            } else {
+                analysis.segments.first { ShellCommandParser.matches(deniedByPattern.pattern, it) }
+                    .joinToString(" ")
+            }
+            return EvalResult(
+                Verdict.DENY,
+                emptyList(),
+                denyReason = appContext.getString(
+                    R.string.tool_command_rule_denied_detail,
+                    deniedByPattern.toCompact(),
+                    matchedCommand
+                )
+            )
+        }
+
+        val classification = RootCommandGuard.classify(command)
+        if (mode == com.aicove.feature.agent.domain.model.AgentMode.PLAN &&
+            classification != RootCommandClassification.READ_ONLY
+        ) {
+            return EvalResult(
+                Verdict.DENY,
+                emptyList(),
+                denyReason = context.getString(R.string.permission_plan_mode_deny)
+            )
+        }
+
+        return when (classification) {
+            RootCommandClassification.READ_ONLY -> EvalResult(Verdict.ALLOW, emptyList())
+            RootCommandClassification.STATE_CHANGE,
+            RootCommandClassification.STAGING_WRITE ->
+                if (unconfirmedLayer != null) unconfirmedRulesAsk(unconfirmedLayer)
+                else EvalResult(
+                    Verdict.ASK,
+                    rememberablePatterns = emptyList(),
+                    rememberDisabledReason = context.getString(R.string.permission_root_not_rememberable)
+                )
+            RootCommandClassification.HARD_DENY -> EvalResult(
+                Verdict.DENY,
+                emptyList(),
+                denyReason = RootCommandGuard.check(command)?.reason
+                    ?: RootCommandGuard.rejectionReason(command)
             )
         }
     }
@@ -527,7 +625,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
             )
         }
 
-        // 2) Shizuku / Root 高危工具：无论内置白名单或已记忆规则，一律弹窗且不可记忆。
+        // 2) Shizuku 高危工具：无论内置白名单或已记忆规则，一律弹窗且不可记忆。
         if (forceAsk) {
             val reason = if (toolName == ROOT_TOOL) {
                 context.getString(R.string.permission_root_not_rememberable)

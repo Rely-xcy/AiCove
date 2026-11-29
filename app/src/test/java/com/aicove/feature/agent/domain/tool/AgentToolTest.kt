@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.tool
 
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.feature.agent.domain.subagent.SubagentModelTier
 import com.aicove.feature.agent.domain.tool.subagent.TaskTool
 import io.mockk.mockk
@@ -83,7 +84,8 @@ class AgentToolTest {
             aiProviderRepository = mockk(relaxed = true),
             subagentTierSettings = mockk(relaxed = true),
             writeLeaseRegistry = mockk(relaxed = true),
-            appContext = mockk(relaxed = true)
+            appContext = mockk(relaxed = true),
+            environment = ExecutionEnvironment()
         )
 
         val tasksParam = taskTool.parameters["tasks"]

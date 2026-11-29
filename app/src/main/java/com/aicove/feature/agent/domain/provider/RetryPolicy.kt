@@ -220,6 +220,28 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
 )
 
 /**
+ * 服务端对历史加密思考块的确定性拒绝（如中转站回「加密内容无法校验」）。
+ * 同一份历史重发多少次结果都一样，重试只会让用户白等一整条退避；直接失败更诚实。
+ * 只看异常链上的文案，不读 errorBody——那里要被后续 enrich 重复使用。
+ */
+private val NON_RETRYABLE_MESSAGES = listOf(
+    "could not be verified",
+    "encrypted content could not be decrypted"
+)
+
+private fun Throwable.matchesNonRetryableMessage(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        val message = current.message?.lowercase()
+        if (message != null && NON_RETRYABLE_MESSAGES.any { message.contains(it) }) return true
+        current = current.cause
+        depth++
+    }
+    return false
+}
+
+/**
  * 对应 opencode 的 isTransientError，并兼容 Android 的网络异常类型。
  *
  * 除传统的 IOException 判定外，还支持 HTTP 状态码感知：
@@ -229,6 +251,8 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
  */
 fun isRetriableNetworkError(t: Throwable): Boolean {
     if (t is CancellationException) return false
+    if (isRateLimitError(t)) return false
+    if (t.matchesNonRetryableMessage()) return false
 
     if (t is StreamApiException) {
         return !NON_RETRYABLE_STREAM_CODES.contains(t.code)
@@ -262,6 +286,7 @@ private val RATE_LIMIT_STREAM_CODES = setOf(
 private val RATE_LIMIT_MESSAGES = listOf(
     "rate limit",
     "too many requests",
+    "concurrency limit exceeded",
     "http 429"
 )
 
@@ -330,10 +355,10 @@ fun Throwable.toRetryErrorInfo(): RetryErrorInfo = when {
         code() >= 500 -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR, code())
         else -> RetryErrorInfo(RetryErrorKind.UNKNOWN, code())
     }
-    this is StreamApiException -> when (code) {
-        "rate_limit_exceeded", "rate_limit_error", "insufficient_quota" -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
-        "server_is_overloaded", "overloaded" -> RetryErrorInfo(RetryErrorKind.SERVER_OVERLOADED)
-        "server_error", "internal_error" -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR)
+    isRateLimitError(this) -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
+    this is StreamApiException -> when {
+        code == "server_is_overloaded" || code == "overloaded" -> RetryErrorInfo(RetryErrorKind.SERVER_OVERLOADED)
+        code == "server_error" || code == "internal_error" -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR)
         else -> RetryErrorInfo(RetryErrorKind.UNKNOWN)
     }
     this is SocketTimeoutException || this is InterruptedIOException -> RetryErrorInfo(RetryErrorKind.TIMEOUT)

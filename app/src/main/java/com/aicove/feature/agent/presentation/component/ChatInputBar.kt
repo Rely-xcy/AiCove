@@ -104,7 +104,6 @@ import com.aicove.feature.settings.domain.model.AIProviderConfig
 import com.aicove.feature.settings.domain.model.ModelMetadata
 import com.aicove.feature.settings.domain.model.modelMetadataKey
 import com.aicove.feature.settings.domain.model.ProviderDashboardState
-import com.aicove.feature.workspace.presentation.WorkspaceViewModel
 import com.aicove.core.ui.ExpandableChevronIcon
 import com.aicove.core.ui.smoothFadeEnter
 import com.aicove.core.ui.smoothFadeExit
@@ -189,9 +188,6 @@ internal fun ChatInputBar(
     enterToSend: Boolean = false,
     onStop: () -> Unit,
     isBusy: Boolean,
-    workspaceViewModel: WorkspaceViewModel?,
-    hasRunningSessions: () -> Boolean,
-    onSwitchWorkspaceConfirmed: () -> Unit = {},
     activeProvider: AIProviderConfig?,
     providers: List<AIProviderConfig>,
     modelMetadata: Map<String, ModelMetadata>,

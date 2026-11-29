@@ -1,14 +1,20 @@
 package com.aicove.feature.agent.domain.engine
 
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 引擎调度：片段聚合顺序、异常隔离、工具去重、钩子分发。 */
@@ -108,11 +114,48 @@ class AgentEngineTest {
 
         val engine = AgentEngine(setOf(a, b, c), scope)
         engine.onTurnCompleted(ctx)
-        scope.advanceUntilIdle()
 
         assertEquals(1, a.turnCompleted)
         assertEquals(1, b.turnCompleted)
         assertEquals(1, c.turnCompleted)
+    }
+
+    @Test
+    fun onTurnCompleted_cancelsOldHookBeforePublishingNewEnvironment() = runTest {
+        val environment = ExecutionEnvironment()
+        val old = checkNotNull(environment.transition { ExecutionTargetIdentity("old", ctx.projectRoot, ExecutionBackend.LOCAL) })
+        val started = CompletableDeferred<Unit>()
+        val allowWrite = CompletableDeferred<Unit>()
+        val exited = CompletableDeferred<Unit>()
+        val writes = mutableListOf<String>()
+        val module = object : EngineModule {
+            override val id = "writer"
+            override suspend fun onTurnCompleted(ctx: EngineContext) {
+                started.complete(Unit)
+                try {
+                    allowWrite.await()
+                    writes += checkNotNull(environment.current()).identity.key
+                } finally {
+                    exited.complete(Unit)
+                }
+            }
+        }
+        val engine = AgentEngine(setOf(module), this)
+        val turn = launch { environment.withTarget(old) { engine.onTurnCompleted(ctx) } }
+        started.await()
+        var exitedBeforeSwitch = false
+        environment.transition {
+            exitedBeforeSwitch = exited.isCompleted
+            ExecutionTargetIdentity("new", "/new", ExecutionBackend.SSH)
+        }
+        allowWrite.complete(Unit)
+        advanceUntilIdle()
+        turn.join()
+
+        assertTrue(exitedBeforeSwitch)
+        assertTrue(turn.isCancelled)
+        assertEquals("new", environment.current()?.identity?.key)
+        assertTrue("旧轮的写入不能落到新环境：$writes", writes.isEmpty())
     }
 
     @Test

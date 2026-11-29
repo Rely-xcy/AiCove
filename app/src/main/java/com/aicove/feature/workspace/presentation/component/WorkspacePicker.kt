@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import compose.icons.feathericons.Trash2
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import com.aicove.R
+import kotlinx.coroutines.isActive
 
 /**
  * 顶栏的工作区选择图标按钮：点击弹出选择/新建/删除面板。
@@ -67,8 +69,6 @@ import com.aicove.R
 @Composable
 fun WorkspaceIconButton(
     viewModel: WorkspaceViewModel,
-    hasRunningSessions: () -> Boolean = { false },
-    onSwitchConfirmed: () -> Unit = {},
     modifier: Modifier = Modifier,
     iconSize: Dp = 24.dp
 ) {
@@ -86,38 +86,26 @@ fun WorkspaceIconButton(
         )
     }
 
-    // 远程工作区路径/默认工作区创建失败提示：消费后清除，避免重复弹 Toast
-    val initError by viewModel.initError.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    LaunchedEffect(initError) {
-        if (initError != null) {
-            Toast.makeText(context, initError, Toast.LENGTH_LONG).show()
-            viewModel.consumeInitError()
-        }
-    }
-
     WorkspaceSelectionHost(
         visible = showSheet,
         onDismiss = { showSheet = false },
-        viewModel = viewModel,
-        hasRunningSessions = hasRunningSessions,
-        onSwitchConfirmed = onSwitchConfirmed
+        viewModel = viewModel
     )
 }
 
 /**
  * 工作区选择面板 + 切换确认弹窗的公共宿主：Chip 与 IconButton 两个入口共用，
- * 有会话运行时切换需先确认（确认回调由调用方执行停止逻辑）。
+ * 切换交由仓库等旧任务真正退出；确认弹窗本身不停止任务。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorkspaceSelectionHost(
     visible: Boolean,
     onDismiss: () -> Unit,
-    viewModel: WorkspaceViewModel,
-    hasRunningSessions: () -> Boolean,
-    onSwitchConfirmed: () -> Unit
+    viewModel: WorkspaceViewModel
 ) {
+    if (!visible) return
+    val sheetScope = rememberCoroutineScope()
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
@@ -129,13 +117,8 @@ internal fun WorkspaceSelectionHost(
     var dontShowExternalWarningAgain by remember { mutableStateOf(false) }
 
     fun select(ws: Workspace) {
-        if (hasRunningSessions()) {
-            pendingWorkspaceSelect = ws
-        } else {
-            onSwitchConfirmed()
-            viewModel.selectWorkspace(ws.name)
-            onDismiss()
-        }
+        if (!sheetScope.isActive) return
+        if (viewModel.isSelected(ws.name)) onDismiss() else pendingWorkspaceSelect = ws
     }
 
     // 添加外部本地工作区失败提示：消费后清除，避免重复弹 Toast
@@ -158,43 +141,37 @@ internal fun WorkspaceSelectionHost(
                 )
             }
             viewModel.addExternalWorkspace(uri) { created ->
-                if (created != null) {
+                if (created != null && sheetScope.isActive) {
                     Toast.makeText(
                         context,
                         context.getString(R.string.workspace_external_added, created.name),
                         Toast.LENGTH_LONG
                     ).show()
-                    onDismiss()
                     select(created)
                 }
             }
         }
     }
 
-    LaunchedEffect(visible) {
-        if (visible) viewModel.refreshAvailability()
-    }
+    LaunchedEffect(viewModel) { viewModel.refreshAvailability() }
 
-    if (visible) {
-        WorkspaceSheet(
-            workspaces = workspaces,
-            current = current,
-            isLocalMode = isLocalMode,
-            onAddExternal = {
-                if (externalWarningDismissed) folderLauncher.launch(null)
-                else showExternalWarning = true
-            },
-            onSelect = ::select,
-            onCreate = { name ->
-                viewModel.createWorkspace(name) { created ->
-                    if (created != null) select(created)
-                }
-            },
-            onDelete = { viewModel.deleteWorkspace(it.name) },
-            onStopCurrentSessions = onSwitchConfirmed,
-            onDismiss = onDismiss
-        )
-    }
+    WorkspaceSheet(
+        workspaces = workspaces,
+        current = current,
+        isLocalMode = isLocalMode,
+        onAddExternal = {
+            if (externalWarningDismissed) folderLauncher.launch(null)
+            else showExternalWarning = true
+        },
+        onSelect = ::select,
+        onCreate = { name ->
+            viewModel.createWorkspace(name) { created ->
+                if (created != null) select(created)
+            }
+        },
+        onDelete = { viewModel.deleteWorkspace(it.name) },
+        onDismiss = onDismiss
+    )
 
     if (showExternalWarning) {
         AlertDialog(
@@ -238,11 +215,15 @@ internal fun WorkspaceSelectionHost(
         AlertDialog(
             onDismissRequest = { pendingWorkspaceSelect = null },
             title = { Text(stringResource(R.string.workspace_switch)) },
-            text = { Text(stringResource(R.string.workspace_switch_confirm)) },
+            text = {
+                Column {
+                    Text(ws.name)
+                    if (viewModel.hasExecutionWork()) Text(stringResource(R.string.workspace_switch_confirm))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    onSwitchConfirmed()
-                    viewModel.selectWorkspace(ws.name)
+                    if (!viewModel.isSelected(ws.name)) viewModel.selectWorkspace(ws.name)
                     pendingWorkspaceSelect = null
                     onDismiss()
                 }) { Text(stringResource(R.string.workspace_confirm)) }
@@ -285,7 +266,6 @@ private fun WorkspaceSheet(
     onSelect: (Workspace) -> Unit,
     onCreate: (String) -> Unit,
     onDelete: (Workspace) -> Unit,
-    onStopCurrentSessions: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState()
@@ -386,7 +366,6 @@ private fun WorkspaceSheet(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (ws.name == current?.name) onStopCurrentSessions()
                     onDelete(ws)
                     pendingDelete = null
                 }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }

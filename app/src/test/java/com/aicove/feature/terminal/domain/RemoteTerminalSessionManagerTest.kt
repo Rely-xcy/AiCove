@@ -2,12 +2,17 @@ package com.aicove.feature.terminal.domain
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
 import com.aicove.feature.settings.data.repository.ExecutionMode
 import com.aicove.feature.settings.data.repository.ExecutionModeHolder
 import com.aicove.feature.workspace.data.repository.WorkspaceNotReadyException
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -45,13 +50,32 @@ class RemoteTerminalSessionManagerTest {
         coEvery { workspace.awaitCurrentPathOrNull() } returns null
         // 未落定分支会真的调用 notReadyException()，strict mock 下不 stub 直接抛 MockKException
         every { workspace.notReadyException() } returns WorkspaceNotReadyException(notReadyMessage)
-        val manager = RemoteTerminalSessionManager(context, connection, modeHolder, workspace)
+        val env = ExecutionEnvironment()
+        env.transition { ExecutionTargetIdentity("ssh-project", "/projects/app", ExecutionBackend.SSH) }
+        val manager = RemoteTerminalSessionManager(context, connection, modeHolder, workspace, env)
 
         val e = runCatching { manager.createInteractiveTab() }.exceptionOrNull()
 
         assertTrue(e is WorkspaceNotReadyException)
         assertEquals(notReadyMessage, e?.message)
+        coVerify(exactly = 1) { workspace.awaitCurrentPathOrNull() }
         assertTrue(manager.tabs.value.isEmpty())
         verify(exactly = 0) { connection.startShellSession() }
+    }
+
+    @Test
+    fun createInteractiveTab_localTarget_rejectedBeforeLookingUpWorkspaceOrStartingShell() = runBlocking {
+        val env = ExecutionEnvironment()
+        env.transition { ExecutionTargetIdentity("local-project", "/projects/app", ExecutionBackend.LOCAL) }
+        val workspace = mockk<WorkspaceRepository>()
+        val connection = mockk<RemoteSshConnection>()
+        val manager = RemoteTerminalSessionManager(context, connection, mockk<ExecutionModeHolder>(), workspace, env)
+
+        val error = runCatching { manager.createInteractiveTab() }.exceptionOrNull()
+
+        assertTrue(error is ExecutionTargetUnavailableException)
+        coVerify(exactly = 0) { workspace.awaitCurrentPathOrNull() }
+        verify(exactly = 0) { connection.startShellSession() }
+        assertTrue(manager.tabs.value.isEmpty())
     }
 }

@@ -45,6 +45,7 @@ import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import com.aicove.feature.workspace.domain.FileAccessProvider
 import com.aicove.feature.workspace.domain.PathHomeResolver
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -85,6 +86,7 @@ class BackupLoginSecretsTest {
     val tempFolder = TemporaryFolder()
 
     private lateinit var manager: BackupManagerImpl
+    private val workspace = mockk<WorkspaceRepository>(relaxed = true)
     private lateinit var filesRoot: File
     private lateinit var mcpOAuthFile: File
 
@@ -200,6 +202,7 @@ class BackupLoginSecretsTest {
         assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
         val stats = result.getOrThrow()
         assertEquals(5, stats.loginSecrets)
+        coVerify(exactly = 0) { workspace.reconfigureExecutionEnvironmentIf(any(), any()) }
         assertEquals(3, stats.undecryptableSecrets)
         assertTrue(stats.hasWrittenData)
         assertEquals("tok-123", savedCredentials.single().token)
@@ -366,7 +369,7 @@ class BackupLoginSecretsTest {
             executionModeRepository = mockk<ExecutionModeRepository>(relaxed = true),
             executionModeHolder = mockk<ExecutionModeHolder>(relaxed = true),
             remoteSshConnection = mockk<RemoteSshConnection>(relaxed = true),
-            workspaceRepository = mockk<WorkspaceRepository>(relaxed = true),
+            workspaceRepository = workspace,
             fileAccess = mockk<FileAccessProvider>(relaxed = true),
             pathHomeResolver = mockk<PathHomeResolver>(relaxed = true),
             skillRepository = mockk<SkillRepository>(relaxed = true),

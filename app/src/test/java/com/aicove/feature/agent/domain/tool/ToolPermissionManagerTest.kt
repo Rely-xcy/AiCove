@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,14 +23,21 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ToolPermissionManagerTest {
 
-    private fun req(id: String, sessionId: String) = PendingToolPermission(
+    private fun req(
+        id: String,
+        sessionId: String,
+        toolName: String = "Bash",
+        summary: String = "",
+        origin: String = PendingToolPermission.ORIGIN_CHAT
+    ) = PendingToolPermission(
         id = id,
-        toolName = "Bash",
+        toolName = toolName,
         title = "确认执行工具",
-        summary = "",
+        summary = summary,
         details = "",
         argsPreview = "",
-        sessionId = sessionId
+        sessionId = sessionId,
+        origin = origin
     )
 
     @Test
@@ -107,5 +115,143 @@ class ToolPermissionManagerTest {
 
         mgr.resolve("id1", PermissionChoice.REJECT)
         assertEquals(PermissionChoice.REJECT, d1.await())
+    }
+
+    @Test
+    fun userCanResolveChatRequestAndRootAlwaysChoiceIsRejectedWithoutCompleting() = runTest {
+        val mgr = ToolPermissionManager()
+        val normal = req("chat-call", "chat-session")
+        val normalWaiter = async { mgr.awaitApproval(normal) }
+        runCurrent()
+
+        assertTrue(mgr.resolveByUser(normal.id, PermissionChoice.ALWAYS))
+        assertEquals(PermissionChoice.ALWAYS, normalWaiter.await())
+
+        val root = req(
+            id = "root-always",
+            sessionId = "host-session",
+            toolName = "Root",
+            summary = "am force-stop com.example.app",
+            origin = PendingToolPermission.ORIGIN_HOST_APPROVAL
+        )
+        val rootWaiter = async { mgr.awaitApproval(root) }
+        runCurrent()
+
+        assertFalse(mgr.resolveByUser(root.id, PermissionChoice.ALWAYS))
+        assertTrue(rootWaiter.isActive)
+        assertEquals(root, mgr.pendingRequest.value)
+        assertTrue(mgr.resolveByUser(root.id, PermissionChoice.REJECT))
+        assertEquals(PermissionChoice.REJECT, rootWaiter.await())
+        assertFalse(mgr.consumeRootWriteApproval(root.id, root.sessionId, root.summary))
+    }
+
+    @Test
+    fun pluginActorsOnlyResolveTheirOwnOriginAndCannotResolveRoot() = runTest {
+        val mgr = ToolPermissionManager()
+        val chat = req("chat", "s-chat")
+        val chatWaiter = async { mgr.awaitApproval(chat) }
+        val plugin = req("plugin", "s-plugin", origin = PendingToolPermission.ORIGIN_PLUGIN)
+        val pluginWaiter = async { mgr.awaitApproval(plugin) }
+        val rootPlugin = req(
+            id = "plugin-root",
+            sessionId = "s-plugin-root",
+            toolName = "Root",
+            summary = "am force-stop com.example.app",
+            origin = PendingToolPermission.ORIGIN_PLUGIN
+        )
+        val rootPluginWaiter = async { mgr.awaitApproval(rootPlugin) }
+        val rootChat = req(
+            id = "chat-root",
+            sessionId = "s-chat-root",
+            toolName = "Root",
+            summary = "input tap 10 20",
+            origin = PendingToolPermission.ORIGIN_CHAT
+        )
+        val rootChatWaiter = async { mgr.awaitApproval(rootChat) }
+        runCurrent()
+
+        assertFalse(mgr.resolveByUser("plugin", PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByUser("plugin-root", PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPlugin("chat", PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPluginChat("plugin", PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPlugin("plugin-root", PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPluginChat("chat-root", PermissionChoice.ONCE))
+        assertTrue(chatWaiter.isActive)
+        assertTrue(pluginWaiter.isActive)
+        assertTrue(rootPluginWaiter.isActive)
+        assertTrue(rootChatWaiter.isActive)
+
+        assertEquals(plugin, mgr.pendingForPluginSession("s-plugin"))
+        assertEquals(rootPlugin, mgr.pendingForPluginSession("s-plugin-root"))
+        assertNull(mgr.pendingForPluginSession("s-chat"))
+        assertFalse("plugin-only approval must not appear in chat UI", mgr.awaitingSessionIds.value.contains("s-plugin"))
+
+        assertTrue(mgr.resolveByPluginChat("chat", PermissionChoice.ONCE))
+        assertTrue(mgr.resolveByPlugin("plugin", PermissionChoice.ONCE))
+        assertEquals(PermissionChoice.ONCE, chatWaiter.await())
+        assertEquals(PermissionChoice.ONCE, pluginWaiter.await())
+
+        assertTrue(mgr.resolveByUser("chat-root", PermissionChoice.REJECT))
+        assertEquals(PermissionChoice.REJECT, rootChatWaiter.await())
+        // Root plugin request has no permitted plugin resolver; cancel the test waiter after verifying refusal.
+        rootPluginWaiter.cancelAndJoin()
+    }
+
+    @Test
+    fun hostApprovalIsVisibleAndRootOnceCredentialIsExactSingleUse() = runTest {
+        val mgr = ToolPermissionManager()
+        val request = req(
+            id = "host-root",
+            sessionId = "device-session",
+            toolName = "Root",
+            summary = "am force-stop com.example.app",
+            origin = PendingToolPermission.ORIGIN_HOST_APPROVAL
+        )
+        val waiter = async { mgr.awaitApproval(request) }
+        runCurrent()
+
+        assertEquals(request, mgr.pendingRequest.value)
+        assertEquals(setOf("device-session"), mgr.awaitingSessionIds.value)
+        assertFalse(mgr.resolveByPlugin(request.id, PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPluginChat(request.id, PermissionChoice.ONCE))
+        assertTrue(waiter.isActive)
+        assertTrue(mgr.resolveByUser(request.id, PermissionChoice.ONCE))
+        assertEquals(PermissionChoice.ONCE, waiter.await())
+
+        assertFalse(mgr.consumeRootWriteApproval("wrong-id", request.sessionId, request.summary))
+        assertFalse(mgr.consumeRootWriteApproval(request.id, "wrong-session", request.summary))
+        assertFalse(mgr.consumeRootWriteApproval(request.id, request.sessionId, "am force-stop com.other.app"))
+        // 同一 request id 的会话/命令失配会删除其凭证，后续即使参数正确也不能重放。
+        assertFalse(mgr.consumeRootWriteApproval(request.id, request.sessionId, request.summary))
+
+        val second = req(
+            id = "host-root-once",
+            sessionId = "device-session",
+            toolName = "Root",
+            summary = "input tap 10 20",
+            origin = PendingToolPermission.ORIGIN_CHAT
+        )
+        val secondWaiter = async { mgr.awaitApproval(second) }
+        runCurrent()
+        assertTrue(mgr.resolveByUser(second.id, PermissionChoice.ONCE))
+        assertEquals(PermissionChoice.ONCE, secondWaiter.await())
+        assertTrue(mgr.consumeRootWriteApproval(second.id, second.sessionId, second.summary))
+        assertFalse(mgr.consumeRootWriteApproval(second.id, second.sessionId, second.summary))
+
+        val commandBound = req(
+            id = "host-root-command-bound",
+            sessionId = "device-session",
+            toolName = "Root",
+            summary = "am force-stop com.example.app",
+            origin = PendingToolPermission.ORIGIN_HOST_APPROVAL
+        )
+        val commandBoundWaiter = async { mgr.awaitApproval(commandBound) }
+        runCurrent()
+        assertTrue(mgr.resolveByUser(commandBound.id, PermissionChoice.ONCE))
+        assertEquals(PermissionChoice.ONCE, commandBoundWaiter.await())
+        assertFalse(
+            mgr.consumeRootWriteApproval(commandBound.id, commandBound.sessionId, "am force-stop com.other.app")
+        )
+        assertFalse(mgr.consumeRootWriteApproval(commandBound.id, commandBound.sessionId, commandBound.summary))
     }
 }

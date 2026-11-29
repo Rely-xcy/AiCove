@@ -2,6 +2,7 @@ package com.aicove.feature.workspace.data.repository
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.feature.agent.domain.container.ConnectionState
 import com.aicove.feature.agent.domain.container.RemoteConnectionConfig
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
@@ -67,7 +68,9 @@ class WorkspaceRepositoryRemoteRootEmptyTest {
         port = 22,
         username = "deploy",
         auth = RemoteAuth.Password("secret"),
-        remoteWorkspacePath = remoteWorkspacePath
+        remoteWorkspacePath = remoteWorkspacePath,
+        profileId = "test-ssh",
+        connectionId = "022ccc43-9660-475d-b8f3-200f903b62a6"
     )
 
     private fun createRepository(
@@ -115,8 +118,9 @@ class WorkspaceRepositoryRemoteRootEmptyTest {
             // 本用例只测远程目标目录取根/短路，凭证注入开关/凭证库都不走到，relaxed mock 即可。
             credentialInjectSettings = mockk<CredentialInjectSettingsRepository>(relaxed = true),
             credentialRepository = mockk<CredentialRepository>(relaxed = true),
-            // initialize() 里会调 warmUp()，relaxed mock 让它变成空操作，不干扰对 exec 命令的断言。
-            agentHolder = mockk<RemoteAgentHolder>(relaxed = true)
+            agentHolder = mockk<RemoteAgentHolder>(relaxed = true),
+            environment = ExecutionEnvironment(),
+            routeSettings = PreparedWorkspaceRoutes(executionModeHolder, remoteSshConnection)
         )
     }
 
@@ -232,14 +236,18 @@ class WorkspaceRepositoryRemoteRootEmptyTest {
 
     @Test
     fun deleteWorkspace_targetDirIsSlash_issuesNoDeleteCommand() = runBlocking {
-        val repo = createRepository(config = config("/"))
+        val repo = createRepository(config = config("/srv/ai/code"), listing = "home\n")
+        repo.refreshAvailability()
+        assertEquals("home", repo.workspaces.value.single().name)
+        every { remoteSshConnection.config } returns config("/")
+        executedCommands.clear()
 
         repo.deleteWorkspace("home")
 
         // 旧实现下必红：拼出的 remotePath 是 "/home"，executedCommands 里会留下一条
         // `rm -rf '/home'` —— 目标是服务器根目录下的 /home，root 账号下就是真删。
         assertTrue(executedCommands.isEmpty())
-        verify(exactly = 0) { remoteSshConnection.startExecSession(any()) }
+        verify(exactly = 0) { remoteSshConnection.startExecSession(match { it.startsWith("rm -rf") }) }
     }
 
     @Test
@@ -266,7 +274,10 @@ class WorkspaceRepositoryRemoteRootEmptyTest {
     fun deleteWorkspace_configuredTargetDir_deletesUnderThatDir() = runBlocking {
         // 防的是「把空路径的短路写宽了，顺手把正常删除路径也短路掉」：
         // 正常配置下的删除命令逐字未变，删的仍是该目录下的那一个子目录。
-        val repo = createRepository(config = config("/srv/ai/code"))
+        val repo = createRepository(config = config("/srv/ai/code"), listing = "demo\n")
+        repo.refreshAvailability()
+        assertEquals("demo", repo.workspaces.value.single().name)
+        executedCommands.clear()
 
         repo.deleteWorkspace("demo")
 

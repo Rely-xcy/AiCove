@@ -4,9 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.buildRemoteWorkspaceCdCommand
+import com.aicove.feature.agent.domain.container.buildRemoteWorkspaceCommand
 import com.aicove.feature.settings.data.repository.ExecutionMode
 import com.aicove.feature.settings.data.repository.ExecutionModeHolder
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
@@ -57,7 +60,8 @@ class RemoteTerminalSessionManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val connection: RemoteSshConnection,
     private val modeHolder: ExecutionModeHolder,
-    private val workspaceRepository: WorkspaceRepository
+    private val workspaceRepository: WorkspaceRepository,
+    private val environment: ExecutionEnvironment
 ) : TerminalSessionProvider {
 
     private val _tabs = MutableStateFlow<List<TerminalTab>>(emptyList())
@@ -73,11 +77,6 @@ class RemoteTerminalSessionManager @Inject constructor(
     override val tabFinishedEvents: SharedFlow<TabFinishedEvent> = _tabFinishedEvents.asSharedFlow()
 
     private val idCounter = AtomicInteger(0)
-
-    /** 标签 id → 它的 SSH shell backend。用于在会话结束时判断是「正常结束」还是「断线结束」：
-     * [SshShellBackend.closedByDisconnect] 只能从 backend 上读到。
-     */
-    private val backends = mutableMapOf<String, SshShellBackend>()
 
     /** 每个标签的原始输出有界队列，由 [tabOutput] 暴露给日志消费端。 */
     private val outputChannels = ConcurrentHashMap<String, Channel<ByteArray>>()
@@ -116,7 +115,6 @@ class RemoteTerminalSessionManager @Inject constructor(
 
     /** 新建一个交互 shell 标签并设为当前。返回新标签 id。 */
     suspend fun createInteractiveTab(): String {
-        remoteUnavailableReason()?.let { throw IllegalStateException(it) }
         return openShellTab(command = null, isBackground = false, notify = false, title = null, sourceSessionId = null).also { id ->
             _activeTabId.value = id
             FileLogger.i(TAG, "新建交互远程终端标签 $id")
@@ -129,24 +127,20 @@ class RemoteTerminalSessionManager @Inject constructor(
         notify: Boolean,
         sourceSessionId: String?
     ): String {
-        remoteUnavailableReason()?.let { throw IllegalStateException(it) }
         val id = openShellTab(
             command, isBackground = true, notify = notify, title = title,
             sourceSessionId = sourceSessionId, exitOnFinish = notify
         )
-        if (notify) monitorBackgroundExit(id)
         FileLogger.i(TAG, "后台命令标签 $id: $command")
         return id
     }
 
     /** 插件命令标签：执行完命令后退出 shell，标签保留为 Finished，由插件关闭。 */
     override suspend fun startPluginCommand(command: String, title: String?, pluginId: String): String {
-        remoteUnavailableReason()?.let { throw IllegalStateException(it) }
         val id = openShellTab(
             command, isBackground = true, notify = false, title = title,
             sourceSessionId = null, ownerPluginId = pluginId, exitOnFinish = true
         )
-        monitorBackgroundExit(id)
         FileLogger.i(TAG, "插件命令标签 $id（$pluginId）: $command")
         return id
     }
@@ -155,7 +149,7 @@ class RemoteTerminalSessionManager @Inject constructor(
         val tab = tab(id) ?: return null
         return when (val state = tab.runState) {
             is RunState.Running -> TerminalTabStatus(running = true, exitCode = null)
-            is RunState.Finished -> TerminalTabStatus(running = false, exitCode = state.exitCode)
+            is RunState.Finished -> TerminalTabStatus(running = false, exitCode = state.exitCode.takeUnless { tab.droppedByDisconnect })
         }
     }
 
@@ -171,45 +165,30 @@ class RemoteTerminalSessionManager @Inject constructor(
         sourceSessionId: String?,
         ownerPluginId: String? = null,
         exitOnFinish: Boolean = false
-    ): String {
+    ): String = environment.startTerminal(ExecutionBackend.SSH, workspaceRepository) { lease, wsPath ->
+        remoteUnavailableReason()?.let { throw IllegalStateException(it) }
         val id = nextId()
-        // 先等工作区落定（带上限）再开 shell：没落定就没有可靠的 cd 目标，
-        // 宁可直接报错，也不要留下一个停在远端 home 的标签页（窗口期不往错目录跑命令）。
-        val wsPath = workspaceRepository.awaitCurrentPathOrNull()
-            ?: throw workspaceRepository.notReadyException()
-        // sshj startSession/startShell 走网络 I/O，必须离开主线程，否则 NetworkOnMainThreadException。
-        // 但 TerminalSession 构造时会 new Handler()（绑当前线程 Looper），必须在有 Looper 的线程（主线程）构造，
-        // 所以只把 sshj channel 建立切到 IO，拿到 shell 句柄后回主线程构造 session。
-        val shell = withContext(Dispatchers.IO) {
-            connection.startShellSession().also { it.allocateDefaultPTY() }.startShell()
-        }
-        val backend = SshShellBackend(shell) { connection.isConnected() }
-        backends[id] = backend
-        val termSession = TerminalSession(TRANSCRIPT_ROWS, AppRemoteSessionClient(), backend)
-        termSession.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS)
+        val termSession = startSession(lease)
+        lease.checkStarting()
         val outputChannel = Channel<ByteArray>(OUTPUT_CHANNEL_CAPACITY, BufferOverflow.DROP_OLDEST)
         outputChannels.remove(id)?.close()
         outputChannels[id] = outputChannel
         termSession.setRawOutputListener { _, data, length ->
             outputChannel.trySend(data.copyOf(length))
         }
-        // shell 登录后默认在 home，先 cd 到当前工作区，与命令执行链路（RemoteSshEngine.buildCdCommand）保持一致：
-        // 优先 ~/workspace 符号链接，失败回退到真实工作区路径。
-        val workspaceCommand = buildRemoteWorkspaceCdCommand(wsPath)
-        if (command == null) {
-            termSession.write("$workspaceCommand || exit\n")
-        } else {
+        val init = if (command == null) "" else {
             // notify=true：命令后打印退出标记并 exit，让交互 shell 结束 → channel 关闭 →
             // onSessionFinished 触发；标记同时供 monitorBackgroundExit 解析真实退出码
             //（SSH shell 不透传退出码，waitForExit 恒返回 0）。
             // notify=false：exec /bin/sh 保活，标签可复用。
-            val init = if (notify || exitOnFinish) {
+            if (notify || exitOnFinish) {
                 "$command; ec=\$?; echo \"$EXIT_MARKER_PREFIX\$ec]\"; exit \$ec"
             } else {
                 "$command; ec=\$?; echo \"$EXIT_MARKER_PREFIX\$ec]\"; exec /bin/sh"
             }
-            termSession.write("$workspaceCommand && $init\n")
         }
+        val workspaceCommand = buildRemoteWorkspaceCommand(wsPath, init, failureMarker = "${EXIT_MARKER_PREFIX}1]")
+        termSession.write("$workspaceCommand\n")
         val tab = TerminalTab(
             id = id,
             title = title ?: nextTitle(),
@@ -222,8 +201,55 @@ class RemoteTerminalSessionManager @Inject constructor(
             runState = RunState.Running
         )
         addTab(tab)
+        if (notify || ownerPluginId != null) monitorBackgroundExit(id, lease.target)
         if (_activeTabId.value == null) _activeTabId.value = id
-        return id
+        id
+    }
+
+    private suspend fun startSession(lease: TerminalExecutionLease): TerminalSession {
+        val generation = connection.connectionGeneration
+        val connected = { connection.connectionGeneration == generation && connection.isConnected() }
+        // withContext may discard a successfully opened shell when returning to a cancelled caller.
+        var closeAbandoned: (() -> Boolean)? = null
+        try {
+            val backend = withContext(Dispatchers.IO) {
+                lease.checkStarting()
+                val channel = connection.startShellSession()
+                val closeChannel = {
+                    runCatching { channel.close() }.onFailure { FileLogger.w(TAG, "SSH channel close failed", it) }.isSuccess
+                }
+                var requestedShell = false
+                closeAbandoned = {
+                    val closed = closeChannel()
+                    (!requestedShell && closed) || !connected()
+                }
+                lease.attach { monitorScope.launch { closeChannel() } }
+                lease.checkStarting()
+                check(connected()) { "SSH connection changed" }
+                channel.allocateDefaultPTY()
+                lease.checkStarting()
+                requestedShell = true
+                val shell = channel.startShell()
+                closeAbandoned = { closeChannel(); runCatching { shell.join() }.isSuccess || !connected() }
+                val backend = SshShellBackend(shell, connected)
+                closeAbandoned = { backend.close(); backend.waitForExit(); backend.channelEndConfirmed }
+                lease.attach(backend::close)
+                backend
+            }
+            lease.checkStarting()
+            val session = TerminalSession(TRANSCRIPT_ROWS, AppRemoteSessionClient(lease, backend), backend)
+            session.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS)
+            return session
+        } catch (failure: Throwable) {
+            closeAbandoned?.let { close ->
+                lease.attach {
+                    monitorScope.launch {
+                        if (close()) lease.endpointFinished() else FileLogger.e(TAG, "SSH channel exit unconfirmed")
+                    }
+                }
+            }
+            throw failure
+        }
     }
 
     override fun sendInput(id: String, input: String, appendNewline: Boolean): Boolean {
@@ -278,7 +304,6 @@ class RemoteTerminalSessionManager @Inject constructor(
         runCatching { tab.session.finishIfRunning() }
         outputChannels.remove(id)?.close()
         tab.view = null
-        backends.remove(id)
         val remaining = _tabs.value.filterNot { it.id == id }
         _tabs.value = remaining
         if (_activeTabId.value == id) {
@@ -345,7 +370,7 @@ class RemoteTerminalSessionManager @Inject constructor(
      * 远程后台命令的退出兜底：交互式 shell channel 不保证在命令结束时及时关闭，单靠
      * onSessionFinished 可能永远收不到；轮询输出中的退出标记强制收尾（与本地实现对齐）。
      */
-    private fun monitorBackgroundExit(tabId: String) {
+    private fun monitorBackgroundExit(tabId: String, executionTarget: ActiveExecutionTarget) {
         monitorScope.launch {
             var seenMarker = false
             var lastOutputLen = -1
@@ -372,7 +397,8 @@ class RemoteTerminalSessionManager @Inject constructor(
                             _tabFinishedEvents.tryEmit(
                                 TabFinishedEvent(
                                     tab2.id, tab2.title, tab2.command, exitCode, tab2.sourceSessionId,
-                                    tailOutput = getTabOutput(tab2.id)?.takeTailLines(TAIL_LINES)
+                                    tailOutput = getTabOutput(tab2.id)?.takeTailLines(TAIL_LINES),
+                                    executionTarget = executionTarget
                                 )
                             )
                         }
@@ -400,31 +426,51 @@ class RemoteTerminalSessionManager @Inject constructor(
     }
 
     /** 远程模式的 [TerminalSessionClient] 实现，回调与本地一致。 */
-    private inner class AppRemoteSessionClient : TerminalSessionClient {
+    private inner class AppRemoteSessionClient(
+        private val lease: TerminalExecutionLease,
+        private val backend: SshShellBackend
+    ) : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
             _tabs.value.firstOrNull { it.session === changedSession }?.view?.onScreenUpdated()
         }
 
         override fun onTitleChanged(changedSession: TerminalSession) {}
         override fun onSessionFinished(finishedSession: TerminalSession) {
+            if (!backend.channelEndConfirmed) {
+                // A failed join on a live transport is not evidence; a later stop can retry on this same channel.
+                lease.attach {
+                    monitorScope.launch {
+                        backend.close()
+                        backend.waitForExit()
+                        if (backend.channelEndConfirmed) withContext(Dispatchers.Main) { onSessionFinished(finishedSession) }
+                    }
+                }
+                return
+            }
+            if (backend.closedByDisconnect) {
+                FileLogger.w(TAG, "SSH channel lost; remote process exit is unknown")
+            }
+            lease.endpointFinished()
             _tabs.value.firstOrNull { it.session === finishedSession }?.let { target ->
                 // 断线导致的结束：远程 shell 没有有意义的退出码，只看 Termux 的
                 // 「[Process completed]」分不出是用户敲了 exit 还是网断了，得看 backend 的标记。
-                val dropped = backends[target.id]?.closedByDisconnect == true
+                if (lease.stopping) {
+                    closeTab(target.id)
+                    return@let
+                }
+                val dropped = backend.closedByDisconnect
                 val exitCode = extractExitCode(getTabOutput(target.id) ?: "") ?: 0
                 target.runState = RunState.Finished(exitCode)
                 outputChannels.remove(target.id)?.close()
-                if (dropped) {
-                    target.droppedByDisconnect = true
-                    FileLogger.w(TAG, "远程 shell 因连接断开而结束: ${target.id}")
-                }
+                target.droppedByDisconnect = dropped
                 bumpRevision()
-                if (target.notifyOnExit && !target.finishedNotified) {
+                if (!dropped && target.notifyOnExit && !target.finishedNotified) {
                     target.finishedNotified = true
                     _tabFinishedEvents.tryEmit(
                         TabFinishedEvent(
                             target.id, target.title, target.command, exitCode, target.sourceSessionId,
-                            tailOutput = getTabOutput(target.id)?.takeTailLines(TAIL_LINES)
+                            tailOutput = getTabOutput(target.id)?.takeTailLines(TAIL_LINES),
+                            executionTarget = lease.target
                         )
                     )
                 }

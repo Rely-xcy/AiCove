@@ -89,6 +89,9 @@ class VirtualScreenManager @Inject constructor(
         density: Int,
         lifetimeMs: Long = DEFAULT_LIFETIME_MS
     ): Result<Screen> {
+        if (sessionId.isBlank()) {
+            return Result.failure(IllegalStateException("缺少有效会话，无法创建虚拟屏。"))
+        }
         VscreenScreenSpec.violation(width, height, density)?.let { reason ->
             return Result.failure(IllegalArgumentException(reason))
         }
@@ -101,7 +104,7 @@ class VirtualScreenManager @Inject constructor(
             if (existing != null) {
                 if (!isStale(existing)) {
                     return Result.failure(
-                        IllegalStateException("已有虚拟屏在运行（displayId=${existing.displayId}），先 vscreen_stop 再开新的。")
+                        IllegalStateException("已有虚拟屏在运行；请由其所属会话先调用 vscreen_stop。")
                     )
                 }
                 destroyLocked("建屏前发现已过期或已被系统回收", revokeSession = true)
@@ -130,11 +133,13 @@ class VirtualScreenManager @Inject constructor(
         }
     }
 
-    /** 销毁当前屏。没有屏时返回失败（调用方据此提示「本来就没开」）。 */
-    suspend fun stop(): Result<Unit> {
+    /** 销毁当前调用会话拥有且仍获授权的屏；无 caller / 非 owner 一律不触碰屏或授权。 */
+    suspend fun stop(sessionId: String?): Result<Unit> {
+        val caller = sessionId?.takeIf { it.isNotBlank() } ?: return accessDenied()
         lock.lock()
         try {
-            if (current == null) return Result.failure(IllegalStateException("当前没有存活的虚拟屏。"))
+            val screen = current ?: return accessDenied()
+            if (!isAuthorizedOwner(screen, caller)) return accessDenied()
             destroyLocked("调用方请求销毁", revokeSession = true)
             return Result.success(Unit)
         } finally {
@@ -142,11 +147,16 @@ class VirtualScreenManager @Inject constructor(
         }
     }
 
-    /** 从屏的 Surface 取一帧，编码成 PNG 落到 [target]。 */
-    fun captureFrame(target: File, maxWaitMs: Long = CAPTURE_WAIT_MS): Result<Unit> {
+    /** 从指定且已授权的屏 Surface 取一帧；操作期间持有生命周期锁，防止并发换屏。 */
+    suspend fun captureFrame(
+        sessionId: String?,
+        screen: Screen,
+        target: File,
+        maxWaitMs: Long = CAPTURE_WAIT_MS
+    ): Result<Unit> = withAuthorizedScreen(sessionId, expectedScreen = screen) { _ ->
         val active = surface
-            ?: return Result.failure(IllegalStateException("当前没有存活的虚拟屏，先调用 vscreen_start 创建。"))
-        return active.captureFrame(target, maxWaitMs)
+            ?: return@withAuthorizedScreen Result.failure(IllegalStateException("虚拟屏访问不可用。"))
+        active.captureFrame(target, maxWaitMs)
     }
 
     /**
@@ -155,27 +165,70 @@ class VirtualScreenManager @Inject constructor(
      * 定时器已经负责到点销毁，这里是第二道闸：进程被冻结时 delay 不推进、屏被系统回收时
      * 定时器也不会知道，真正要用屏（注入、取帧、读控件树）前仍要确认一次。
      */
-    suspend fun ensureAlive(): Result<Screen> {
+    suspend fun ensureAlive(sessionId: String?): Result<Screen> {
+        val caller = sessionId?.takeIf { it.isNotBlank() } ?: return accessDenied()
         lock.lock()
         try {
-            val screen = current ?: return Result.failure(IllegalStateException("当前没有存活的虚拟屏。"))
-            if (clock.nowMs() >= screen.expiresAtMs) {
-                val minutes = lifetimeMinutes(screen)
-                destroyLocked("已超过存活上限", revokeSession = true)
-                return Result.failure(
-                    IllegalStateException("虚拟屏已超过存活上限（${minutes}分钟）被自动销毁，需要时重新 vscreen_start。")
-                )
-            }
-            // 屏可能被系统回收（内存紧张）：display 对象还活着但 displayId 已无效时，视为不存在。
-            if (surface?.isValid != true) {
-                destroyLocked("display 已被系统回收", revokeSession = true)
-                return Result.failure(IllegalStateException("虚拟屏已被系统回收（display 不再有效），需要时重新 vscreen_start。"))
-            }
-            return Result.success(screen)
+            return ensureAliveLocked(caller)
         } finally {
             lock.unlock()
         }
     }
+
+    /**
+     * 在同一把生命周期锁内校验 owner + 授权 + 屏身份，并执行一次屏操作。
+     *
+     * 将可能挂起的外部操作也放在锁内，避免校验后 stop/换屏，随后把旧调用落到新屏或失效屏上。
+     */
+    suspend fun <T> withAuthorizedScreen(
+        sessionId: String?,
+        expectedScreen: Screen? = null,
+        operation: suspend (Screen) -> Result<T>
+    ): Result<T> {
+        val caller = sessionId?.takeIf { it.isNotBlank() } ?: return accessDenied()
+        lock.lock()
+        try {
+            val screen = ensureAliveLocked(caller, expectedScreen).getOrElse { return Result.failure(it) }
+            return operation(screen)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    /**
+     * 调用方必须持有 [lock]。所有屏访问先校验 caller、owner、授权与（可选）预期屏身份。
+     */
+    private fun ensureAliveLocked(caller: String, expectedScreen: Screen? = null): Result<Screen> {
+        val screen = current ?: return accessDenied()
+        if (!isAuthorizedOwner(screen, caller) || (expectedScreen != null && screen !== expectedScreen)) {
+            return accessDenied()
+        }
+        if (clock.nowMs() >= screen.expiresAtMs) {
+            val minutes = lifetimeMinutes(screen)
+            destroyLocked("已超过存活上限", revokeSession = true)
+            return Result.failure(
+                IllegalStateException("虚拟屏已超过存活上限（${minutes}分钟）被自动销毁，需要时重新 vscreen_start。")
+            )
+        }
+        // 屏可能被系统回收（内存紧张）：display 对象还活着但 displayId 已无效时，视为不存在。
+        if (surface?.isValid != true) {
+            destroyLocked("display 已被系统回收", revokeSession = true)
+            return Result.failure(IllegalStateException("虚拟屏已被系统回收，需要时重新 vscreen_start。"))
+        }
+        return Result.success(screen)
+    }
+
+    private fun isAuthorizedOwner(screen: Screen, caller: String): Boolean =
+        caller.isNotBlank() && screen.sessionId == caller && guard.isAuthorized(caller)
+
+    private fun isAuthorizedCurrentScreen(screen: Screen, sessionId: String?): Boolean {
+        val caller = sessionId?.takeIf { it.isNotBlank() } ?: return false
+        return current === screen && isAuthorizedOwner(screen, caller)
+    }
+
+    /** 无 caller / 无屏 / caller 非 owner 对外使用同一错误，避免泄露屏与所属会话信息。 */
+    private fun accessDenied(): Result<Nothing> =
+        Result.failure(IllegalStateException("无法访问虚拟屏。"))
 
     /**
      * 记下这次读到的界面指纹，供下一次注入当对照。
@@ -183,8 +236,8 @@ class VirtualScreenManager @Inject constructor(
      * 只有「读的就是当前这块屏」时才记账：并发里可能有旧屏的读树结果晚到，
      * 记下来会让下一次注入拿上一块屏的界面当对照。
      */
-    fun rememberTreeSnapshot(screen: Screen, snapshot: UiTreeSnapshot) {
-        if (current !== screen) return
+    fun rememberTreeSnapshot(screen: Screen, sessionId: String?, snapshot: UiTreeSnapshot) {
+        if (!isAuthorizedCurrentScreen(screen, sessionId)) return
         treeSnapshot = TreeSnapshotEntry(screen, snapshot)
     }
 
@@ -194,15 +247,19 @@ class VirtualScreenManager @Inject constructor(
      * 比的是屏对象身份而不是 displayId：displayId 在旧屏释放后可能被系统重新分配，
      * 用编号比会把旧屏的树当成新屏的对照。
      */
-    fun recentTreeSnapshot(screen: Screen): UiTreeSnapshot? =
-        treeSnapshot
+    fun recentTreeSnapshot(screen: Screen, sessionId: String?): UiTreeSnapshot? {
+        if (!isAuthorizedCurrentScreen(screen, sessionId)) return null
+        return treeSnapshot
             ?.takeIf { it.screen === screen }
             ?.snapshot
             ?.takeIf { it.coversComparePrefix }
+    }
 
     /** 界面已被改动（注入成功）：缓存的指纹不再描述当前界面，丢弃。 */
-    fun forgetTreeSnapshot(screen: Screen) {
-        if (treeSnapshot?.screen === screen) treeSnapshot = null
+    fun forgetTreeSnapshot(screen: Screen, sessionId: String?) {
+        if (isAuthorizedCurrentScreen(screen, sessionId) && treeSnapshot?.screen === screen) {
+            treeSnapshot = null
+        }
     }
 
     /** 到点自动销毁：屏的生命周期必须自己收尾，不能指望下一次工具调用替它检查。 */

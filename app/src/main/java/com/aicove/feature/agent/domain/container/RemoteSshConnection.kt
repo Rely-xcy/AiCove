@@ -35,7 +35,10 @@ import net.schmizz.sshj.sftp.RenameFlags
 import java.util.EnumSet
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
-import net.schmizz.sshj.transport.DisconnectListener
+import net.schmizz.sshj.transport.verification.HostKeyVerifier
+import java.security.PublicKey
+import com.aicove.core.lifecycle.RemoteExecutionLifecycle
+import dagger.Lazy
 import net.schmizz.sshj.userauth.UserAuthException
 import com.hierynomus.sshj.common.KeyDecryptionFailedException
 import net.schmizz.sshj.userauth.password.PasswordUtils
@@ -71,7 +74,8 @@ class RemoteSshConnection @Inject constructor(
     private val hostKeyStore: SshHostKeyStore,
     private val hostKeyVerifier: SshHostKeyVerifier,
     private val privateKeyStore: SshPrivateKeyStore,
-    private val containerInstaller: ContainerInstaller
+    private val containerInstaller: ContainerInstaller,
+    private val workspaceOwner: Lazy<RemoteExecutionLifecycle>
 ) {
 
     @Volatile
@@ -88,6 +92,7 @@ class RemoteSshConnection @Inject constructor(
     @Volatile
     private var sftpClient: SFTPClient? = null
 
+    private val transportState = Any()
     private val mutex = Mutex()
     private val sftpLock = Mutex()
     private val docsSyncMutex = Mutex()
@@ -170,8 +175,12 @@ class RemoteSshConnection @Inject constructor(
     /** 连接状态流，供 UI 显示指示器、工作区初始化等待连接就绪。 */
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
-    /** 重连成功后回调，供工作区重新加载。由 [startSupervisor] 注册。 */
-    private var onReconnected: (suspend () -> Unit)? = null
+    private val _lostTransport = MutableStateFlow<Long?>(null)
+    val lostTransport: StateFlow<Long?> = _lostTransport.asStateFlow()
+
+    @Volatile
+    internal var authenticatedFingerprint: String? = null
+        private set
     private var supervisorJob: Job? = null
 
     /** 远程服务器上的真实 home 路径（连接成功后查 $HOME 缓存），供文件工具展开 ~。 */
@@ -251,9 +260,10 @@ class RemoteSshConnection @Inject constructor(
             }
         }
 
-    suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
-        if (isConnected() && this.config == config) return@withLock
+    internal suspend fun configure(config: RemoteConnectionConfig?) = mutex.withLock {
+        if (config != null && isConnected() && this.config == config) return@withLock
         disconnectInternal()
+        if (config == null) return@withLock
         this.config = config
         _connectionState.value = ConnectionState.CONNECTING
         try {
@@ -266,16 +276,20 @@ class RemoteSshConnection @Inject constructor(
                     }
                 }
                 try {
-                val client = newSshClient(config) { pending.set(it) }
+                val verified = AtomicReference<String?>()
+                val client = newSshClient(config, onVerified = { verified.set(it) }) { pending.set(it) }
+                val fingerprint = checkNotNull(verified.get()) { "SSH host was not verified" }
                 attempt.ensureActive()
                 sshClient = client
                 connectionGeneration++
+                val generation = connectionGeneration
+                authenticatedFingerprint = fingerprint
                 // 查远程真实 home（root 是 /root，普通用户是 /home/xxx），供文件工具展开 ~
                 val home = client.startSession().use { session ->
-                    val cmd = session.exec("echo \$HOME")
-                    java.io.BufferedReader(java.io.InputStreamReader(cmd.inputStream)).readText().trim()
+                    val cmd = session.exec("printf '%s\\n' \"\$HOME\"")
+                    cmd.inputStream.bufferedReader().readText().removeSuffix("\n")
                 }
-                check(home.startsWith('/') && '\u0000' !in home) { "SSH HOME unavailable" }
+                check(home.startsWith('/') && home.none { it == '\u0000' || it == '\r' || it == '\n' }) { "SSH HOME unavailable" }
                 val migration = selectConfigRoot(client,
                     "${home.trimEnd('/')}/${BrandPaths.Legacy.CONFIG_DIR_NAME}",
                     "${home.trimEnd('/')}/${BrandPaths.CONFIG_DIR_NAME}")
@@ -284,7 +298,12 @@ class RemoteSshConnection @Inject constructor(
                 // 注册 transport 断开监听：连接断开时即时推状态，不等 supervisor 轮询
                 client.transport.setDisconnectListener { reason, info ->
                     FileLogger.w(TAG, "SSH 连接断开: $reason, $info")
-                    if (sshClient === client) _connectionState.value = ConnectionState.DISCONNECTED
+                    synchronized(transportState) {
+                        if (sshClient === client) {
+                            _connectionState.value = ConnectionState.DISCONNECTED
+                            _lostTransport.value = generation
+                        }
+                    }
                 }
                 FileLogger.i(TAG, "SSH 已连接 ${config.host}:${config.port} as ${config.username}")
                 } catch (error: Exception) {
@@ -294,7 +313,11 @@ class RemoteSshConnection @Inject constructor(
                     withContext(NonCancellable) { closer.cancelAndJoin() }
                 }
             }
-            _connectionState.value = ConnectionState.CONNECTED
+            synchronized(transportState) {
+                check(_lostTransport.value != connectionGeneration && sshClient?.isAuthenticated == true &&
+                    sshClient?.isConnected == true) { "SSH connection lost" }
+                _connectionState.value = ConnectionState.CONNECTED
+            }
         } catch (e: Exception) {
             disconnectInternal()
             _connectionState.value = ConnectionState.FAILED
@@ -315,21 +338,18 @@ class RemoteSshConnection @Inject constructor(
     fun pendingHostKey(host: String, port: Int): SshHostKeyPendingException? =
         hostKeyVerifier.pendingFor(host, port)
 
-    /** 无参 connect：用上次保存的 config 重连。 */
-    suspend fun connect() {
-        val cfg = config ?: throw IllegalStateException("未配置 SSH 连接")
-        connect(cfg)
-    }
+    /** An admitted command must never reconnect underneath its own lease. */
+    suspend fun connect() { check(isConnected()) { "SSH 未连接" } }
 
-    suspend fun disconnect() = mutex.withLock {
-        disconnectInternal()
-    }
+    suspend fun disconnect() { workspaceOwner.get().pauseRemoteExecution() }
 
     private fun disconnectInternal() {
         connectionGeneration++
         closeSftpInternal()
-        runCatching { sshClient?.disconnect() }
-        sshClient = null
+        val old = synchronized(transportState) { sshClient.also { sshClient = null } }
+        authenticatedFingerprint = null
+        config = null
+        runCatching { old?.disconnect() }
         remoteHome = null
         selectedConfigRoot = null
         projectConfigRoots.clear()
@@ -347,10 +367,21 @@ class RemoteSshConnection @Inject constructor(
     /** 建立一条 SSH transport 并完成认证与保活（exec 与 SFTP 各建一条）。 */
     private fun newSshClient(
         config: RemoteConnectionConfig,
+        onVerified: ((String) -> Unit)? = null,
         onCreated: (SSHClient) -> Unit = {}
     ): SSHClient = SSHClient().apply {
         onCreated(this)
-        addHostKeyVerifier(hostKeyVerifier)
+        val pinned = AtomicReference(if (onVerified == null) checkNotNull(authenticatedFingerprint) else null)
+        addHostKeyVerifier(object : HostKeyVerifier by hostKeyVerifier {
+            override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
+                if (!hostKeyVerifier.verify(hostname, port, key)) return false
+                val actual = sshHostKeyFingerprint(key)
+                pinned.compareAndSet(null, actual)
+                if (pinned.get() != actual) return false
+                onVerified?.invoke(actual)
+                return true
+            }
+        })
         setConnectTimeout(SSH_CONNECT_TIMEOUT_MS)
         connect(config.host, config.port)
         when (val auth = config.auth) {
@@ -376,6 +407,7 @@ class RemoteSshConnection @Inject constructor(
 
     /** 开一个 exec session 执行命令。调用方负责关闭返回的 Command。 */
     fun startExecSession(command: String): Session.Command {
+        check(isConnected()) { "SSH 未连接" }
         val client = sshClient ?: throw IllegalStateException("SSH 未连接")
         val session = client.startSession()
         val cmd = session.exec(command)
@@ -395,12 +427,14 @@ class RemoteSshConnection @Inject constructor(
      * 调用方负责关闭返回的 Command：会话生命周期就是 agent 进程的生命周期。
      */
     fun startInteractiveExecSession(command: String): Session.Command {
+        check(isConnected()) { "SSH 未连接" }
         val client = sshClient ?: throw IllegalStateException("SSH 未连接")
         return client.startSession().exec(command)
     }
 
     /** 开一个新的 Session，供调用方分配 PTY 并启动 shell。调用方负责关闭 Session。 */
     fun startShellSession(): Session {
+        check(isConnected()) { "SSH 未连接" }
         val client = sshClient ?: throw IllegalStateException("SSH 未连接")
         return client.startSession()
     }
@@ -438,34 +472,22 @@ class RemoteSshConnection @Inject constructor(
 
     /** 若已配置但未连接，立即尝试重连一次。返回是否最终连通。供 App 回到前台时主动触发。 */
     suspend fun tryReconnectIfDisconnected(): Boolean {
-        val cfg = config ?: return false
+        val expected = connectionGeneration
         if (isConnected()) return true
-        _connectionState.value = ConnectionState.CONNECTING
-        return runCatching { connect(cfg) }
-            .onSuccess {
-                FileLogger.i(TAG, "SSH 重连成功（前台触发）")
-                invokeReconnectedCallbackSafely(onReconnected)
-            }
-            .onFailure {
-                FileLogger.w(TAG, "SSH 重连失败（前台触发）", it)
-                _connectionState.value = ConnectionState.FAILED
-            }
-            .isSuccess
+        return workspaceOwner.get().reconnectRemote(expected)
     }
 
     /**
      * 启动连接监督协程：远程模式下定期探活，连接断开则自动重连（指数退避），
-     * 重连成功后触发 [onReconnected] 回调（供工作区重新加载）并维护 [connectionState]。
+     * 由工作区 owner 串行重连并准备目录，旧代请求不修改新连接。
      * 幂等：重复调用不会起多个 supervisor。仅在远程模式下生效。 */
-    fun startSupervisor(scope: CoroutineScope, onReconnected: suspend () -> Unit) {
-        this.onReconnected = onReconnected
+    fun startSupervisor(scope: CoroutineScope) {
         if (supervisorJob?.isActive == true) return
         supervisorJob = scope.launch {
             var backoffMs = 5000L
             val maxBackoffMs = 30000L
             while (isActive) {
                 delay(backoffMs)
-                val cfg = config ?: continue
                 if (isConnected()) {
                     backoffMs = 15000 // 连接正常，拉长探活间隔（仅兜底，断开有 DisconnectListener 即时通知）
                     continue
@@ -487,35 +509,25 @@ class RemoteSshConnection @Inject constructor(
      * 更新 ~/workspace 符号链接指向当前选中工作区的远程路径，让 AI 用 ~/workspace/... 路径时
      * Bash 命令（pwd 等）能直接访问到正确的工作区目录。应在工作区选中/初始化后调用。
      *
-     * `~/workspace` 已是真实目录时跳过（工作区根被配成了 `~/workspace` 的情况）：此时 `ln` 会把
-     * 链接建到该目录**内部**，形成自引用死循环，破坏整个工作区；跳过时命令链路会回退到真实路径。
+     * 不改写已有的普通文件或目录；最终必须验证别名与所选目录是同一目录，验证失败不开放执行。
      */
-    suspend fun updateWorkspaceSymlink(workspacePath: String) {
-        val client = sshClient ?: return
-        val ws = workspacePath.trimEnd('/')
-        if (ws.isEmpty()) return
+    internal suspend fun workspacePhysicalPath(workspacePath: String, updateLink: Boolean): String? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val session = client.startSession()
-                val cmd = session.exec(workspaceSymlinkCommand(ws))
-                val out = java.io.BufferedReader(java.io.InputStreamReader(cmd.inputStream)).readText().trim()
-                session.close()
-                if (out == "skip") {
-                    FileLogger.w(TAG, "~/workspace 已是真实目录，跳过符号链接（工作区根可能配成了 ~/workspace）")
-                }
-            }.onFailure { FileLogger.w(TAG, "更新 workspace 符号链接失败: $ws", it) }
+            if (!isConnected() || !workspacePath.startsWith('/')) return@withContext null
+            val client = sshClient ?: return@withContext null
+            val update = if (updateLink) "{ ${buildRemoteWorkspaceSymlinkCommand(workspacePath)}; } >/dev/null && " else ""
+            // Both cd paths must resolve on this transport. A real ~/workspace directory is not an alias for a child.
+            val command = "cd -P ${remoteShellQuote(workspacePath)} && " +
+                "{ [ ! -e ~/workspace ] || [ -L ~/workspace ] || [ . -ef ~/workspace ]; } && " + update +
+                "[ . -ef \"\$HOME/workspace\" ] && pwd -P"
+            client.startSession().use { session ->
+                val cmd = session.exec(command)
+                val out = cmd.inputStream.bufferedReader().readText().removeSuffix("\n")
+                cmd.close()
+                out.takeIf { cmd.exitStatus == 0 && it.startsWith('/') && '\n' !in it &&
+                    '\r' !in it && sshClient === client && isConnected() }
+            }
         }
-    }
-
-    /**
-     * 把 `~/workspace` 指向 [workspacePath] 的 shell 片段（输出 `skip` 或 `done`）。
-     *
-     * 抽出来是为了让工作区初始化能把「建根目录 + 列子目录 + 更新符号链接」合并成一次远端往返
-     * （见 WorkspaceRepository.scanRemoteWorkspaceRoot）：这种「已是真实目录就跳过」的判断很容易
-     * 在两处写上两遍而漂移，一旦写错会把 `~/workspace` 变成自引用链接、毁掉整个工作区。
-     */
-    fun workspaceSymlinkCommand(workspacePath: String): String =
-        buildRemoteWorkspaceSymlinkCommand(workspacePath)
 
     suspend fun uploadDocs(docs: Map<String, String>) {
         val execClient = sshClient ?: return
@@ -841,5 +853,7 @@ data class RemoteConnectionConfig(
     val username: String,
     val auth: RemoteAuth,
     /** 远程服务器上的工作区根路径（AI 的 ~/workspace 映射到此路径）。 */
-    val remoteWorkspacePath: String
+    val remoteWorkspacePath: String,
+    val profileId: String = "",
+    val connectionId: String = ""
 )

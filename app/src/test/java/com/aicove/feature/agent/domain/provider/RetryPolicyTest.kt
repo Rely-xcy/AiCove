@@ -317,6 +317,10 @@ class RetryPolicyTest {
     fun stream_api_codes_map_to_specific_kinds() {
         assertEquals(RetryErrorKind.RATE_LIMIT, StreamApiException("rate_limit_exceeded", "m").toRetryErrorInfo().kind)
         assertEquals(RetryErrorKind.RATE_LIMIT, StreamApiException("insufficient_quota", "m").toRetryErrorInfo().kind)
+        val concurrencyLimit = StreamApiException("some_other", "Concurrency limit exceeded for user, please retry later")
+        assertEquals(RetryErrorKind.RATE_LIMIT, concurrencyLimit.toRetryErrorInfo().kind)
+        assertEquals(true, isRateLimitError(concurrencyLimit))
+        assertEquals(false, isRetriableNetworkError(concurrencyLimit))
         assertEquals(RetryErrorKind.SERVER_OVERLOADED, StreamApiException("server_is_overloaded", "m").toRetryErrorInfo().kind)
         assertEquals(RetryErrorKind.SERVER_ERROR, StreamApiException("internal_error", "m").toRetryErrorInfo().kind)
         assertEquals(RetryErrorKind.UNKNOWN, StreamApiException("some_other", "m").toRetryErrorInfo().kind)

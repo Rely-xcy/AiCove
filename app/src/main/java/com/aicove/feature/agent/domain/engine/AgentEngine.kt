@@ -4,6 +4,8 @@ import com.aicove.core.util.FileLogger
 import com.aicove.di.ApplicationScope
 import com.aicove.feature.agent.domain.tool.AgentTool
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -82,9 +84,13 @@ class AgentEngine @Inject constructor(
         return null
     }
 
-    /** 一轮对话正常结束：并发分发给所有模块，调用方不等待。 */
-    fun onTurnCompleted(ctx: EngineContext) {
-        dispatch("onTurnCompleted") { it.onTurnCompleted(ctx) }
+    /** 模块可能写入项目，必须等全部子任务退出后才能释放本轮执行租约。 */
+    suspend fun onTurnCompleted(ctx: EngineContext): Unit = coroutineScope {
+        sortedModules().forEach { module ->
+            launch(dispatchScope.coroutineContext.minusKey(Job)) {
+                runSuspendModule(module, "onTurnCompleted") { it.onTurnCompleted(ctx) }
+            }
+        }
     }
 
     /**

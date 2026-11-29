@@ -108,6 +108,7 @@ fun RemoteServerScreen(
         }
     }
     var connectionToEdit by remember { mutableStateOf<RemoteConnection?>(null) }
+    var requestedConnectionId by remember { mutableStateOf<String?>(null) }
     var mountToEdit by remember { mutableStateOf<RemoteMount?>(null) }
     var pendingDeleteConnection by remember { mutableStateOf<RemoteConnection?>(null) }
     var pendingDeleteMount by remember { mutableStateOf<RemoteMount?>(null) }
@@ -197,11 +198,19 @@ fun RemoteServerScreen(
                                 ) { dragModifier ->
                                     RemoteConnectionCard(
                                         conn = conn,
-                                        onEdit = {
-                                            connectionToEdit = it
-                                            showAddConnectionDialog = true
+                                        onEdit = { connection ->
+                                            viewModel.inspectConnection { requested ->
+                                                requestedConnectionId = requested
+                                                connectionToEdit = connection
+                                                showAddConnectionDialog = true
+                                            }
                                         },
-                                        onDelete = { pendingDeleteConnection = it },
+                                        onDelete = { connection ->
+                                            viewModel.inspectConnection { requested ->
+                                                requestedConnectionId = requested
+                                                pendingDeleteConnection = connection
+                                            }
+                                        },
                                         dragModifier = dragModifier
                                     )
                                 }
@@ -305,13 +314,15 @@ fun RemoteServerScreen(
     }
 
     pendingDeleteConnection?.let { conn ->
+        val affectsExecution = conn.id == requestedConnectionId
         AppConfirmDialog(
             title = stringResource(R.string.common_delete),
-            message = stringResource(R.string.remote_delete_connection_confirm, conn.name),
+            message = stringResource(if (affectsExecution) R.string.remote_delete_execution_connection_confirm
+                else R.string.remote_delete_connection_confirm, conn.name),
             confirmLabel = stringResource(R.string.common_delete),
             destructive = true,
             onConfirm = {
-                viewModel.deleteConnection(conn.id)
+                viewModel.deleteConnection(conn.id, pauseConfirmed = affectsExecution)
                 pendingDeleteConnection = null
             },
             onDismiss = { pendingDeleteConnection = null }
@@ -338,18 +349,14 @@ fun RemoteServerScreen(
     if (showAddConnectionDialog) {
         AddRemoteConnectionDialog(
             initialConnection = connectionToEdit,
+            requestedConnectionId = requestedConnectionId,
             loginKeys = uiState.loginKeys,
             pendingHostKey = uiState.pendingHostKey,
             onConfirmHostKey = { viewModel.confirmHostKey() },
             onRejectHostKey = { viewModel.rejectHostKey() },
             onDismiss = { showAddConnectionDialog = false },
-            onAdd = { name, host, port, username, auth, protocol ->
-                val editing = connectionToEdit
-                if (editing != null) {
-                    viewModel.updateConnection(editing.id, name, host, port, username, auth, protocol)
-                } else {
-                    viewModel.addConnection(name, host, port, username, auth, protocol)
-                }
+            onSave = { name, host, port, username, auth, protocol, pauseConfirmed ->
+                viewModel.saveConnection(connectionToEdit?.id, name, host, port, username, auth, protocol, pauseConfirmed)
                 showAddConnectionDialog = false
             },
             onTestConnection = { host, port, username, auth, protocol, onResult ->

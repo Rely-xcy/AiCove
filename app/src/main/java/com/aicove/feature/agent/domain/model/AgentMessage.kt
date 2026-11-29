@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.model
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import kotlinx.serialization.Serializable
 import com.aicove.feature.agent.domain.subagent.AgentDefinition
 import com.aicove.feature.agent.domain.tool.ToolCall
@@ -123,7 +124,10 @@ data class AgentContext(
      * 本会话绑定的自定义子代理定义；非空表示本轮按定义组装提示词与工具集，
      * 与「是不是子代理会话」无关（见 [isSubAgent]）。
      */
-    val agentDefinition: AgentDefinition? = null
+    val agentDefinition: AgentDefinition? = null,
+    val executionTarget: ActiveExecutionTarget? = null,
+    /** 仅用于把经宿主用户确认的一次性 Root 写授权绑定到当前工具调用。 */
+    val toolPermissionRequestId: String? = null
 ) {
     /**
      * 工具授权判定用的有效模式：goal 自主循环激活期间按 AUTO 放行（保留灾难性安全防护），

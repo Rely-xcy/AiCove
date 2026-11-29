@@ -5,7 +5,11 @@ import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import android.content.Context
 import android.os.PowerManager
 import androidx.lifecycle.viewModelScope
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleBus
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
 import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.agent.domain.container.RootfsSource
 import com.aicove.feature.agent.domain.notification.AgentNotificationCenter
@@ -58,8 +62,7 @@ import org.junit.Test
  * 这里钉住三条入口语义：带 systemNotifications 的调用在忙碌时回投通知中心且不进面板；不带它的调用
  * （用户消息）忙碌时照旧进面板；后台完成事件经 deliverSystemEvent 进到同一条系统通知路径。
  *
- * 忙碌状态直接写 [AIAgentViewModel] 的 sessionJobs（放一个活跃 Job），而不是真的发一条消息起一轮：
- * 真实轮次会拉起 workflow / Room / 唤醒锁，在 JVM 单测里既跑不动也不稳定。
+ * 忙碌轮次在首次查询会话处挂起，保留真实的任务与目标登记，但不进入 workflow。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AIAgentViewModelSystemNotificationQueueTest {
@@ -78,6 +81,8 @@ class AIAgentViewModelSystemNotificationQueueTest {
     }
     private val mainDispatcher = UnconfinedTestDispatcher()
     private val lifecycleBus = BackgroundTaskLifecycleBus()
+    private val environment = ExecutionEnvironment()
+    private lateinit var target: ActiveExecutionTarget
     /** 后台命令完成事件流：真实的 [TabFinishedEvent] 从这里进 [AIAgentViewModel.handleBackgroundCommandFinished]。 */
     private val tabFinishedEvents = MutableSharedFlow<TabFinishedEvent>(extraBufferCapacity = 1)
 
@@ -86,6 +91,9 @@ class AIAgentViewModelSystemNotificationQueueTest {
         // viewModelScope 走 Dispatchers.Main.immediate；Unconfined 让 stateIn 与入队路径同步生效，
         // 断言之间不需要等待。
         Dispatchers.setMain(mainDispatcher)
+        target = runBlocking {
+            checkNotNull(environment.transition { ExecutionTargetIdentity("local-workspace", WORKSPACE, ExecutionBackend.LOCAL) })
+        }
         notificationCenter = AgentNotificationCenter()
         every { messageDao.getMessagesBySessionPaged(any(), any()) } returns flowOf(emptyList())
         every { messageDao.getContextSummaryRows(any()) } returns flowOf(emptyList())
@@ -143,7 +151,7 @@ class AIAgentViewModelSystemNotificationQueueTest {
     }
 
     @Test
-    fun `会话忙碌时系统通知回投通知中心，不进待发送面板`() {
+    fun `会话忙碌时系统通知回投通知中心，不进待发送面板`() = runBlocking {
         markSessionBusy()
         val item = backgroundTaskNotification("term-1")
 
@@ -151,7 +159,8 @@ class AIAgentViewModelSystemNotificationQueueTest {
             request = AgentNotificationFormatter.buildMessage(listOf(item)),
             projectRoot = WORKSPACE,
             targetSessionId = SID,
-            systemNotifications = listOf(item)
+            systemNotifications = listOf(item),
+            executionTarget = target
         )
 
         assertTrue("系统通知不能出现在待发送面板", viewModel.queuedRequests.value.isEmpty())
@@ -160,7 +169,7 @@ class AIAgentViewModelSystemNotificationQueueTest {
     }
 
     @Test
-    fun `会话忙碌时用户消息照旧进待发送面板`() {
+    fun `会话忙碌时用户消息照旧进待发送面板`() = runBlocking {
         markSessionBusy()
 
         viewModel.enqueueAgentRequest(
@@ -176,7 +185,7 @@ class AIAgentViewModelSystemNotificationQueueTest {
     }
 
     @Test
-    fun `后台命令完成通知在会话忙碌时进通知中心，不进待发送面板`() {
+    fun `后台命令完成通知在会话忙碌时进通知中心，不进待发送面板`() = runBlocking {
         markSessionBusy()
 
         tabFinishedEvents.tryEmit(
@@ -185,7 +194,8 @@ class AIAgentViewModelSystemNotificationQueueTest {
                 title = "后台构建",
                 command = "./gradlew :app:assembleUniversalDebug",
                 exitCode = 0,
-                sourceSessionId = SID
+                sourceSessionId = SID,
+                executionTarget = target
             )
         )
         mainDispatcher.scheduler.runCurrent()
@@ -313,12 +323,15 @@ class AIAgentViewModelSystemNotificationQueueTest {
         exitCode = 0
     )
 
-    /** 只改一个私有映射：会话视为「有一轮正在跑」，但不启动任何真实轮次。 */
-    private fun markSessionBusy() {
-        val field = AIAgentViewModel::class.java.getDeclaredField("sessionJobs").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val jobs = field.get(viewModel) as MutableMap<String, Job>
-        jobs[SID] = Job()
+    private suspend fun markSessionBusy() {
+        val started = CompletableDeferred<Unit>()
+        coEvery { sessions.getSessionById(SID) } coAnswers {
+            if (started.complete(Unit)) awaitCancellation()
+            null
+        }
+        val job = viewModel.executeAgentRequestStream("busy", projectRoot = WORKSPACE, targetSessionId = SID, executionTarget = target)
+        withTimeout(3_000) { started.await() }
+        assertTrue(job.isActive)
     }
 
     /**
@@ -326,6 +339,7 @@ class AIAgentViewModelSystemNotificationQueueTest {
      * 否则 init 里的 collect 立刻空转或拿到 null。
      */
     private fun newViewModel(): AIAgentViewModel = AIAgentViewModel(
+        executionEnvironment = environment,
         agentWorkflow = mockk(relaxed = true),
         toolRegistry = mockk(relaxed = true),
         agentEngine = mockk(relaxed = true),
@@ -377,7 +391,10 @@ class AIAgentViewModelSystemNotificationQueueTest {
         agentNotificationCenter = notificationCenter,
         agentDefinitionRepository = mockk(relaxed = true),
         todoItemDao = mockk(relaxed = true),
-        fileAccess = mockk<FileAccessProvider>(relaxed = true),
+        fileAccess = mockk<FileAccessProvider>(relaxed = true) {
+            every { exists("~/workspace") } returns true
+            every { isDirectory("~/workspace") } returns true
+        },
         fileChangeHub = mockk(relaxed = true),
         workspaceWriteSignal = mockk(relaxed = true) { every { writes } returns MutableSharedFlow() },
         contextUsageHolder = mockk(relaxed = true),

@@ -126,7 +126,15 @@
     <string name="settings_shizuku_peer_adb">adb shell（uid 2000）</string>
     <string name="permission_root_not_rememberable">该工具以设备 root（uid 0）操作宿主 Android 系统，权限高危，仅支持单次放行，不可记忆</string>
     <string name="tool_root_permission_title">确认执行 root 命令</string>
-    <string name="tool_root_permission_details">将以设备 root（uid 0）身份在 Android 系统上执行（仅限只读/调试类命令）。\n超时：%1$d 秒</string>
+    <string name="tool_root_permission_details">将以设备 root（uid 0）身份执行上方命令。\n超时：%1$d 秒</string>
+    <string name="tool_root_permission_impact_read_only">影响：只读取信息，不修改设备状态或文件。</string>
+    <string name="tool_root_permission_impact_state_change">影响：会改变设备运行状态；本次需单独确认。</string>
+    <string name="tool_root_permission_impact_staging_write">影响：会写入暂存目标；本次需单独确认，不会记忆授权。</string>
+    <string name="tool_root_permission_impact_hard_deny">影响：安全闸门将拒绝此命令。</string>
+    <string name="permission_vscreen_start_title">确认创建虚拟屏</string>
+    <string name="permission_vscreen_start_summary">在虚拟屏上启动 %1$s</string>
+    <string name="permission_vscreen_start_details">将创建用户不可见的虚拟显示屏。确认后，本会话可继续使用 vscreen_input 和 vscreen_observe，直到 vscreen_stop；这些虚拟屏操作不会影响真机前台。</string>
+    <string name="permission_vscreen_start_not_rememberable">首次创建虚拟屏需要本人单次授权，不可记忆；屏幕销毁后需重新授权</string>
     <string name="root_channel_title">设备 root 通道</string>
     <string name="root_channel_desc">Root 工具与虚拟屏都需要设备已 root；点击检测</string>
     <string name="root_channel_status_unknown">未检测</string>
@@ -346,6 +354,7 @@
     <string name="notification_approval_multi_title">%1$d 个任务等待确认</string>
     <string name="notification_approval_needed">需要审批</string>
     <string name="notification_approval_label_permission">需要授权</string>
+    <string name="notification_approval_plugin_root_request">插件 Root 请求</string>
     <string name="notification_approval_label_question">需要回答</string>
     <string name="notification_approval_label_plan">等待计划审批</string>
     <string name="notification_approval_action_allow">允许</string>
@@ -466,6 +475,7 @@
     <string name="chat_read_file_failed">无法读取所选文件</string>
     <string name="chat_camera_file_failed">无法创建拍照临时文件</string>
     <string name="chat_upload_failed">上传失败</string>
+    <string name="chat_attachment_target_changed">工作区已切换，请重新选择附件后发送</string>
     <string name="chat_unsupported_image_type">无法识别图片类型，仅支持 jpg/png/gif/webp</string>
     <string name="chat_new_session_btn">新会话</string>
     <string name="chat_open_sidebar">打开侧边栏</string>
@@ -842,6 +852,7 @@
     <string name="chat_perm_deny">拒绝</string>
     <string name="chat_perm_always_allow">始终允许</string>
     <string name="chat_perm_session_label">会话「%1$s」</string>
+    <string name="permission_plugin_root_operation">插件请求的 Root 操作</string>
     <string name="chat_perm_remember_failed">未能记住这次授权：项目级授权规则没有写入磁盘（工作区未就绪或写入失败）。本次调用已放行，但下次仍会重新询问。工具：%1$s</string>
     <!-- 授权弹窗：某一层授权规则读不到时的标题与单次放行说明（见 ToolPermissionPolicyEngine.unconfirmedRulesAsk） -->
     <string name="permission_rules_unconfirmed_project_title">项目授权规则暂不可用</string>
@@ -872,6 +883,13 @@
     <!-- Checkpoint & Rewind -->
     <string name="checkpoint_rewind_title">检查点与撤销</string>
     <string name="checkpoint_rewinding">正在撤销…</string>
+    <string name="checkpoint_checking_target">正在检查能否恢复代码…</string>
+    <string name="checkpoint_no_snapshot">这条消息没有代码检查点，只能恢复对话。</string>
+    <string name="checkpoint_unknown_target">无法确认这段历史中的文件属于哪个工作区，只能恢复对话。</string>
+    <string name="checkpoint_different_target">这段历史的文件不属于当前执行环境。要恢复代码，请切回原来的工作区和连接。</string>
+    <string name="checkpoint_mixed_targets">这段历史跨越了多个工作区或连接，只能恢复对话。</string>
+    <string name="checkpoint_target_unavailable">执行环境已变更或尚未就绪，暂时只能恢复对话。</string>
+    <string name="checkpoint_restore_refused">未恢复代码，也未删除对话。请重新打开回退菜单查看原因。</string>
     <string name="checkpoint_target_prompt">目标消息：%1$s</string>
     <string name="checkpoint_restore_code_and_conversation">恢复代码与对话</string>
     <string name="checkpoint_restore_code_and_conversation_desc">将代码与对话均回滚至此检查点之前</string>
@@ -976,7 +994,7 @@
     <string name="container_rootfs_will_be_cleared">其 rootfs 目录会被一并清除。</string>
     <string name="container_builtin_restorable">内置镜像删除后可在空列表恢复。</string>
     <string name="container_switch_image">切换容器与镜像</string>
-    <string name="container_switch_confirm">切换到「%1$s」后，当前正在运行的 AI 会话将被停止、终端标签将被关闭。是否继续切换？</string>
+    <string name="container_switch_confirm">切换到「%1$s」前，如果有正在运行的 AI 会话，会先停止这些会话；如果有打开的终端标签，也会先关闭。是否继续切换？</string>
     <string name="container_reset_title">重置容器</string>
     <string name="container_resetting_title">正在清理容器数据</string>
     <string name="container_resetting_message">正在删除「%1$s」的数据…\n已清理 %2$s 项</string>
@@ -2075,7 +2093,10 @@
     <string name="git_create_tag_title">新建标签</string>
 
     <!-- 远程服务器删除确认 -->
-    <string name="remote_delete_connection_confirm">确定删除连接「%1$s」吗？使用该连接的同步配置将不可用。</string>
+    <string name="remote_delete_connection_confirm">删除连接「%1$s」及其同步映射？本地与远程文件不会被删除。</string>
+    <string name="remote_delete_execution_connection_confirm">当前远程容器选用了「%1$s」。删除前会先停止正在运行的 AI 会话并关闭终端标签。此连接及其同步映射将被删除，本地与远程文件不会被删除。确定删除吗？</string>
+    <string name="remote_save_execution_connection_notice">当前远程容器选用了此连接。保存前会先停止正在运行的 AI 会话并关闭终端标签。</string>
+    <string name="remote_connection_changed_retry">连接配置或当前容器已变化，请重新打开并检查后再操作。</string>
     <string name="remote_delete_mount_confirm">确定删除工作区映射「%1$s」吗？本地与远程文件不会被删除。</string>
 
     <!-- 代理设置 -->

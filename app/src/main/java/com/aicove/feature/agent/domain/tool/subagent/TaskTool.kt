@@ -2,12 +2,16 @@ package com.aicove.feature.agent.domain.tool.subagent
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.dao.ChatSessionDao
 import com.aicove.feature.agent.data.local.dao.SubagentRunDao
 import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.data.local.entity.SubagentExecutionLease
 import com.aicove.feature.agent.data.local.entity.SubagentRunEntity
 import com.aicove.feature.agent.data.local.entity.SubagentRunStatus
 import com.aicove.feature.agent.domain.model.AgentContext
@@ -77,7 +81,8 @@ class TaskTool @Inject constructor(
     private val aiProviderRepository: AIProviderRepository,
     private val subagentTierSettings: SubagentTierSettingsRepository,
     private val writeLeaseRegistry: WriteLeaseRegistry,
-    @param:ApplicationContext private val appContext: Context
+    @param:ApplicationContext private val appContext: Context,
+    private val environment: ExecutionEnvironment
 ) : AbstractContextualTool() {
 
     private companion object {
@@ -194,16 +199,26 @@ class TaskTool @Inject constructor(
 
     override suspend fun executeWithContext(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
         val action = (args["action"] as? JsonPrimitive)?.content?.trim()?.lowercase() ?: "create"
-        return when (action) {
-            "create" -> createSubagent(args, context)
-            "send" -> sendToSubagent(args, context)
-            "read" -> readSubagent(args, context)
-            "stop" -> stopSubagent(args, context)
-            "del" -> deleteSubagent(args, context)
-            "list" -> listSubagents(context)
-            else -> ToolResult.Error("未知的 action：$action，支持：create / send / read / stop / del / list", "INVALID_ARGS")
+        if (action == "read") return readSubagent(args, context)
+        if (action == "list") return listSubagents(context)
+        val target = context.executionTarget ?: return targetUnavailable()
+        if (context.projectRoot != target.identity.workspacePath) return targetUnavailable()
+        return try {
+            environment.withTarget(target) {
+                when (action) {
+                    "create" -> createSubagent(args, context, target)
+                    "send" -> sendToSubagent(args, context, target)
+                    "stop" -> stopSubagent(args, context, target)
+                    "del" -> deleteSubagent(args, context, target)
+                    else -> ToolResult.Error("未知的 action：$action，支持：create / send / read / stop / del / list", "INVALID_ARGS")
+                }
+            }
+        } catch (_: ExecutionTargetUnavailableException) {
+            targetUnavailable()
         }
     }
+
+    private fun targetUnavailable() = ToolResult.Error("Execution target unavailable or mismatched", "EXECUTION_TARGET_UNAVAILABLE")
 
     private data class SubagentTaskSpec(
         val prompt: String,
@@ -239,7 +254,7 @@ class TaskTool @Inject constructor(
     )
 
     /** 创建子代理并启动执行（支持单任务与批量任务）。 */
-    private suspend fun createSubagent(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
+    private suspend fun createSubagent(args: Map<String, JsonElement>, context: AgentContext, target: ActiveExecutionTarget): ToolResult {
         val parentSessionId = context.sessionId ?: return ToolResult.Error("缺少会话上下文", "NO_SESSION")
         val parentSession = sessionUseCase.getSessionById(parentSessionId)
             ?: return ToolResult.Error("当前会话不存在", "SESSION_NOT_FOUND")
@@ -451,7 +466,9 @@ class TaskTool @Inject constructor(
                         status = SubagentRunStatus.QUEUED.name,
                         startedAt = 0L,
                         updatedAt = runQueuedAt,
-                        initialPrompt = spec.prompt
+                        initialPrompt = spec.prompt,
+                        pendingExecutionTargetKey = target.identity.key,
+                        pendingExecutionLease = SubagentExecutionLease.of(target)
                     )
                 )
 
@@ -459,7 +476,8 @@ class TaskTool @Inject constructor(
                     SubAgentEvent(
                         subSessionId = subSessionId,
                         parentSessionId = parentSessionId,
-                        type = SubAgentEventType.SPAWNED
+                        type = SubAgentEventType.SPAWNED,
+                        executionTarget = target
                     )
                 )
                 pendingReserve--
@@ -639,7 +657,7 @@ class TaskTool @Inject constructor(
      * 消息总是先持久排队；当前运行轮保持 RUNNING，正常收尾时原子变为 QUEUED 再启动后续轮。
      * 工具只写队列并发出必要的唤醒信号，不直接启动模型工作流，也不声称消息已处理。
      */
-    private suspend fun sendToSubagent(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
+    private suspend fun sendToSubagent(args: Map<String, JsonElement>, context: AgentContext, target: ActiveExecutionTarget): ToolResult {
         val parentSessionId = context.sessionId ?: return ToolResult.Error("缺少会话上下文", "NO_SESSION")
         val subSessionId = (args["id"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (subSessionId.isNullOrBlank()) {
@@ -656,17 +674,19 @@ class TaskTool @Inject constructor(
         }
 
         val nextState = subagentRunDao.resumeFailedRunWithExplicitMessage(
+            target = target,
             subSessionId = subSessionId,
             parentSessionId = parentSessionId,
             prompt = message,
             now = System.currentTimeMillis()
-        )
+        ) ?: return targetUnavailable()
         if (nextState == SubagentRunStatus.QUEUED.name) {
             eventBus.emitWake(
                 SubAgentEvent(
                     subSessionId = subSessionId,
                     parentSessionId = parentSessionId,
-                    type = SubAgentEventType.SPAWNED
+                    type = SubAgentEventType.SPAWNED,
+                    executionTarget = target
                 )
             )
         }
@@ -717,7 +737,7 @@ class TaskTool @Inject constructor(
     }
 
     /** 停止指定子代理的执行。 */
-    private suspend fun stopSubagent(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
+    private suspend fun stopSubagent(args: Map<String, JsonElement>, context: AgentContext, target: ActiveExecutionTarget): ToolResult {
         val subSessionId = (args["id"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (subSessionId.isNullOrBlank()) {
             return ToolResult.Error("参数无效：id 不能为空", "INVALID_ARGS")
@@ -728,12 +748,14 @@ class TaskTool @Inject constructor(
             return ToolResult.Error("只能关闭当前会话派生的子代理", "NOT_YOUR_SUBAGENT")
         }
 
+        if (subagentRunDao.getBySubSessionId(subSessionId)?.acceptsCommandFrom(target) != true) return targetUnavailable()
         subagentRunDao.markCancelled(subSessionId)
         eventBus.emit(
             SubAgentEvent(
                 subSessionId = subSessionId,
                 parentSessionId = context.sessionId!!,
-                type = SubAgentEventType.STOPPED
+                type = SubAgentEventType.STOPPED,
+                executionTarget = target
             )
         )
         return ToolResult.Success(
@@ -746,7 +768,7 @@ class TaskTool @Inject constructor(
     }
 
     /** 删除指定子代理会话（含其消息）。若仍在运行先请求停止。 */
-    private suspend fun deleteSubagent(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
+    private suspend fun deleteSubagent(args: Map<String, JsonElement>, context: AgentContext, target: ActiveExecutionTarget): ToolResult {
         val subSessionId = (args["id"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (subSessionId.isNullOrBlank()) {
             return ToolResult.Error("参数无效：id 不能为空", "INVALID_ARGS")
@@ -756,6 +778,7 @@ class TaskTool @Inject constructor(
         if (sub.parentId != context.sessionId) {
             return ToolResult.Error("只能删除当前会话派生的子代理", "NOT_YOUR_SUBAGENT")
         }
+        if (subagentRunDao.getBySubSessionId(subSessionId)?.acceptsCommandFrom(target) != true) return targetUnavailable()
         if (eventBus.activeSubSessionIds.value.contains(subSessionId)) {
             // 用 DELETED 而非 STOPPED：会话马上被删库，收集方须清运行时状态而不是走停止收尾，
             // 否则取消中的 job 会对着已删除的会话补送通知（白烧一轮 LLM、落孤儿消息）。
@@ -763,7 +786,8 @@ class TaskTool @Inject constructor(
                 SubAgentEvent(
                     subSessionId = subSessionId,
                     parentSessionId = context.sessionId!!,
-                    type = SubAgentEventType.DELETED
+                    type = SubAgentEventType.DELETED,
+                    executionTarget = target
                 )
             )
         }

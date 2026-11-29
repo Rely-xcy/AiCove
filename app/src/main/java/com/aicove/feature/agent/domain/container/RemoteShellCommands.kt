@@ -1,7 +1,14 @@
 package com.aicove.feature.agent.domain.container
 
-internal fun buildRemoteWorkspaceCdCommand(workspacePath: String): String =
-    "cd ~/workspace 2>/dev/null || cd ${remoteShellQuote(workspacePath.trimEnd('/'))} 2>/dev/null"
+internal fun buildRemoteWorkspaceCommand(workspacePath: String, command: String, failureMarker: String? = null): String {
+    val failure = "echo 'Remote workspace is unavailable or has changed' >&2; " +
+        failureMarker?.let { "printf '%s\\n' ${remoteShellQuote(it)}; " }.orEmpty() + "exit 1"
+    if (!workspacePath.startsWith('/')) return failure
+    val root = remoteShellQuote(workspacePath.trimEnd('/').ifEmpty { "/" })
+    // cd -P anchors relative commands to the checked directory, not to the mutable alias.
+    val guard = "cd -P $root && [ \"\$PWD\" = $root ] && [ . -ef \"\$HOME/workspace\" ] || { $failure; }"
+    return if (command.isEmpty()) guard else "$guard\n$command"
+}
 
 internal fun buildRemoteWorkspaceSymlinkCommand(workspacePath: String): String =
     "if [ -d ~/workspace ] && [ ! -L ~/workspace ]; then echo skip; " +

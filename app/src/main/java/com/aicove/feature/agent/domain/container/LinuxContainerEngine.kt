@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -20,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -76,8 +77,7 @@ class LinuxContainerEngine @Inject constructor(
     @param:ApplicationContext private val context: android.content.Context,
     private val containerInstaller: ContainerInstaller,
     private val containerOsDetector: ContainerOsDetector,
-    private val containerSettingsRepository: com.aicove.feature.settings.data.repository.ContainerSettingsRepository,
-    private val pathHomeResolver: com.aicove.feature.workspace.domain.PathHomeResolver
+    private val containerSettingsRepository: com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 ) : CommandEngine {
     /** 容器初始化的实时进度，供所有入口（终端页/AI/后台终端/MCP）共享同一份状态。 */
     private val _initProgress = MutableStateFlow<ContainerInitState>(ContainerInitState.Idle)
@@ -95,33 +95,15 @@ class LinuxContainerEngine @Inject constructor(
     /** 已在本进程输出过快路径诊断的 profile；每次开终端不再重复抄 provision.log 尾部。 */
     private val fastDiagnosticsLogged = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** 当前在途的初始化 job（受 [initMutex] 保护），完成后置 null。 */
-    private var initJob: Job? = null
+    private var initJob: Pair<ContainerProfile, Deferred<Unit>>? = null
 
-    /**
-     * 当前选中的 profile（缓存自 [containerSettingsRepository.activeProfileIdFlow]，避免同步读 DataStore）。
-     * 启动首帧为内置 Alpine（等同改动前）；profile 切换后由 flow collector 更新。fallback 到内置保证安全。
-     */
-    @Volatile
-    private var currentProfile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE
+    private val currentProfile: ContainerProfile
+        get() = checkNotNull(containerSettingsRepository.localRuntimeProfile) { context.getString(R.string.workspace_not_ready_local) }
 
-    init {
-        CoroutineScope(Dispatchers.IO).launch {
-            containerSettingsRepository.activeProfileIdFlow.collect { id ->
-                currentProfile = resolveProfile(id)
-            }
-        }
-    }
-
-    /**
-     * 按 id 解析 profile：从持久化列表找，找不到回退列表第一个，再兜底内置 Alpine（保证引擎始终可用）。
-     * 列表里持久化的 Alpine 覆盖项优先于 [ContainerProfile.BUILTIN_ALPINE] 常量（用户编辑过的配置生效）。
-     */
-    private suspend fun resolveProfile(id: String): ContainerProfile {
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id }
-            ?: profiles.firstOrNull()
-            ?: ContainerProfile.BUILTIN_ALPINE
+    /** 初始化属于引擎而非等待它的终端；后台任务不取 initMutex，故可持锁等它退出再操作 rootfs。 */
+    suspend fun withRootfsMaintenance(change: suspend (ContainerInstaller) -> Unit) = initMutex.withLock {
+        initJob?.second?.join()
+        change(containerInstaller)
     }
 
     /**
@@ -321,7 +303,7 @@ class LinuxContainerEngine @Inject constructor(
         timeoutMs: Long
     ): CommandResult? {
         // 就绪标记是磁盘上的文件，调用方多半在主线程，判断本身也要离开主线程。
-        val installed = withContext(Dispatchers.IO) { containerInstaller.isInstalledFor(currentProfile) }
+        val installed = withContext(Dispatchers.IO) { isContainerInstalled() }
         if (!installed) return null
         val result = execCaptured(command, projectPath, timeoutMs)
         return CommandResult(result.output, result.exitCode, result.truncated)
@@ -452,20 +434,10 @@ class LinuxContainerEngine @Inject constructor(
     private fun timeoutNotice(timeoutMs: Long): String =
         "[命令执行超时：超过 ${timeoutMs}ms 已被强制终止]"
 
-    /**
-     * 启动进程。rootfs/proot 安装就绪则用 PRoot 进入容器；
-     * 否则回退到 Android 原生 shell（rootfs 缺失时的兜底）。
-     */
     private fun startContainerProcess(command: String, projectPath: String?): Process {
         val profile = currentProfile
-        val useProot = containerInstaller.isInstalledFor(profile)
-
-        val processBuilder = if (useProot) {
-            buildProcessBuilder(buildProotInvocation(command, projectPath))
-        } else {
-            FileLogger.w(TAG, "PRoot 未安装，回退到原生 shell")
-            buildNativeProcess(command, projectPath)
-        }
+        check(containerInstaller.isInstalledFor(profile)) { context.getString(R.string.container_not_ready_hint) }
+        val processBuilder = buildProcessBuilder(buildProotInvocation(command, projectPath, profile))
 
         // Redirect stderr to stdout so we capture everything in one stream
         processBuilder.redirectErrorStream(true)
@@ -474,13 +446,13 @@ class LinuxContainerEngine @Inject constructor(
     }
 
     /** 容器是否已安装就绪（按当前 profile）。 */
-    override fun isContainerInstalled(): Boolean = containerInstaller.isInstalledFor(currentProfile)
+    override fun isContainerInstalled(): Boolean = containerSettingsRepository.localRuntimeProfile?.let(containerInstaller::isInstalledFor) == true
 
     /**
      * 基础包是否已配置完成（按当前 profile 的标记）。首次进入终端时由初始化菜单
      * （assets/aicode/provision.sh）引导安装，完成后脚本写标记；未完成时不影响进入 shell。
      */
-    override fun isProvisioned(): Boolean = isProvisionedFor(currentProfile)
+    override fun isProvisioned(): Boolean = containerSettingsRepository.localRuntimeProfile?.let(::isProvisionedFor) == true
 
     /** 按指定 profile 判断基础包配置是否完成（[defaultShell] 据此选 bash/sh）。 */
     fun isProvisionedFor(profile: ContainerProfile): Boolean {
@@ -492,10 +464,16 @@ class LinuxContainerEngine @Inject constructor(
      * 容器未就绪（rootfs 未解压）时返回引导文案，就绪返回 null。
      * 命令执行入口据此不自动初始化、直接失败并引导用户去终端页完成初始化。
      */
-    override fun notReadyHint(): String? = notReadyHintFor(currentProfile)
+    override fun notReadyHint(): String? {
+        val profile = containerSettingsRepository.localRuntimeProfile ?: return context.getString(R.string.workspace_not_ready_local)
+        return notReadyHintFor(profile)
+    }
 
     /** 按指定 profile 判断容器是否就绪（MCP 按运行时容器启动前检查用）。 */
     fun notReadyHintFor(profile: ContainerProfile): String? {
+        val active = containerSettingsRepository.runtimeProfile
+        if (active == null || profile.mode != ExecutionMode.LOCAL_PROOT || profile.rootfsSource is RootfsSource.RemoteSsh ||
+            (active.mode == ExecutionMode.LOCAL_PROOT && active != profile)) return context.getString(R.string.workspace_not_ready_local)
         if (containerInstaller.isInstalledFor(profile)) return null
         return context.getString(R.string.container_not_ready_hint)
     }
@@ -504,11 +482,10 @@ class LinuxContainerEngine @Inject constructor(
      * 容器默认命令 shell：优先用 profile 指定的 [ContainerProfile.shellPath]；未指定时
      * 按 provision 状态选 `/bin/bash`（脚本已安装 bash）或 `/bin/sh`。
      */
-    override fun defaultShell(): String {
-        val profile = currentProfile
-        profile.shellPath?.takeIf { it.isNotBlank() }?.let { return it }
-        return if (isProvisioned()) "/bin/bash" else "/bin/sh"
-    }
+    override fun defaultShell(): String = defaultShell(currentProfile)
+
+    private fun defaultShell(profile: ContainerProfile): String = profile.shellPath?.takeIf { it.isNotBlank() }
+        ?: if (isProvisionedFor(profile)) "/bin/bash" else "/bin/sh"
 
     /**
      * 幂等地确保容器可用：解压 rootfs/proot（首次耗时）。所有容器（内置/自定义）一致——
@@ -523,6 +500,19 @@ class LinuxContainerEngine @Inject constructor(
      */
     override suspend fun ensureInstalled() {
         val profile = currentProfile
+        val job = initMutex.withLock {
+            val previous = initJob
+            if (previous != null && previous.first == profile && previous.second.isActive) return@withLock previous.second
+            previous?.second?.join()
+            check(profile == currentProfile) { context.getString(R.string.workspace_not_ready_local) }
+            initScope.async { prepareRootfs(profile) }.also { initJob = profile to it }
+        }
+        job.await()
+        check(profile == currentProfile) { context.getString(R.string.workspace_not_ready_local) }
+        detectAndCacheOsIfNeeded(profile)
+    }
+
+    private suspend fun prepareRootfs(profile: ContainerProfile) {
         val startedAt = System.currentTimeMillis()
         val installedAtEntry = containerInstaller.isInstalledFor(profile)
         if (!installedAtEntry) {
@@ -537,35 +527,19 @@ class LinuxContainerEngine @Inject constructor(
             // 旧 rootfs（如已导入的 Ubuntu 26.04）不会重新解压，这里兜底巡检修复已知兼容性问题
             containerInstaller.repairRootfsCompatibility(containerInstaller.rootfsDirFor(profile))
             _initProgress.value = ContainerInitState.Ready
-            detectAndCacheOsIfNeeded(profile)
-            pathHomeResolver.containerHome = profile.homePath
             if (fastDiagnosticsLogged.add(profile.id)) {
                 logContainerDiagnostics("ensureInstalled 快路径（本进程首次）")
             }
             return
         }
-        // 启动或复用后台初始化 job；initMutex 只保护 job 的创建/复用，真正的耗时工作在 initScope 里跑。
-        val job = initMutex.withLock {
-            val existing = initJob
-            if (existing == null || !existing.isActive) {
-                FileLogger.i(TAG, "创建后台初始化任务：profile=${profile.id}")
-                initJob = initScope.launch { doInit(profile) }
-            } else {
-                FileLogger.i(TAG, "复用进行中的后台初始化任务：profile=${profile.id}")
-            }
-            initJob!!
+        try {
+            containerInstaller.installRootfsIfNeed(profile) { _initProgress.value = it }
+        } catch (e: Exception) {
+            _initProgress.value = ContainerInitState.Failed(e.message.orEmpty())
+            throw e
         }
-        // 后台 job 内部抛出的异常不会由 join 重新抛出，这里挂完成回调记录下来，
-        // 避免“日志断在开始安装”后就没了下文。
-        job.invokeOnCompletion { cause ->
-            if (cause != null) FileLogger.e(TAG, "后台初始化任务异常结束：profile=${profile.id}", cause)
-        }
-        // 等待完成；若调用方（终端页）被取消，join 抛 CancellationException，但后台 job 继续执行。
-        job.join()
         if (containerInstaller.isInstalledFor(profile)) {
             _initProgress.value = ContainerInitState.Ready
-            detectAndCacheOsIfNeeded(profile)
-            pathHomeResolver.containerHome = profile.homePath
             FileLogger.i(TAG, "ensureInstalled 完成（耗时 ${System.currentTimeMillis() - startedAt}ms）")
             logContainerDiagnostics("ensureInstalled 完成后")
         } else {
@@ -615,12 +589,6 @@ class LinuxContainerEngine @Inject constructor(
                 FileLogger.i(TAG, "provision.log 不存在（初始化脚本从未执行）：${provisionLog.absolutePath}")
             }
         }.onFailure { FileLogger.w(TAG, "输出容器诊断失败", it) }
-    }
-
-    /** 在 [initScope] 中真正执行一次性初始化：解压 rootfs（基础工具由进入终端时的初始化菜单引导安装）。 */
-    private suspend fun doInit(profile: ContainerProfile) {
-        // installRootfsIfNeed 在真正解压/部署时回调更新进度（已安装则快路径不回调）
-        containerInstaller.installRootfsIfNeed(profile) { _initProgress.value = it }
     }
 
     /**
@@ -674,6 +642,7 @@ class LinuxContainerEngine @Inject constructor(
         profile: ContainerProfile = currentProfile,
         workingDir: String? = null
     ): Process {
+        notReadyHintFor(profile)?.let { throw IllegalStateException(it) }
         val invocation = buildStdioInvocation(program, programArgs, projectPath, extraEnv, profile, workingDir)
         val pb = buildProcessBuilder(invocation)
         // 刻意不 redirectErrorStream：stdout 留给 JSON-RPC，stderr 由调用方单独消费。
@@ -706,13 +675,16 @@ class LinuxContainerEngine @Inject constructor(
      * 构造进入容器执行 [command] 的完整 PRoot 调用（argv + env）。
      * 暴露给终端会话：Termux TerminalSession 需要把可执行文件与参数分开传入。
      */
-    fun buildProotInvocation(command: String, projectPath: String?): ProotInvocation {
-        val argv = buildBaseProotArgv(projectPath, currentProfile)
+    fun buildProotInvocation(command: String, projectPath: String?): ProotInvocation =
+        buildProotInvocation(command, projectPath, currentProfile)
+
+    private fun buildProotInvocation(command: String, projectPath: String?, profile: ContainerProfile): ProotInvocation {
+        val argv = buildBaseProotArgv(projectPath, profile)
         // 用 [defaultShell]：bash 装好后 AI 命令与终端会话都走 bash；装机期间/失败回退 /bin/sh。
-        argv.add(defaultShell())
+        argv.add(defaultShell(profile))
         argv.add("-c")
         argv.add(command)
-        return ProotInvocation(argv, buildContainerEnv(currentProfile) + currentProfile.env)
+        return ProotInvocation(argv, buildContainerEnv(profile) + profile.env)
     }
 
     /**
@@ -862,12 +834,4 @@ class LinuxContainerEngine @Inject constructor(
         return processBuilder
     }
 
-    private fun buildNativeProcess(command: String, projectPath: String?): ProcessBuilder {
-        // Fallback to Android's native shell
-        val processBuilder = ProcessBuilder("/system/bin/sh", "-c", command)
-        if (projectPath != null) {
-            processBuilder.directory(java.io.File(projectPath))
-        }
-        return processBuilder
-    }
 }

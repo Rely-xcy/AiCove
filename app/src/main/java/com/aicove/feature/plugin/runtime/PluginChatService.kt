@@ -2,6 +2,7 @@ package com.aicove.feature.plugin.runtime
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.dao.ChatSessionDao
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
@@ -59,6 +60,7 @@ class PluginChatService @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val pluginManager: PluginManager,
     private val workspaceRepository: WorkspaceRepository,
+    private val executionEnvironment: ExecutionEnvironment,
     private val sessionUseCase: SessionUseCase,
     private val chatSessionDao: ChatSessionDao,
     private val agentMessageDao: AgentMessageDao,
@@ -170,13 +172,17 @@ class PluginChatService @Inject constructor(
 
     suspend fun sendMessage(pluginId: String, params: JsonObject): JsonElement {
         ensureActive(pluginId)
-        val workspace = requireWorkspace()
+        val target = executionEnvironment.current()?.takeIf { it.identity.workspacePath == requireWorkspace() }
+            ?: throw PluginHostException("WORKSPACE_UNAVAILABLE", "no active execution target")
         val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
         val session = requireSessionAnywhere(sessionId)
         val text = PluginHostPaths.requireString(params, "text")
         if (text.isBlank()) throw paramInvalid("text is blank")
         if (text.length > MAX_MESSAGE_CHARS) throw paramInvalid("text too long")
-        submit(AgentChatRequest.Send(session.id, text, session.workspacePath))
+        if (executionEnvironment.current() != target) {
+            throw PluginHostException("WORKSPACE_UNAVAILABLE", "execution target changed")
+        }
+        submit(AgentChatRequest.Send(session.id, text, target.identity.workspacePath, target))
         return buildJsonObject {
             put("sessionId", session.id)
             put("accepted", true)
@@ -325,6 +331,9 @@ class PluginChatService @Inject constructor(
         val pending = toolPermissionManager.pendingForSession(session.id)
             ?.takeIf { it.id == requestId }
             ?: throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
+        if (!PluginRootApprovalPolicy.canPluginResolve(pending.toolName)) {
+            throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
+        }
         val choice = when (PluginHostPaths.requireString(params, "choice").trim().lowercase()) {
             "once", "allow" -> PermissionChoice.ONCE
             "always" -> {
@@ -336,7 +345,9 @@ class PluginChatService @Inject constructor(
             "reject", "deny" -> PermissionChoice.REJECT
             else -> throw paramInvalid("unknown approval choice")
         }
-        toolPermissionManager.resolve(requestId, choice)
+        if (!toolPermissionManager.resolveByPluginChat(requestId, choice)) {
+            throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
+        }
         return buildJsonObject { put("ok", true) }
     }
 

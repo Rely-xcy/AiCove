@@ -1,6 +1,9 @@
 package com.aicove.feature.agent.domain.tool.subagent
 
 import android.content.Context
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
 import com.aicove.R
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.dao.ChatSessionDao
@@ -72,6 +75,8 @@ class TaskToolModelBindingTest {
     private val tierSettings = mockk<SubagentTierSettingsRepository>()
     private val appContext = mockk<Context>()
     private val registry = WriteLeaseRegistry(fakeMapper())
+    private val environment = ExecutionEnvironment()
+    private val target = runBlocking { environment.transition { ExecutionTargetIdentity("local-A", ROOT, ExecutionBackend.LOCAL) }!! }
     private val tool = TaskTool(
         sessionUseCase,
         chatSessionDao,
@@ -82,13 +87,15 @@ class TaskToolModelBindingTest {
         aiProviderRepository,
         tierSettings,
         registry,
-        appContext
+        appContext,
+        environment
     )
 
     private val context = AgentContext(
         currentFile = null,
         selectedCode = null,
         projectRoot = ROOT,
+        executionTarget = target,
         language = null,
         sessionId = PARENT
     )

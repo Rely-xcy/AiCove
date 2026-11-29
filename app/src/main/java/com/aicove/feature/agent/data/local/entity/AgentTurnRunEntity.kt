@@ -28,7 +28,8 @@ data class AgentTurnRunEntity(
     val userMessageId: String,
     val status: String,
     val startedAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val executionTargetKey: String? = null
 ) {
     companion object {
         const val RUNNING = "RUNNING"

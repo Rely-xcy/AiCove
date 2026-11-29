@@ -1,10 +1,14 @@
 package com.aicove.feature.agent.domain.tool.subagent
 
 import android.content.Context
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.dao.ChatSessionDao
 import com.aicove.feature.agent.data.local.dao.SubagentRunDao
 import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.data.local.entity.SubagentExecutionLease
 import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.schedule.WriteLeaseRegistry
 import com.aicove.feature.agent.domain.session.SessionUseCase
@@ -63,6 +67,8 @@ class TaskToolWriteScopeTest {
     private val tierSettings = mockk<SubagentTierSettingsRepository>()
     private val appContext = mockk<Context>()
     private val registry = WriteLeaseRegistry(fakeMapper())
+    private val environment = ExecutionEnvironment()
+    private val target = runBlocking { environment.transition { ExecutionTargetIdentity("local-A", ROOT, ExecutionBackend.LOCAL) }!! }
     private val tool = TaskTool(
         sessionUseCase,
         chatSessionDao,
@@ -73,13 +79,15 @@ class TaskToolWriteScopeTest {
         aiProviderRepository,
         tierSettings,
         registry,
-        appContext
+        appContext,
+        environment
     )
 
     private val context = AgentContext(
         currentFile = null,
         selectedCode = null,
         projectRoot = ROOT,
+        executionTarget = target,
         language = null,
         sessionId = PARENT
     )
@@ -92,6 +100,20 @@ class TaskToolWriteScopeTest {
         assertNotNull("task 的 schema 必须声明 writeScope，否则模型传了也会被静默丢掉", param)
         assertEquals(ParameterType.ARRAY, param!!.type)
         assertEquals(mapOf("type" to "string"), param.itemsSchema)
+    }
+
+    @Test
+    fun mutationsRejectMissingTargetAndStaleEpochBeforeAnySideEffect() = runBlocking {
+        environment.transition { target.identity }
+        for (action in listOf("create", "send", "stop", "del")) {
+            for (origin in listOf(null, target)) {
+                val result = tool.executeWithContext(args("action" to str(action)), context.copy(executionTarget = origin))
+                assertEquals("EXECUTION_TARGET_UNAVAILABLE", (result as ToolResult.Error).code)
+            }
+        }
+        coVerify(exactly = 0) { runDao.createQueuedRun(any(), any()) }
+        coVerify(exactly = 0) { sessionUseCase.getSessionById(any()) }
+        assertEquals(0, bus.activeCount)
     }
 
     // ------------------------------------------------------------ 参数解析
@@ -119,7 +141,11 @@ class TaskToolWriteScopeTest {
         coVerify(exactly = 1) {
             runDao.createQueuedRun(
                 match { it.id == "sub-1" && it.parentId == PARENT },
-                match { it.subSessionId == "sub-1" && it.status == "QUEUED" && it.initialPrompt == "改 A 文件" }
+                match {
+                    it.subSessionId == "sub-1" && it.status == "QUEUED" && it.initialPrompt == "改 A 文件" &&
+                        it.pendingExecutionTargetKey == target.identity.key && it.pendingExecutionLease == SubagentExecutionLease.of(target) &&
+                        it.executionTargetKey == null && it.executionLease == null
+                }
             )
         }
     }

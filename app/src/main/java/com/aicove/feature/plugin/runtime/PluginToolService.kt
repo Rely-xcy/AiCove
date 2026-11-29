@@ -49,13 +49,21 @@ import kotlinx.serialization.json.put
  * 插件把模型返回的工具调用交给宿主执行的入口。
  *
  * 只允许内置与 MCP 工具（`plugin__` 命名空间一律拒绝），并复用聊天页同一套权限策略与
- * [ToolPermissionManager]：ASK 的请求以 [PendingToolPermission.ORIGIN_PLUGIN] 挂起，只在插件
- * 自己的会话里可见，不进入聊天页弹窗与侧边栏等待指示。插件不走聊天页的插件代审核链，
- * 请求只交给插件页面呈现，由使用者选择后通过 [pending] / [resolve] 回传。
+ * [ToolPermissionManager]：普通工具 ASK 请求以 [PendingToolPermission.ORIGIN_PLUGIN] 挂起，只在
+ * 插件自己的会话里可见；Root ASK 请求交由宿主 UI 审批。插件不走聊天页的插件代审核链，
+ * 普通请求由插件页面呈现并通过 [pending] / [resolve] 回传。
  *
  * 会话 id 以 `plugin:<插件 ID>` 为根，插件可加 `:` 后缀区分自己的多个任务；不能使用其它会话，
  * 避免读到或放行聊天页的授权请求。
  */
+internal object PluginRootApprovalPolicy {
+    const val ROOT_TOOL_NAME = "Root"
+
+    fun isRootTool(toolName: String): Boolean = toolName == ROOT_TOOL_NAME
+
+    fun canPluginResolve(toolName: String): Boolean = !isRootTool(toolName)
+}
+
 @Singleton
 class PluginToolService @Inject constructor(
     private val pluginManager: PluginManager,
@@ -111,8 +119,17 @@ class PluginToolService @Inject constructor(
                 )
             }
             val needsApproval = eval.verdict == ToolPermissionPolicyEngine.Verdict.ASK
-            if (needsApproval) {
+            val approvalRequestId = if (needsApproval) {
                 awaitApproval(tool, name, arguments, eval, sessionId, timeoutMs, guard)
+            } else {
+                null
+            }
+            val executionContext = if (
+                PluginRootApprovalPolicy.isRootTool(tool.name) && approvalRequestId != null
+            ) {
+                context.copy(toolPermissionRequestId = approvalRequestId)
+            } else {
+                context
             }
 
             guard.check()
@@ -120,7 +137,7 @@ class PluginToolService @Inject constructor(
                 withTimeoutOrNull(timeoutMs) {
                     // 工具后端仍动态选路；这里只保护调用边界，不能原子锁住后端内部的所有挂起点。
                     guard.check()
-                    tool.executeWithContext(arguments, context)
+                    tool.executeWithContext(arguments, executionContext)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -164,7 +181,9 @@ class PluginToolService @Inject constructor(
             "reject" -> PermissionChoice.REJECT
             else -> throw paramInvalid("unknown approval choice")
         }
-        permissionManager.resolve(requestId, choice)
+        if (!permissionManager.resolveByPlugin(requestId, choice)) {
+            throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
+        }
         return buildJsonObject { put("ok", true) }
     }
 
@@ -176,14 +195,18 @@ class PluginToolService @Inject constructor(
         sessionId: String,
         timeoutMs: Long,
         guard: ExecutionGuard
-    ) {
+    ): String {
         val callId = "plugin-tool-${UUID.randomUUID()}"
         val argsPreview = JsonObject(arguments).toString().take(MAX_ARGS_PREVIEW_CHARS)
         val request = tool.buildPermissionRequest(callId, arguments, argsPreview).copy(
             rememberablePatterns = eval.rememberablePatterns,
             rememberDisabledReason = eval.rememberDisabledReason,
             sessionId = sessionId,
-            origin = PendingToolPermission.ORIGIN_PLUGIN
+            origin = if (PluginRootApprovalPolicy.isRootTool(tool.name)) {
+                PendingToolPermission.ORIGIN_HOST_APPROVAL
+            } else {
+                PendingToolPermission.ORIGIN_PLUGIN
+            }
         )
         guard.check()
         approvalSessions[callId] = sessionId
@@ -212,6 +235,7 @@ class PluginToolService @Inject constructor(
             }
             PermissionChoice.ONCE -> Unit
         }
+        return callId
     }
 
     private data class ServerIdentity(

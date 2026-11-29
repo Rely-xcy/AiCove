@@ -1,6 +1,9 @@
 package com.aicove.feature.agent.domain.checkpoint
 
 import android.content.Context
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.data.local.dao.CheckpointDao
 import com.aicove.feature.agent.data.local.entity.CheckpointEntity
@@ -31,13 +34,22 @@ data class CheckpointRestoreResult(
     val skipped: List<String>
 )
 
+enum class CodeRestoreBlockReason {
+    MISSING_CHECKPOINT, UNKNOWN_TARGET, DIFFERENT_TARGET, MIXED_TARGETS, TARGET_UNAVAILABLE
+}
+
+data class CodeRestorePreview(val target: ActiveExecutionTarget?, val blockedBy: CodeRestoreBlockReason?)
+
+class CodeRestoreRejected(val reason: CodeRestoreBlockReason) : IllegalStateException(reason.name)
+
 @Singleton
 class CheckpointManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val checkpointDao: CheckpointDao,
     private val fileAccess: FileAccessProvider,
     private val fileLock: WorkspaceFileLock,
-    private val versions: FileVersionRegistry
+    private val versions: FileVersionRegistry,
+    private val environment: ExecutionEnvironment
 ) {
     // 检查点备份根路径: <filesDir>/checkpoints/<sessionId>/<checkpointId>/
     private val baseCheckpointDir: File
@@ -46,7 +58,8 @@ class CheckpointManager @Inject constructor(
     // 活动 checkpoint 必须按会话隔离：多个会话（含父会话与其子代理）会并行跑 workflow，
     // 用单一字段会被后创建的会话覆盖，导致文件快照挂到别的会话名下，
     // 那个会话一撤销就会把本会话刚写好的文件还原/删除。
-    private val activeCheckpointIds = ConcurrentHashMap<String, String>()
+    private data class ActiveCheckpoint(val id: String, val target: ActiveExecutionTarget)
+    private val activeCheckpoints = ConcurrentHashMap<String, ActiveCheckpoint>()
 
     /**
      * 在用户发送新消息时调用，创建一个新的 Checkpoint 节点
@@ -54,8 +67,22 @@ class CheckpointManager @Inject constructor(
     suspend fun createCheckpoint(
         sessionId: String,
         userMessageId: String,
-        prompt: String
+        prompt: String,
+        executionTarget: ActiveExecutionTarget?
     ): CheckpointEntity = withContext(Dispatchers.IO) {
+        if (executionTarget == null) {
+            insertCheckpoint(sessionId, userMessageId, prompt, null)
+        } else {
+            environment.withTarget(executionTarget) { insertCheckpoint(sessionId, userMessageId, prompt, executionTarget) }
+        }
+    }
+
+    private suspend fun insertCheckpoint(
+        sessionId: String,
+        userMessageId: String,
+        prompt: String,
+        target: ActiveExecutionTarget?
+    ): CheckpointEntity {
         val checkpointId = UUID.randomUUID().toString()
         val snippet = if (prompt.length > 60) prompt.take(60) + "..." else prompt
         val entity = CheckpointEntity(
@@ -63,19 +90,20 @@ class CheckpointManager @Inject constructor(
             sessionId = sessionId,
             userMessageId = userMessageId,
             promptSnippet = snippet,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            executionTargetKey = target?.identity?.key
         )
         checkpointDao.insertCheckpoint(entity)
-        activeCheckpointIds[sessionId] = checkpointId
-        entity
+        if (target == null) {
+            clearActiveCheckpoint(sessionId)
+        } else {
+            activeCheckpoints[sessionId] = ActiveCheckpoint(checkpointId, target)
+        }
+        return entity
     }
 
-    fun setActiveCheckpointId(sessionId: String, checkpointId: String?) {
-        if (checkpointId == null) {
-            activeCheckpointIds.remove(sessionId)
-        } else {
-            activeCheckpointIds[sessionId] = checkpointId
-        }
+    fun clearActiveCheckpoint(sessionId: String) {
+        activeCheckpoints.remove(sessionId)
     }
 
     /**
@@ -86,11 +114,14 @@ class CheckpointManager @Inject constructor(
         sessionId: String,
         filePath: String
     ) = withContext(Dispatchers.IO) {
-        val checkpointId = activeCheckpointIds[sessionId] ?: return@withContext
+        val checkpoint = activeCheckpoints[sessionId] ?: return@withContext
+        environment.withTarget(checkpoint.target) { snapshotBeforeModification(sessionId, checkpoint.id, filePath) }
+    }
 
+    private suspend fun snapshotBeforeModification(sessionId: String, checkpointId: String, filePath: String) {
         // 查重：同一个 checkpointId 内对同一文件只保留最原始的一次快照
         if (checkpointDao.countSnapshot(checkpointId, filePath) > 0) {
-            return@withContext
+            return
         }
 
         // 一次整篇读取同时给出「是否存在」「原始内容」「内容指纹」。原本这里是 exists + fingerprint
@@ -112,7 +143,7 @@ class CheckpointManager @Inject constructor(
         // （回滚会把本来就存在的路径删掉），只能跳过。
         if (snapshot == null && fileAccess.exists(filePath)) {
             FileLogger.w(TAG, "文件存在但读不出全文，跳过检查点快照: $filePath")
-            return@withContext
+            return
         }
 
         val snapshotDir = File(baseCheckpointDir, "$sessionId/$checkpointId")
@@ -138,6 +169,36 @@ class CheckpointManager @Inject constructor(
         )
         checkpointDao.insertFileSnapshot(snapshotEntity)
         FileLogger.i(TAG, "快照: session=$sessionId cp=$checkpointId type=$changeType path=$filePath")
+    }
+
+    suspend fun previewCodeRestore(
+        sessionId: String,
+        targetCheckpointId: String?,
+        expectedTarget: ActiveExecutionTarget?
+    ): CodeRestorePreview = try {
+        verifiedRange(sessionId, targetCheckpointId, expectedTarget)
+        CodeRestorePreview(expectedTarget, null)
+    } catch (e: CodeRestoreRejected) {
+        CodeRestorePreview(null, e.reason)
+    }
+
+    private suspend fun verifiedRange(
+        sessionId: String,
+        targetCheckpointId: String?,
+        expectedTarget: ActiveExecutionTarget?
+    ): List<CheckpointEntity> {
+        val checkpoints = checkpointDao.getCheckpointsForSession(sessionId)
+        val start = checkpoints.indexOfFirst { it.id == targetCheckpointId }
+        if (start < 0) throw CodeRestoreRejected(CodeRestoreBlockReason.MISSING_CHECKPOINT)
+        val range = checkpoints.subList(start, checkpoints.size)
+        val keys = range.map { it.executionTargetKey }.toSet()
+        if (keys.any { it.isNullOrBlank() }) throw CodeRestoreRejected(CodeRestoreBlockReason.UNKNOWN_TARGET)
+        if (keys.size != 1) throw CodeRestoreRejected(CodeRestoreBlockReason.MIXED_TARGETS)
+        if (expectedTarget == null || expectedTarget != environment.current()) {
+            throw CodeRestoreRejected(CodeRestoreBlockReason.TARGET_UNAVAILABLE)
+        }
+        if (keys.single() != expectedTarget.identity.key) throw CodeRestoreRejected(CodeRestoreBlockReason.DIFFERENT_TARGET)
+        return range.asReversed()
     }
 
     /**
@@ -167,19 +228,25 @@ class CheckpointManager @Inject constructor(
      */
     suspend fun restoreCodeToCheckpoint(
         sessionId: String,
-        targetCheckpointId: String
+        targetCheckpointId: String?,
+        expectedTarget: ActiveExecutionTarget?
     ): CheckpointRestoreResult = withContext(Dispatchers.IO) {
-        val allCheckpoints = checkpointDao.getCheckpointsForSession(sessionId)
-        val targetIndex = allCheckpoints.indexOfFirst { it.id == targetCheckpointId }
-        if (targetIndex == -1) return@withContext CheckpointRestoreResult(0, emptyList())
+        if (expectedTarget == null) throw CodeRestoreRejected(CodeRestoreBlockReason.TARGET_UNAVAILABLE)
+        try {
+            environment.withTarget(expectedTarget) {
+                restoreRange(sessionId, verifiedRange(sessionId, targetCheckpointId, expectedTarget))
+            }
+        } catch (e: ExecutionTargetUnavailableException) {
+            throw CodeRestoreRejected(CodeRestoreBlockReason.TARGET_UNAVAILABLE)
+        }
+    }
 
-        // 收集 targetCheckpointId 及其之后所有 Checkpoint 的快照，倒序还原
-        val checkpointsToRollback = allCheckpoints.subList(targetIndex, allCheckpoints.size).reversed()
+    private suspend fun restoreRange(sessionId: String, checkpointsToRollback: List<CheckpointEntity>): CheckpointRestoreResult {
         var restoredFileCount = 0
         val skipped = ArrayList<String>()
         FileLogger.i(
             TAG,
-            "还原开始: session=$sessionId target=$targetCheckpointId 涉及 ${checkpointsToRollback.size} 个检查点"
+            "还原开始: session=$sessionId 涉及 ${checkpointsToRollback.size} 个检查点"
         )
 
         for (cp in checkpointsToRollback) {
@@ -201,9 +268,14 @@ class CheckpointManager @Inject constructor(
                     // 可靠判据是**本会话最后看到的版本**（[FileVersionRegistry]）：本会话每次写入、
                     // 以及每次 readFile，都会刷新它。因此「磁盘当前指纹 != 本会话记录指纹」恰好
                     // 等价于「存在本会话没见过的新改动」，那才是必须保留、只跳过的情况。
-                    val currentFp = runCatching { fileAccess.fingerprint(snapshot.filePath) }
-                        .onFailure { FileLogger.w(TAG, "无法计算当前指纹，按未知版本放行: $displayPath", it) }
-                        .getOrNull()
+                    val currentFp = try {
+                        fileAccess.fingerprint(snapshot.filePath)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        FileLogger.w(TAG, "无法计算当前指纹，按未知版本放行: $displayPath", e)
+                        null
+                    }
                     val knownFp = versions.get(sessionId, displayPath)
                     if (currentFp != null && knownFp != null && currentFp != knownFp) {
                         FileLogger.w(TAG, "还原跳过（存在本会话未见过的改动）: $displayPath")
@@ -241,14 +313,14 @@ class CheckpointManager @Inject constructor(
             TAG,
             "还原结束: session=$sessionId 共处理 $restoredFileCount 个文件，跳过 ${skipped.size} 个"
         )
-        CheckpointRestoreResult(restoredFileCount, skipped)
+        return CheckpointRestoreResult(restoredFileCount, skipped)
     }
 
     /**
      * 删除 Session 关联的所有 Checkpoint 快照与记录
      */
     suspend fun clearSessionCheckpoints(sessionId: String) = withContext(Dispatchers.IO) {
-        activeCheckpointIds.remove(sessionId)
+        clearActiveCheckpoint(sessionId)
         checkpointDao.deleteFileSnapshotsForSession(sessionId)
         checkpointDao.deleteCheckpointsForSession(sessionId)
         val sessionDir = File(baseCheckpointDir, sessionId)

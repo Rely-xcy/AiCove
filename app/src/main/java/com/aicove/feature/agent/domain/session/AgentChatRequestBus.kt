@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.session
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.channels.Channel
@@ -11,7 +12,8 @@ sealed interface AgentChatRequest {
     data class Send(
         val sessionId: String,
         val text: String,
-        val workspacePath: String
+        val workspacePath: String,
+        val executionTarget: ActiveExecutionTarget
     ) : AgentChatRequest
 
     /** 停止 [sessionId] 正在运行的 AI 轮次。 */

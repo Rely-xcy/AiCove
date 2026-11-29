@@ -23,25 +23,25 @@ class VirtualScreenController @Inject constructor(
     private val foregroundGuard: VirtualScreenForegroundGuard
 ) {
 
-    suspend fun tap(x: Int, y: Int): Result<String> =
-        inject("tap") { id -> "input -d $id tap $x $y" }
+    suspend fun tap(sessionId: String?, x: Int, y: Int): Result<String> =
+        inject(sessionId, "tap") { id -> "input -d $id tap $x $y" }
 
-    suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int): Result<String> =
-        inject("swipe") { id -> "input -d $id swipe $x1 $y1 $x2 $y2 $durationMs" }
+    suspend fun swipe(sessionId: String?, x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int): Result<String> =
+        inject(sessionId, "swipe") { id -> "input -d $id swipe $x1 $y1 $x2 $y2 $durationMs" }
 
     /** 输入文本：转义与空格处理见 [VscreenShellArgs.inputText]——命令跑在 uid 0 下，引号不能自己拼。 */
-    suspend fun text(content: String): Result<String> =
-        inject("text") { id -> "input -d $id text ${VscreenShellArgs.inputText(content)}" }
+    suspend fun text(sessionId: String?, content: String): Result<String> =
+        inject(sessionId, "text") { id -> "input -d $id text ${VscreenShellArgs.inputText(content)}" }
 
     /** 按键：直接传 KEYCODE_* 名（BACK / HOME / ENTER 等）；名字先过白名单校验再进 shell。 */
-    suspend fun key(keyCode: String): Result<String> {
+    suspend fun key(sessionId: String?, keyCode: String): Result<String> {
         val token = VscreenShellArgs.keyCode(keyCode)
             ?: return Result.failure(
                 IllegalArgumentException(
                     "keyCode 只接受字母/数字/下划线组成的按键名（如 KEYCODE_HOME 或 HOME），收到：$keyCode"
                 )
             )
-        return inject("key") { id -> "input -d $id keyevent $token" }
+        return inject(sessionId, "key") { id -> "input -d $id keyevent $token" }
     }
 
     /**
@@ -50,14 +50,14 @@ class VirtualScreenController @Inject constructor(
      * 单帧而不是持续流（设计 §4.3）：持续流是耗电与内存双杀；大图交给调用方的
      * [com.aicove.feature.agent.domain.tool.ToolOutputStore] 指针化，不塞进上下文。
      */
-    suspend fun screenshot(outputDir: String): Result<String> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
+    suspend fun screenshot(sessionId: String?, outputDir: String): Result<String> {
+        val screen = manager.ensureAlive(sessionId).getOrElse { return Result.failure(it) }
         val dir = File(outputDir).apply { mkdirs() }
         // 名字由 ScreenshotStore 统一生成：清理逻辑只认同一份规则，两边各写一套迟早失配。
         val target = screenshotStore.newScreenshotFile(dir, screen.displayId, System.currentTimeMillis())
         // 帧从屏自己的 Surface（ImageReader）读：screencap -d 只认 HWC 注册的 display，
         // 对 App 自建的屏会「命令成功但写出 0 字节」（真机验证结论 2026-10-15）。
-        manager.captureFrame(target).getOrElse { return Result.failure(it) }
+        manager.captureFrame(sessionId, screen, target).getOrElse { return Result.failure(it) }
         if (!target.exists() || target.length() == 0L) {
             return Result.failure(IllegalStateException("取帧成功但未落盘：${target.absolutePath}"))
         }
@@ -73,13 +73,13 @@ class VirtualScreenController @Inject constructor(
      * 比截图省 token：文本 + 坐标就能让模型知道「有哪些按钮、点哪里」；
      * 取不到时不静默降级，把两条可选路径（开无障碍 / 改截图）直说。
      */
-    suspend fun tree(limit: Int): Result<String> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
-        val nodes = captureNodes(screen, limit).getOrElse { return Result.failure(it) }
+    suspend fun tree(sessionId: String?, limit: Int): Result<String> =
+        manager.withAuthorizedScreen(sessionId) { screen ->
+            val nodes = captureNodes(screen, limit).getOrElse { return@withAuthorizedScreen Result.failure(it) }
         // 读到的结果顺手留一份指纹：调用方接着就要注入，那次对比不必再读一遍屏。
-        manager.rememberTreeSnapshot(screen, UiTreeSnapshot.of(nodes, limit))
-        return Result.success(formatUiNodes(nodes, limit))
-    }
+            manager.rememberTreeSnapshot(screen, sessionId, UiTreeSnapshot.of(nodes, limit))
+            Result.success(formatUiNodes(nodes, limit))
+        }
 
     /**
      * 取「注入前」的界面指纹：优先用 [tree] 留下的那份，没有才现读一次。
@@ -87,20 +87,17 @@ class VirtualScreenController @Inject constructor(
      * 缓存跟屏绑定（换屏 / 停止 / 屏失效都在 [VirtualScreenManager] 里作废），
      * 所以这里拿到的不会是一块已经不存在的屏的界面。
      */
-    suspend fun treeFingerprintForCompare(limit: Int): Result<UiTreeSnapshot> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
-        manager.recentTreeSnapshot(screen)?.let { return Result.success(it) }
-        return treeFingerprint(screen, limit)
-    }
+    suspend fun treeFingerprintForCompare(sessionId: String?, limit: Int): Result<UiTreeSnapshot> =
+        manager.withAuthorizedScreen(sessionId) { screen ->
+            manager.recentTreeSnapshot(screen, sessionId)?.let { return@withAuthorizedScreen Result.success(it) }
+            captureNodes(screen, limit).map { UiTreeSnapshot.of(it, limit) }
+        }
 
     /** 现读一次界面指纹（注入后回读用）；结果不缓存——界面刚被动过，不能当下一回的对照。 */
-    suspend fun treeFingerprint(limit: Int): Result<UiTreeSnapshot> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
-        return treeFingerprint(screen, limit)
-    }
-
-    private fun treeFingerprint(screen: VirtualScreenManager.Screen, limit: Int): Result<UiTreeSnapshot> =
-        captureNodes(screen, limit).map { UiTreeSnapshot.of(it, limit) }
+    suspend fun treeFingerprint(sessionId: String?, limit: Int): Result<UiTreeSnapshot> =
+        manager.withAuthorizedScreen(sessionId) { screen ->
+            captureNodes(screen, limit).map { UiTreeSnapshot.of(it, limit) }
+        }
 
     private fun captureNodes(screen: VirtualScreenManager.Screen, limit: Int): Result<List<UiNode>> {
         if (!VscreenAccessibilityBridge.isReady) {
@@ -127,10 +124,10 @@ class VirtualScreenController @Inject constructor(
      * 优先按 pid 过滤（`pidof` 拿不到时退到全量再按包名过滤），返回「结论行 + 末尾原文」：
      * 模型要的是「崩没崩」，不是几百行日志。
      */
-    suspend fun logcat(packageName: String?, lines: Int): Result<String> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
+    suspend fun logcat(sessionId: String?, packageName: String?, lines: Int): Result<String> =
+        manager.withAuthorizedScreen(sessionId) { screen ->
         val pkg = VscreenShellArgs.packageName(packageName ?: screen.packageName)
-            ?: return Result.failure(
+            ?: return@withAuthorizedScreen Result.failure(
                 IllegalArgumentException("包名不合法：${packageName ?: screen.packageName}")
             )
         val pid = rootShell.run("pidof $pkg", SHORT_TIMEOUT_MS).output.trim()
@@ -141,7 +138,7 @@ class VirtualScreenController @Inject constructor(
         }
         val dump = rootShell.run(command, LOGCAT_TIMEOUT_MS)
         if (!dump.ok) {
-            return Result.failure(
+            return@withAuthorizedScreen Result.failure(
                 IllegalStateException("读取 logcat 失败（exit=${dump.exitCode}）。原始输出：${dump.output.trim().take(400)}")
             )
         }
@@ -154,34 +151,33 @@ class VirtualScreenController @Inject constructor(
             append(if (crashes.isEmpty()) "未发现 crash/ANR 关键字" else "发现 ${crashes.size} 条 crash/ANR 相关行")
         }
         val body = relevant.takeLast(lines).joinToString("\n")
-        return Result.success(buildString {
-            append(head)
-            if (body.isNotEmpty()) append("\n\n---\n").append(body.take(MAX_RETURN_CHARS))
-        })
-    }
+            Result.success(buildString {
+                append(head)
+                if (body.isNotEmpty()) append("\n\n---\n").append(body.take(MAX_RETURN_CHARS))
+            })
+        }
 
-    private suspend fun inject(action: String, buildCommand: (Int) -> String): Result<String> {
-        val screen = manager.ensureAlive().getOrElse { return Result.failure(it) }
+    private suspend fun inject(sessionId: String?, action: String, buildCommand: (Int) -> String): Result<String> {
+        val caller = sessionId?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("无法访问虚拟屏。"))
+        val screen = manager.ensureAlive(caller).getOrElse { return Result.failure(it) }
         // 前台让路：用户在真机屏上操作被测 app 时先暂停注入（设计 §4.2.1）。
         if (foregroundGuard.isBlockingRealScreen(screen.packageName)) {
             return Result.failure(IllegalStateException(foregroundGuard.pausedMessage(screen.packageName)))
         }
-        if (!guard.isAuthorized(screen.sessionId)) {
-            return Result.failure(
-                IllegalStateException("本会话尚未获得虚拟屏授权（授权随 vscreen_start 建立、随 vscreen_stop 失效）。")
-            )
+        guard.awaitInjectionSlot(caller)
+        // 限速可能挂起；在锁内再次验证 caller/owner/授权/屏身份后才真正注入，停屏与换屏必须等本操作结束。
+        return manager.withAuthorizedScreen(caller, expectedScreen = screen) { active ->
+            val result = rootShell.run(buildCommand(active.displayId), INJECT_TIMEOUT_MS)
+            if (!result.ok) {
+                return@withAuthorizedScreen Result.failure(
+                    IllegalStateException("注入 $action 失败（exit=${result.exitCode}）。原始输出：${result.output.trim().take(400)}")
+                )
+            }
+            // 事件已经进了屏，界面随时可能变化：缓存的指纹不再描述当前界面，先丢掉。
+            manager.forgetTreeSnapshot(active, caller)
+            Result.success("$action 已注入 displayId=${active.displayId}")
         }
-        guard.awaitInjectionSlot(screen.sessionId)
-        val result = rootShell.run(buildCommand(screen.displayId), INJECT_TIMEOUT_MS)
-        if (!result.ok) {
-            return Result.failure(
-                IllegalStateException("注入 $action 失败（exit=${result.exitCode}）。原始输出：${result.output.trim().take(400)}")
-            )
-        }
-        // 事件已经进了屏，界面随时可能变化：缓存的指纹不再描述当前界面，先丢掉。
-        // 注入失败的那支上面已经返回——界面没被碰，缓存还能接着用。
-        manager.forgetTreeSnapshot(screen)
-        return Result.success("$action 已注入 displayId=${screen.displayId}")
     }
 
     private companion object {

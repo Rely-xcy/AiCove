@@ -1,6 +1,12 @@
 package com.aicove.feature.agent.domain.checkpoint
 
 import android.content.ContextWrapper
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import com.aicove.feature.agent.data.local.dao.CheckpointDao
 import com.aicove.feature.agent.data.local.entity.CheckpointEntity
@@ -36,12 +42,16 @@ class CheckpointManagerSessionIsolationTest {
     private val dao = FakeCheckpointDao()
     private val fileAccess = LocalFileAccess()
     private val versions = FileVersionRegistry()
+    private val environment = ExecutionEnvironment()
+    private val identity = ExecutionTargetIdentity("local-A", workspace.absolutePath, ExecutionBackend.LOCAL)
+    private val target = runBlocking { requireNotNull(environment.transition { identity }) }
     private val manager = CheckpointManager(
         FakeContext(filesDir),
         dao,
         fileAccess,
         WorkspaceFileLock(),
-        versions
+        versions,
+        environment
     )
 
     @After
@@ -53,14 +63,14 @@ class CheckpointManagerSessionIsolationTest {
     fun restoringOtherSession_doesNotRevertModifiedFile() = runBlocking {
         val path = File(workspace, "a.txt").apply { writeText("original") }.absolutePath
 
-        manager.createCheckpoint("sessionA", "msgA", "A 的请求")
-        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求")
+        manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求", target)
 
         // A 的 Agent 在 B 发过消息之后才动文件
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "A 的新内容", overwrite = true)
 
-        val restored = manager.restoreCodeToCheckpoint("sessionB", cpB.id)
+        val restored = manager.restoreCodeToCheckpoint("sessionB", cpB.id, target)
 
         assertEquals(0, restored.restored)
         assertEquals("A 的新内容", File(path).readText())
@@ -70,13 +80,13 @@ class CheckpointManagerSessionIsolationTest {
     fun restoringOtherSession_doesNotDeleteCreatedFile() = runBlocking {
         val path = File(workspace, "new.txt").absolutePath
 
-        manager.createCheckpoint("sessionA", "msgA", "A 的请求")
-        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求")
+        manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求", target)
 
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "A 新建的文件", overwrite = true)
 
-        manager.restoreCodeToCheckpoint("sessionB", cpB.id)
+        manager.restoreCodeToCheckpoint("sessionB", cpB.id, target)
 
         assertTrue(File(path).exists())
         assertEquals("A 新建的文件", File(path).readText())
@@ -87,15 +97,15 @@ class CheckpointManagerSessionIsolationTest {
         val modified = File(workspace, "m.txt").apply { writeText("original") }.absolutePath
         val created = File(workspace, "c.txt").absolutePath
 
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
-        manager.createCheckpoint("sessionB", "msgB", "B 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        manager.createCheckpoint("sessionB", "msgB", "B 的请求", target)
 
         manager.beforeFileModified("sessionA", modified)
         fileAccess.writeFile(modified, "改过了", overwrite = true)
         manager.beforeFileModified("sessionA", created)
         fileAccess.writeFile(created, "新建的", overwrite = true)
 
-        val restored = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val restored = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals(2, restored.restored)
         assertEquals("original", File(modified).readText())
@@ -108,7 +118,7 @@ class CheckpointManagerSessionIsolationTest {
         // 守卫依据的是「本会话最后看到的版本」，所以这里要先让本会话登记一个版本
         // （真实流程里由 readFile / 上一次写入完成登记）。
         val path = File(workspace, "shared.txt").apply { writeText("v1") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "v2-mine", overwrite = true)
         recordSeenVersion("sessionA", path)
@@ -116,7 +126,7 @@ class CheckpointManagerSessionIsolationTest {
         // 快照与登记都完成之后，别人把文件改成 v3
         File(path).writeText("v3-changed-by-other-session")
 
-        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals("存在本会话未见过的改动时必须跳过", 0, result.restored)
         assertEquals(1, result.skipped.size)
@@ -131,7 +141,7 @@ class CheckpointManagerSessionIsolationTest {
     fun restoreRevertsOwnChangesEvenWhenTheyDiffer() = runBlocking {
         // 反向保证：本会话自己改过、且这是本会话见过的版本 → 必须照常回滚（这正是回滚的用途）。
         val path = File(workspace, "mine.txt").apply { writeText("v1") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
 
         // 本会话的编辑流程：登记（readFile）→ 写入 → 再登记
@@ -139,7 +149,7 @@ class CheckpointManagerSessionIsolationTest {
         fileAccess.writeFile(path, "v2-mine", overwrite = true)
         recordSeenVersion("sessionA", path)
 
-        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals("本会话自己的改动必须能被撤销", 1, result.restored)
         assertTrue(result.skipped.isEmpty())
@@ -157,12 +167,12 @@ class CheckpointManagerSessionIsolationTest {
         // MODIFY 快照 + 文件在快照后被删除 → 恢复到快照内容。
         // 这是"本会话自己改/删、用户要撤销"的常规场景，必须能回滚回去。
         val path = File(workspace, "vanished.txt").apply { writeText("v1") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
 
         assertTrue(File(path).delete())
 
-        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals(1, result.restored)
         assertTrue(result.skipped.isEmpty())
@@ -173,15 +183,15 @@ class CheckpointManagerSessionIsolationTest {
     fun restoreIsIdempotent() = runBlocking {
         // 连续回滚两次结果一致：第一次已把文件写回快照内容，第二次不应再改出别的东西。
         val path = File(workspace, "same.txt").apply { writeText("v1") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "v2-mine", overwrite = true)
 
-        val first = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val first = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
         assertEquals(1, first.restored)
         assertEquals("v1", File(path).readText())
 
-        val second = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val second = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
         assertEquals(1, second.restored)
         assertEquals("v1", File(path).readText())
     }
@@ -192,12 +202,12 @@ class CheckpointManagerSessionIsolationTest {
         // 无法判断快照之后是否有人往里写过东西——当前实现一律删除。
         // 这个用例把现状钉住：将来若补上「首次写入后记指纹」，本用例应当改成断言 skipped。
         val path = File(workspace, "created.txt").absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "A 新建的内容", overwrite = true)
         fileAccess.writeFile(path, "别人又改了", overwrite = true)
 
-        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals("按现状：新建的文件照旧删除", 1, result.restored)
         assertTrue(result.skipped.isEmpty())
@@ -209,8 +219,8 @@ class CheckpointManagerSessionIsolationTest {
         val pathA = File(workspace, "a.txt").apply { writeText("a") }.absolutePath
         val pathB = File(workspace, "b.txt").apply { writeText("b") }.absolutePath
 
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
-        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        val cpB = manager.createCheckpoint("sessionB", "msgB", "B 的请求", target)
 
         manager.beforeFileModified("sessionA", pathA)
         manager.beforeFileModified("sessionB", pathB)
@@ -222,7 +232,7 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun clearingSessionDropsItsActiveCheckpoint() = runBlocking {
         val path = File(workspace, "a.txt").apply { writeText("original") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
 
         manager.clearSessionCheckpoints("sessionA")
         manager.beforeFileModified("sessionA", path)
@@ -237,7 +247,7 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun beforeFileModifiedReadsFileOnce() = runBlocking {
         val path = File(workspace, "once.txt").apply { writeText("original") }.absolutePath
-        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
 
         val before = accessCounts()
         manager.beforeFileModified("sessionA", path)
@@ -254,7 +264,7 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun beforeFileModifiedRecordsCreateForMissingFile() = runBlocking {
         val path = File(workspace, "absent.txt").absolutePath
-        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
 
         val before = accessCounts()
         manager.beforeFileModified("sessionA", path)
@@ -273,7 +283,7 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun snapshotFingerprintMatchesFileAccessDigest() = runBlocking {
         val path = File(workspace, "digest.txt").apply { writeText("内容 v1") }.absolutePath
-        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
 
         manager.beforeFileModified("sessionA", path)
 
@@ -290,13 +300,13 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun externalChangeAfterSnapshotIsStillRejected() = runBlocking {
         val path = File(workspace, "outside.txt").apply { writeText("v1") }.absolutePath
-        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
         recordSeenVersion("sessionA", path) // 本会话读到过 v1
 
         File(path).writeText("v2-changed-by-other")
 
-        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id)
+        val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
         assertEquals("外部改动必须保留", 0, result.restored)
         assertEquals(1, result.skipped.size)
@@ -310,7 +320,7 @@ class CheckpointManagerSessionIsolationTest {
     @Test
     fun unreadableExistingFileSkipsSnapshot() = runBlocking {
         val path = File(workspace, "unreadable.txt").apply { writeText("original") }.absolutePath
-        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求")
+        val cp = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
 
         fileAccess.failReadBytes = true
         manager.beforeFileModified("sessionA", path)
@@ -318,6 +328,115 @@ class CheckpointManagerSessionIsolationTest {
 
         assertTrue("读不出全文时不能留下快照", dao.getFileSnapshotsForCheckpoint(cp.id).isEmpty())
         assertEquals("更不能用空内容覆盖原文件", "original", File(path).readText())
+    }
+
+    private suspend fun checkpointWithFiles(label: String, at: ActiveExecutionTarget): CheckpointEntity {
+        val cp = manager.createCheckpoint("chat", label, label, at)
+        val modified = File(workspace, "$label-edited").apply { writeText("original") }
+        val created = File(workspace, "$label-created")
+        manager.beforeFileModified("chat", modified.absolutePath)
+        manager.beforeFileModified("chat", created.absolutePath)
+        modified.writeText("edited")
+        created.writeText("new")
+        return cp
+    }
+
+    private suspend fun assertBlocked(id: String?, at: ActiveExecutionTarget?, reason: CodeRestoreBlockReason) {
+        assertEquals(CodeRestorePreview(null, reason), manager.previewCodeRestore("chat", id, at))
+        val failure = try {
+            manager.restoreCodeToCheckpoint("chat", id, at)
+            null
+        } catch (e: CodeRestoreRejected) {
+            e.reason
+        }
+        assertEquals(reason, failure)
+        assertEquals(0, fileAccess.writeCalls)
+        assertEquals(0, fileAccess.deleteCalls)
+    }
+
+    @Test
+    fun samePathsOnAnotherBackendCannotRestoreCode() = runBlocking {
+        val cp = checkpointWithFiles("a", target)
+        val ssh = environment.transition { identity.copy(key = "ssh-B", backend = ExecutionBackend.SSH) }!!
+        assertBlocked(cp.id, ssh, CodeRestoreBlockReason.DIFFERENT_TARGET)
+    }
+
+    @Test
+    fun legacyCheckpointInMiddleRejectsEntireRangeBeforeFirstWrite() = runBlocking {
+        val first = checkpointWithFiles("first", target)
+        val opening = manager.previewCodeRestore("chat", first.id, target)
+        assertEquals(CodeRestorePreview(target, null), opening)
+        val old = checkpointWithFiles("old", target)
+        dao.insertCheckpoint(old.copy(executionTargetKey = null))
+        checkpointWithFiles("last", target)
+        assertBlocked(first.id, opening.target, CodeRestoreBlockReason.UNKNOWN_TARGET)
+    }
+
+    @Test
+    fun returningToFirstWorkspaceDoesNotMakeMixedRangeSafe() = runBlocking {
+        val first = checkpointWithFiles("first", target)
+        val other = environment.transition { identity.copy(key = "ssh-B", backend = ExecutionBackend.SSH) }!!
+        checkpointWithFiles("second", other)
+        val back = environment.transition { identity }!!
+        checkpointWithFiles("last", back)
+        assertBlocked(first.id, back, CodeRestoreBlockReason.MIXED_TARGETS)
+    }
+
+    @Test
+    fun staleMenuEpochIsRejectedButFreshMatchingPreviewCanRestore() = runBlocking {
+        fileAccess.onAccess = { assertTrue("backend access without a target lease", environment.hasWork()) }
+        val cp = checkpointWithFiles("files", target)
+        val menu = manager.previewCodeRestore("chat", cp.id, target)
+        assertEquals(target.identity.key, cp.executionTargetKey)
+        assertEquals(CodeRestorePreview(target, null), menu)
+        val reconnected = environment.transition { identity }!!
+        assertBlocked(cp.id, menu.target, CodeRestoreBlockReason.TARGET_UNAVAILABLE)
+        val fresh = manager.previewCodeRestore("chat", cp.id, reconnected)
+        assertEquals(CodeRestorePreview(reconnected, null), fresh)
+        assertEquals(2, manager.restoreCodeToCheckpoint("chat", cp.id, fresh.target).restored)
+        assertEquals(1, fileAccess.writeCalls)
+        assertEquals(1, fileAccess.deleteCalls)
+    }
+
+    @Test
+    fun noTargetDoesNotInventIdentityOrSnapshotAndMissingCheckpointCannotSucceed() = runBlocking {
+        val old = checkpointWithFiles("a", target)
+        environment.transition { null }
+        val unbound = manager.createCheckpoint("chat", "unbound", "unbound", null)
+        assertNull(unbound.executionTargetKey)
+        val before = accessCounts()
+        manager.beforeFileModified("chat", File(workspace, "unbound.txt").absolutePath)
+        assertEquals(before, accessCounts())
+        assertTrue(dao.getFileSnapshotsForCheckpoint(unbound.id).isEmpty())
+        val back = environment.transition { identity }!!
+        assertBlocked(old.id, back, CodeRestoreBlockReason.UNKNOWN_TARGET)
+        assertBlocked(null, back, CodeRestoreBlockReason.MISSING_CHECKPOINT)
+        val sentWithoutTarget = manager.createCheckpoint("chat", "pending", "pending", null)
+        assertNull(sentWithoutTarget.executionTargetKey)
+    }
+
+    @Test
+    fun cancellationDuringFingerprintDoesNotFallThroughToFileWrites() = runBlocking {
+        val cp = checkpointWithFiles("a", target)
+        fileAccess.onAccess = {
+            fileAccess.onAccess = {}
+            throw CancellationException("stopped")
+        }
+        val failure = runCatching { manager.restoreCodeToCheckpoint("chat", cp.id, target) }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+        assertEquals(0, fileAccess.writeCalls)
+        assertEquals(0, fileAccess.deleteCalls)
+    }
+
+    @Test
+    fun snapshotCannotFollowStaleSendTargetAfterReconnect() = runBlocking {
+        val cp = manager.createCheckpoint("chat", "a", "a", target)
+        environment.transition { identity }
+        val before = accessCounts()
+        val failure = runCatching { manager.beforeFileModified("chat", File(workspace, "a").absolutePath) }.exceptionOrNull()
+        assertTrue(failure is ExecutionTargetUnavailableException)
+        assertEquals(before, accessCounts())
+        assertTrue(dao.getFileSnapshotsForCheckpoint(cp.id).isEmpty())
     }
 
     /** 顺序：readBytes / readFile / fingerprint / exists。 */
@@ -383,21 +502,30 @@ class CheckpointManagerSessionIsolationTest {
         var fingerprintCalls = 0
         var existsCalls = 0
         var failReadBytes = false
+        var writeCalls = 0
+        var deleteCalls = 0
+        var onAccess: () -> Unit = {}
 
         override fun readFile(path: String): String {
+            onAccess()
             readFileCalls++
             return File(path).readText()
         }
         override fun writeFile(path: String, content: String, overwrite: Boolean, encoding: Charset) {
+            onAccess()
+            writeCalls++
             File(path).parentFile?.mkdirs()
             File(path).writeText(content, encoding)
         }
 
         override fun exists(path: String): Boolean {
+            onAccess()
             existsCalls++
             return File(path).exists()
         }
         override fun delete(path: String) {
+            onAccess()
+            deleteCalls++
             File(path).delete()
         }
 
@@ -409,6 +537,7 @@ class CheckpointManagerSessionIsolationTest {
 
         /** 真实实现而非抛异常：checkpoint 回滚前要按指纹判断文件是否已被其他会话改动。 */
         override fun fingerprint(path: String): String? {
+            onAccess()
             fingerprintCalls++
             val file = File(path)
             if (!file.isFile) return null
@@ -417,6 +546,7 @@ class CheckpointManagerSessionIsolationTest {
         override fun permissions(path: String): String = throw UnsupportedOperationException()
         override fun listFiles(path: String): List<FileEntry> = throw UnsupportedOperationException()
         override fun readBytes(path: String): ByteArray {
+            onAccess()
             readBytesCalls++
             if (failReadBytes) throw java.io.IOException("模拟读失败")
             val file = File(path)

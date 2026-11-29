@@ -1376,7 +1376,7 @@ class BackupManagerImpl @Inject constructor(
      * 它们以「列表非空」为写入条件，空列表本就不写。
      *
      * 执行模式（[BackupMetadata.executionMode]）也在这个方法里回写，但只看字段本身：字段有值就说明
-     * 导出时确实带了模式，备份是 REMOTE_SSH 就把模式切回去（只切模式，不发起 SSH 连接）。
+     * 导出时确实带了模式，备份是 REMOTE_SSH 就请求工作区 owner 切回远程。
      *
      * 供应商密钥与连接密码在 [BackupMetadata.secretsInSeparateSegment] 为 true 时从凭据段取，
      * metadata 里对应字段只是空占位；旧包（无该标记）继续按旧路径从 metadata 读。
@@ -1419,31 +1419,6 @@ class BackupManagerImpl @Inject constructor(
                 )
             } else if (segmented.providers?.isNotEmpty() == true) {
                 stats += RestoreStats(skippedLoginSecrets = segmented.providers.orEmpty().size)
-            }
-            if (meta.remoteConnections.isNotEmpty()) {
-                val existing = remoteConnectionDao.getAllConnectionsOnce().associateBy { it.id }
-                val mapped = meta.remoteConnections.map { dto ->
-                    dto.toImportedEntity(secretCipher, existing[dto.id], segmented.connections?.get(dto.id), secretsSegmented)
-                }
-                val written = mapped.filter { it.entity != null }
-                remoteConnectionDao.insertAllConnections(written.mapNotNull { it.entity })
-                val orphanSecrets = segmented.connections?.keys?.count { id -> meta.remoteConnections.none { it.id == id } } ?: 0
-                stats += RestoreStats(
-                    remoteConnections = meta.remoteConnections.size,
-                    undecryptableSecrets = written.sumOf { it.undecryptableSecrets },
-                    loginSecrets = written.count { it.credentialsRestored },
-                    skippedLoginSecrets = orphanSecrets
-                )
-            } else if (segmented.connections?.isNotEmpty() == true) {
-                stats += RestoreStats(skippedLoginSecrets = segmented.connections.orEmpty().size)
-            }
-            if (meta.remoteMounts.isNotEmpty()) {
-                // 指向已移除协议（旧版本的本地通道）的挂载一并跳过，避免外键约束失败。
-                val connectionIds = remoteConnectionDao.getAllConnectionsOnce().map { it.id }.toSet()
-                remoteConnectionDao.insertAllMounts(
-                    meta.remoteMounts.map { it.toEntity() }.filter { it.connectionId in connectionIds }
-                )
-                stats += RestoreStats(remoteMounts = meta.remoteMounts.size)
             }
             if (meta.mcpServers.isNotEmpty()) {
                 // 新格式下 metadata 的 headers/env 是空占位：凭据段里有同名记录就以它为准，
@@ -1511,20 +1486,38 @@ class BackupManagerImpl @Inject constructor(
                 // 设置是一整段回写的，全部写完才算“已覆盖”；中途失败不计，避免摘要说已恢复实际没有。
                 stats += RestoreStats(settingsRestored = true)
             }
-            // 执行模式放到最后：它一改就会触发工作区列表重载（WorkspaceViewModel 监听 mode），
-            // 前面的文件段、设置段已经在本地/旧的执行环境里写完，别再插到中间去改变后续写入的落点。
-            // 只切模式，不发起连接：连接交给用户手动建立，导入摘要里也会提示这一点。
-            // 切模式失败不影响导入结果（数据已经落库），只记日志并保持当前模式。
-            if (shouldRestoreRemoteMode(meta)) {
-                val alreadyRemote = executionModeHolder.currentMode() == ExecutionMode.REMOTE_SSH
-                val applied = runCatching {
-                    executionModeRepository.setExecutionMode(ExecutionMode.REMOTE_SSH)
-                    executionModeHolder.setMode(ExecutionMode.REMOTE_SSH)
+            // 先还原所有依赖旧工作区的文件，最后由同一个 owner 串行还原连接和模式。
+            if (meta.remoteConnections.isNotEmpty() || shouldRestoreRemoteMode(meta)) {
+                var changeMode = false
+                workspaceRepository.reconfigureExecutionEnvironmentIf({
+                    changeMode = shouldRestoreRemoteMode(meta) && executionModeRepository.executionModeFlow.first() != ExecutionMode.REMOTE_SSH
+                    val activeConnection = workspaceRepository.requestedRemoteConnectionId()
+                    changeMode || meta.remoteConnections.any { it.id == activeConnection }
+                }) {
+                    if (meta.remoteConnections.isNotEmpty()) {
+                        val existing = remoteConnectionDao.getAllConnectionsOnce().associateBy { it.id }
+                        val written = meta.remoteConnections.map { dto ->
+                            dto.toImportedEntity(secretCipher, existing[dto.id], segmented.connections?.get(dto.id), secretsSegmented)
+                        }.filter { it.entity != null }
+                        remoteConnectionDao.insertAllConnections(written.mapNotNull { it.entity })
+                        val orphans = segmented.connections?.keys?.count { id -> meta.remoteConnections.none { it.id == id } } ?: 0
+                        stats += RestoreStats(
+                            remoteConnections = meta.remoteConnections.size,
+                            undecryptableSecrets = written.sumOf { it.undecryptableSecrets },
+                            loginSecrets = written.count { it.credentialsRestored },
+                            skippedLoginSecrets = orphans
+                        )
+                    }
+                    if (changeMode) executionModeRepository.setExecutionMode(ExecutionMode.REMOTE_SSH)
                 }
-                    .onSuccess { FileLogger.i(TAG, "导入后已把执行模式切回远程，等用户自行连接") }
-                    .onFailure { FileLogger.w(TAG, "导入后切回远程模式失败，保持当前模式", it) }
-                    .isSuccess
-                if (applied && !alreadyRemote) stats += RestoreStats(remoteModeRestored = true)
+                if (changeMode) stats += RestoreStats(remoteModeRestored = true)
+            }
+            if (meta.remoteConnections.isEmpty()) stats += RestoreStats(skippedLoginSecrets = segmented.connections.orEmpty().size)
+            if (meta.remoteMounts.isNotEmpty()) {
+                // 跳过指向已移除协议的挂载，避免外键约束失败。
+                val connectionIds = remoteConnectionDao.getAllConnectionsOnce().map { it.id }.toSet()
+                remoteConnectionDao.insertAllMounts(meta.remoteMounts.map { it.toEntity() }.filter { it.connectionId in connectionIds })
+                stats += RestoreStats(remoteMounts = meta.remoteMounts.size)
             }
             return stats
         } catch (e: PartialRestoreException) {

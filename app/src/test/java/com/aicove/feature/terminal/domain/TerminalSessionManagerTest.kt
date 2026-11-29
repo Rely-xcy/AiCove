@@ -1,10 +1,15 @@
 package com.aicove.feature.terminal.domain
 
 import android.content.Context
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.feature.agent.domain.container.LinuxContainerEngine
 import com.aicove.feature.workspace.data.repository.WorkspaceNotReadyException
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -29,21 +34,36 @@ class TerminalSessionManagerTest {
     fun createInteractiveTab_workspaceNotReady_throwsAndBuildsNoSession() = runBlocking {
         val engine = mockk<LinuxContainerEngine>()
         val workspace = mockk<WorkspaceRepository>()
-        // 走到取工作区路径这一步之前会经过容器就绪检查与 shell 命令拼装
-        coEvery { engine.ensureInstalled() } returns Unit
-        every { engine.isContainerInstalled() } returns true
-        every { engine.defaultShell() } returns "/bin/sh"
         coEvery { workspace.awaitCurrentPathOrNull() } returns null
         // 未落定分支会真的调用 notReadyException()，strict mock 下不 stub 直接抛 MockKException
         every { workspace.notReadyException() } returns WorkspaceNotReadyException(notReadyMessage)
-        val manager = TerminalSessionManager(mockk<Context>(), engine, workspace)
+        val env = ExecutionEnvironment()
+        env.transition { ExecutionTargetIdentity("local-project", "/projects/app", ExecutionBackend.LOCAL) }
+        val manager = TerminalSessionManager(mockk<Context>(), engine, workspace, env)
 
         val e = runCatching { manager.createInteractiveTab() }.exceptionOrNull()
 
         assertTrue(e is WorkspaceNotReadyException)
         assertEquals(notReadyMessage, e?.message)
+        coVerify(exactly = 1) { workspace.awaitCurrentPathOrNull() }
         assertTrue(manager.tabs.value.isEmpty())
         // 没有工作区就不该构造 proot 调用（PTY 会话根本没开始建）
         verify(exactly = 0) { engine.buildProotInvocation(any(), any()) }
+    }
+
+    @Test
+    fun createInteractiveTab_sshTarget_rejectedBeforeLookingUpWorkspaceOrStartingPty() = runBlocking {
+        val env = ExecutionEnvironment()
+        env.transition { ExecutionTargetIdentity("ssh-project", "/projects/app", ExecutionBackend.SSH) }
+        val workspace = mockk<WorkspaceRepository>()
+        val engine = mockk<LinuxContainerEngine>()
+        val manager = TerminalSessionManager(mockk<Context>(), engine, workspace, env)
+
+        val error = runCatching { manager.createInteractiveTab() }.exceptionOrNull()
+
+        assertTrue(error is ExecutionTargetUnavailableException)
+        coVerify(exactly = 0) { workspace.awaitCurrentPathOrNull() }
+        verify(exactly = 0) { engine.buildProotInvocation(any(), any()) }
+        assertTrue(manager.tabs.value.isEmpty())
     }
 }

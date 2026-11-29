@@ -1,5 +1,18 @@
 package com.aicove.feature.agent.domain.subagent
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
+import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.domain.model.AgentContext
+import com.aicove.feature.agent.domain.session.SessionUseCase
+import com.aicove.feature.agent.domain.tool.ToolResult
+import com.aicove.feature.agent.domain.tool.subagent.MessageParentTool
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,12 +24,14 @@ import org.junit.Test
  */
 class SubAgentEventBusTest {
 
-    private fun spawn(bus: SubAgentEventBus, id: String) = bus.emit(
-        SubAgentEvent(subSessionId = id, parentSessionId = "parent", type = SubAgentEventType.SPAWNED)
+    private val target = ActiveExecutionTarget(ExecutionTargetIdentity("local-a", "/ws/a", ExecutionBackend.LOCAL), 1L)
+
+    private fun spawn(bus: SubAgentEventBus, id: String, owner: ActiveExecutionTarget = target) = bus.emit(
+        SubAgentEvent(id, "parent", SubAgentEventType.SPAWNED, executionTarget = owner)
     )
 
     private fun spawnReserved(bus: SubAgentEventBus, id: String) = bus.emitReserved(
-        SubAgentEvent(subSessionId = id, parentSessionId = "parent", type = SubAgentEventType.SPAWNED)
+        SubAgentEvent(id, "parent", SubAgentEventType.SPAWNED, executionTarget = target)
     )
 
     @Test
@@ -38,7 +53,7 @@ class SubAgentEventBusTest {
         ).forEach { type ->
             val bus = SubAgentEventBus()
             spawn(bus, "sub-1")
-            bus.emit(SubAgentEvent(subSessionId = "sub-1", parentSessionId = "parent", type = type))
+            bus.emit(SubAgentEvent(subSessionId = "sub-1", parentSessionId = "parent", type = type, executionTarget = target))
 
             assertEquals("$type 应交回槽位", emptySet<String>(), bus.activeSubSessionIds.value)
         }
@@ -51,7 +66,7 @@ class SubAgentEventBusTest {
 
         assertTrue(bus.isFull)
 
-        bus.emit(SubAgentEvent(subSessionId = "sub-0", parentSessionId = "parent", type = SubAgentEventType.COMPLETED))
+        bus.emit(SubAgentEvent(subSessionId = "sub-0", parentSessionId = "parent", type = SubAgentEventType.COMPLETED, executionTarget = target))
         assertFalse("腾出一个后应能再派发", bus.isFull)
     }
 
@@ -77,6 +92,43 @@ class SubAgentEventBusTest {
 
         assertFalse(bus.release("sub-1"))
         assertFalse(bus.release("never-existed"))
+    }
+
+    @Test
+    fun releaseFromPreviousEpoch_doesNotFreeNewSlotForSameSession() {
+        val bus = SubAgentEventBus()
+        val next = target.copy(epoch = target.epoch + 1)
+        spawn(bus, "sub-1")
+        assertTrue(bus.release("sub-1", target))
+        spawn(bus, "sub-1", next)
+
+        assertFalse(bus.release("sub-1", target))
+        assertEquals(setOf("sub-1"), bus.activeSubSessionIds.value)
+        assertEquals(1, bus.activeCount)
+        assertTrue(bus.release("sub-1", next))
+        assertEquals(0, bus.activeCount)
+    }
+
+    @Test
+    fun messageParent_emitsOnlyWithTheOriginatingTarget() = runTest {
+        val sessions = mockk<SessionUseCase>()
+        coEvery { sessions.getSessionById("sub-1") } returns ChatSessionEntity(
+            id = "sub-1", title = "child", createdAt = 1L, updatedAt = 1L, parentId = "parent"
+        )
+        val bus = mockk<SubAgentEventBus>(relaxed = true)
+        val tool = MessageParentTool(sessions, bus)
+        val args = mapOf("message" to JsonPrimitive("progress"))
+        val context = AgentContext(null, null, target.identity.workspacePath, null, sessionId = "sub-1")
+
+        val rejected = tool.executeWithContext(args, context)
+        assertEquals("EXECUTION_TARGET_UNAVAILABLE", (rejected as? ToolResult.Error)?.code)
+        verify(exactly = 0) { bus.emit(any()) }
+
+        val sent = tool.executeWithContext(args, context.copy(executionTarget = target))
+        assertTrue(sent is ToolResult.Success)
+        verify(exactly = 1) {
+            bus.emit(SubAgentEvent("sub-1", "parent", SubAgentEventType.MESSAGE_FROM_SUB, "progress", target))
+        }
     }
 
     @Test
@@ -141,13 +193,13 @@ class SubAgentEventBusTest {
 
         assertFalse(
             "A durable queued row at capacity must wait without adding a sixth active child",
-            bus.emitWake(SubAgentEvent("queued", "parent", SubAgentEventType.SPAWNED))
+            bus.emitWake(SubAgentEvent("queued", "parent", SubAgentEventType.SPAWNED, executionTarget = target))
         )
         assertEquals(SubAgentEventBus.MAX_RUNNING, bus.activeCount)
         assertFalse("The rejected wake must not appear in active ids", "queued" in bus.activeSubSessionIds.value)
 
         assertTrue("A wake for the already-active child does not need another slot", bus.emitWake(
-            SubAgentEvent("sub-0", "parent", SubAgentEventType.SPAWNED)
+            SubAgentEvent("sub-0", "parent", SubAgentEventType.SPAWNED, executionTarget = target)
         ))
         assertEquals(SubAgentEventBus.MAX_RUNNING, bus.activeCount)
     }

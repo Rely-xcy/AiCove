@@ -50,7 +50,7 @@ class VsLogcatTool @Inject constructor(
     override suspend fun executeWithContext(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
         val packageName = args["package"]?.jsonPrimitive?.contentOrNull
         val lines = (args["lines"]?.jsonPrimitive?.intOrNull ?: DEFAULT_LINES).coerceIn(1, MAX_LINES)
-        return controller.logcat(packageName, lines).fold(
+        return controller.logcat(context.sessionId, packageName, lines).fold(
             onSuccess = { ToolResult.Success(JsonPrimitive(it)) },
             onFailure = { ToolResult.Error(it.message ?: "读取 logcat 失败", code = "VSCREEN_LOGCAT_FAILED") }
         )

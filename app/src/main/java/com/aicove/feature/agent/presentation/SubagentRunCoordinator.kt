@@ -1,24 +1,34 @@
 package com.aicove.feature.agent.presentation
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.feature.agent.data.local.dao.ChatSessionDao
 import com.aicove.feature.agent.data.local.dao.SubagentRunDao
 import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.data.local.entity.SubagentExecutionLease
 import com.aicove.feature.agent.data.local.entity.SubagentRunStatus
-import com.aicove.feature.agent.data.local.entity.SubagentRunTerminationReason
 import com.aicove.feature.agent.domain.subagent.SubAgentEvent
 import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicove.feature.agent.domain.subagent.SubAgentEventType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Coordinates durable child-run recovery and single-consumer prompt claims for the ViewModel. */
 internal class SubagentRunCoordinator(
     runDaoProvider: Lazy<SubagentRunDao>,
     private val chatSessionDao: ChatSessionDao,
-    private val eventBus: SubAgentEventBus
+    private val eventBus: SubAgentEventBus,
+    private val environment: ExecutionEnvironment
 ) {
     private val runDao by runDaoProvider
 
@@ -28,98 +38,95 @@ internal class SubagentRunCoordinator(
         val onMessagePersisted: suspend () -> Unit
     )
 
-    // Recovery only re-emits QUEUED rows; the subscription is attached before the scan.
-    // RUNNING rows become INTERRUPTED and their prompts/tool side effects are never replayed.
-    val events: Flow<SubAgentEvent>
-        get() = eventBus.events.onSubscription {
-            withContext(Dispatchers.IO) { recoverQueuedRuns(runDao) }
-        }.onEach { event ->
-            if (event.type == SubAgentEventType.STOPPED) {
-                withContext(Dispatchers.IO) { markCancelled(event.subSessionId) }
+    val events: Flow<SubAgentEvent> = channelFlow<SubAgentEvent> {
+        launch(start = CoroutineStart.UNDISPATCHED) { eventBus.events.collect { send(it) } }
+        environment.activeTarget.collectLatest { target ->
+            if (target == null) return@collectLatest
+            whileTargetActive(target) {
+                eventBus.releaseOtherTargets(target)
+                withContext(Dispatchers.IO) {
+                    runDao.getRunningRuns().filterNot { it.acceptsCommandFrom(target) }.forEach { run ->
+                        runDao.interruptRunningRun(run.subSessionId, run.executionLease)
+                    }
+                    runDao.interruptQueuedRunsWithoutPrompt()
+                    runDao.interruptQueuedRunsWithoutParent()
+                    drainQueued(target, recover = true)
+                }
             }
         }
+    }.filter { it.executionTarget != null && it.executionTarget == environment.current() }
 
-    private suspend fun recoverQueuedRuns(runDao: SubagentRunDao) {
-        val now = System.currentTimeMillis()
-        val activeIds = eventBus.activeSubSessionIds.value
-        runDao.getRunningRuns().filterNot { it.subSessionId in activeIds }.forEach { run ->
-            runDao.interruptRunningRun(run.subSessionId, now)
-        }
-        runDao.interruptQueuedRunsWithoutPrompt(now)
-        runDao.interruptQueuedRunsWithoutParent(now)
-        runDao.getQueuedRuns().forEach { run ->
-            if (run.initialPrompt.isNullOrBlank()) return@forEach
-            val event = SubAgentEvent(run.subSessionId, run.parentSessionId, SubAgentEventType.SPAWNED)
-            if (!eventBus.emitWake(event)) return@forEach
-        }
-    }
-
-    /** Validate ownership rows and atomically claim one queued prompt before workflow startup. */
-    suspend fun claimForStart(event: SubAgentEvent): StartRequest? {
-        val run = runDao.getBySubSessionId(event.subSessionId)
-        if (run?.status == SubagentRunStatus.RUNNING.name && run.parentSessionId == event.parentSessionId) {
-            // A duplicate SPAWNED can race the first claim. Preserve the first run's slot.
-            eventBus.retainActive(event.subSessionId)
-            return null
-        }
-        if (run == null || run.parentSessionId != event.parentSessionId ||
-            run.status != SubagentRunStatus.QUEUED.name || run.initialPrompt.isNullOrBlank()
-        ) {
-            eventBus.release(event.subSessionId)
-            return null
-        }
+    suspend fun claimForStart(event: SubAgentEvent, expected: ActiveExecutionTarget): StartRequest? {
+        if (event.type != SubAgentEventType.SPAWNED || event.executionTarget != expected || environment.current() != expected) return null
         val parent = chatSessionDao.getById(event.parentSessionId)
-        if (parent == null) {
-            runDao.markFailed(event.subSessionId, SubagentRunTerminationReason.PARENT_SESSION_MISSING)
-            eventBus.release(event.subSessionId)
+        val child = chatSessionDao.getById(event.subSessionId)
+        val prompt = if (parent != null && child?.parentId == parent.id) {
+            runDao.claimQueuedPrompt(expected, parent.id, event.subSessionId, System.currentTimeMillis())
+        } else null
+        if (parent == null || prompt == null) {
+            val run = runDao.getBySubSessionId(event.subSessionId)
+            if (run?.status != SubagentRunStatus.RUNNING.name || !run.acceptsCommandFrom(expected)) {
+                eventBus.release(event.subSessionId, expected)
+            }
             return null
         }
-        if (chatSessionDao.getById(event.subSessionId) == null) {
-            eventBus.release(event.subSessionId)
-            return null
-        }
-        val prompt = runDao.claimQueuedPrompt(event.subSessionId, System.currentTimeMillis()) ?: return null
-        // The current prompt remains durable across history reconstruction and the first DB insert.
-        // Clear it only when the user row is committed, never merely when SPAWNED was emitted.
-        // Follow-up input lives separately in initialPrompt and survives this acknowledgement.
-        // A cold-start RUNNING -> INTERRUPTED row is diagnostic only; neither prompt is auto-run.
-        // This avoids retrying tools that may have completed after the durable claim was made.
-        // Explicit send after interruption replaces the old intent with new user-provided work.
         return StartRequest(parent, prompt) {
-            withContext(Dispatchers.IO) { runDao.clearClaimedPrompt(event.subSessionId, prompt) }
+            withContext(Dispatchers.IO) {
+                runDao.clearClaimedPrompt(expected.identity.key, SubagentExecutionLease.of(expected), event.subSessionId, prompt)
+            }
         }
     }
 
-    /** Drain durable queued turns whenever any child releases its slot. */
-    suspend fun wakeQueuedRun(subSessionId: String) {
-        val queued = runDao.getQueuedRuns().sortedBy { it.subSessionId != subSessionId }
-        for (run in queued) {
-            if (run.initialPrompt.isNullOrBlank()) continue
-            if (chatSessionDao.getById(run.parentSessionId) == null) {
-                runDao.interruptQueuedRunsWithoutParent()
+    private suspend fun whileTargetActive(expected: ActiveExecutionTarget, block: suspend () -> Unit) {
+        try {
+            environment.withTarget(expected, block)
+        } catch (_: ExecutionTargetUnavailableException) {
+            // Closure before registration is not a failure of the long-lived listener.
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (environment.current() == expected) throw cancelled
+        }
+    }
+
+    private suspend fun drainQueued(expected: ActiveExecutionTarget, recover: Boolean, preferred: String? = null) {
+        val lease = SubagentExecutionLease.of(expected)
+        var slotsAvailable = true
+        for (run in runDao.getQueuedRuns().sortedBy { it.subSessionId != preferred }) {
+            val observed = run.pendingExecutionLease
+            if (recover && (run.pendingExecutionTargetKey.isNullOrBlank() ||
+                    observed != lease && !SubagentExecutionLease.fromPreviousProcess(observed))) {
+                runDao.interruptQueuedLease(run.subSessionId, observed)
                 continue
             }
-            if (!eventBus.emitWake(
-                    SubAgentEvent(run.subSessionId, run.parentSessionId, SubAgentEventType.SPAWNED)
-                )
-            ) break
+            if (observed == null || run.initialPrompt.isNullOrBlank() || run.pendingExecutionTargetKey != expected.identity.key) continue
+            if (observed != lease && !(recover && runDao.recoverQueuedLease(run.subSessionId, expected, observed))) continue
+            if (environment.current() != expected) return
+            if (slotsAvailable) {
+                slotsAvailable = eventBus.emitWake(SubAgentEvent(run.subSessionId, run.parentSessionId, SubAgentEventType.SPAWNED, executionTarget = expected))
+                if (!slotsAvailable && !recover) return
+            }
         }
     }
 
-    suspend fun finishRun(subSessionId: String) {
-        if (runDao.finishRun(subSessionId) != SubagentRunStatus.COMPLETED.name) return
-        val parentId = chatSessionDao.getById(subSessionId)?.parentId ?: return
-        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.COMPLETED))
+    suspend fun wakeQueuedRun(subSessionId: String, expected: ActiveExecutionTarget) {
+        whileTargetActive(expected) { drainQueued(expected, recover = false, preferred = subSessionId) }
     }
 
-    suspend fun failRun(subSessionId: String, reason: () -> String) {
-        runDao.markFailedPreservingFollowup(subSessionId, reason())
+    suspend fun finishRun(subSessionId: String, target: ActiveExecutionTarget) {
+        if (runDao.finishRun(target, subSessionId) != SubagentRunStatus.COMPLETED.name) return
         val parentId = chatSessionDao.getById(subSessionId)?.parentId ?: return
-        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.FAILED, reason()))
+        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.COMPLETED, executionTarget = target))
     }
 
-    suspend fun markCancelled(subSessionId: String) {
-        runDao.markCancelledIfRunning(subSessionId)
+    suspend fun failRun(subSessionId: String, target: ActiveExecutionTarget, reason: () -> String) {
+        val detail = reason()
+        if (runDao.markFailedPreservingFollowup(target.identity.key, SubagentExecutionLease.of(target), subSessionId, detail) != 1) return
+        val parentId = chatSessionDao.getById(subSessionId)?.parentId ?: return
+        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.FAILED, detail, target))
+    }
+
+    suspend fun markCancelled(subSessionId: String, target: ActiveExecutionTarget) {
+        runDao.markCancelledIfRunning(subSessionId, target.identity.key, SubagentExecutionLease.of(target))
     }
 
     suspend fun markAllCancelled() {

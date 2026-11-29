@@ -1,5 +1,7 @@
 package com.aicove.feature.agent.domain.tool.vscreen
 
+import android.content.Context
+import com.aicove.R
 import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.tool.AbstractContextualTool
 import com.aicove.feature.agent.domain.tool.ParameterType
@@ -10,6 +12,7 @@ import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.vscreen.VirtualScreenGuard
 import com.aicove.feature.agent.domain.vscreen.VirtualScreenManager
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -25,7 +28,8 @@ import javax.inject.Inject
  */
 class VsStartTool @Inject constructor(
     private val manager: VirtualScreenManager,
-    private val guard: VirtualScreenGuard
+    private val guard: VirtualScreenGuard,
+    @param:ApplicationContext private val context: Context
 ) : AbstractContextualTool() {
 
     override val name = "vscreen_start"
@@ -85,10 +89,9 @@ class VsStartTool @Inject constructor(
         return PendingToolPermission(
             id = callId,
             toolName = name,
-            title = "创建虚拟屏（隐身测试屏）",
-            summary = "在虚拟屏上启动 $pkg",
-            details = "将创建一块用户不可见的虚拟显示屏并在其上启动目标 app；本场会话内后续操作不再逐次确认，" +
-                "直到 vscreen_stop。虚拟屏上的操作不会影响真机前台。",
+            title = context.getString(R.string.permission_vscreen_start_title),
+            summary = context.getString(R.string.permission_vscreen_start_summary, pkg),
+            details = context.getString(R.string.permission_vscreen_start_details),
             argsPreview = argsPreview
         )
     }

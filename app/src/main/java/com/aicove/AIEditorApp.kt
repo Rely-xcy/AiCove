@@ -22,6 +22,7 @@ import com.aicove.core.util.formatDateTimeSeconds
 import net.schmizz.sshj.common.SecurityUtils
 import com.aicove.feature.agent.domain.container.ContainerInstaller
 import com.aicove.feature.agent.domain.container.ConnectionState
+import com.aicove.feature.agent.domain.container.invokeReconnectedCallbackSafely
 import com.aicove.feature.agent.domain.mcp.McpManager
 import com.aicove.feature.plugin.runtime.PluginToolManager
 import com.aicove.feature.settings.data.repository.ExecutionMode
@@ -30,7 +31,6 @@ import com.aicove.feature.settings.data.repository.LanguageSettingsRepository
 import com.aicove.feature.settings.data.repository.LogSettingsRepository
 import com.aicove.feature.settings.data.remote.ModelMetadataService
 import com.aicove.feature.settings.domain.RemoteSupervisorGate
-import com.aicove.feature.settings.domain.disconnectQuietly
 import com.aicove.feature.terminal.domain.KeepaliveWorker
 import com.aicove.feature.terminal.domain.TerminalKeepaliveService
 import com.aicove.feature.terminal.domain.TerminalSessionManager
@@ -43,7 +43,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -357,15 +356,6 @@ class AIEditorApp : Application(), Configuration.Provider {
         appScope.launch {
             logSettings.levelFlow.collectLatest { FileLogger.setMinLevel(it) }
         }
-        // 启动即同步从 DataStore 读首帧执行模式缓存到 ExecutionModeHolder，供 DI @Provides 同步读取。
-        // 异步读首帧模式写入 ExecutionModeHolder。委托层（DelegatingCommandEngine/DelegatingFileAccess）
-        // 每次方法调用时才按 holder.currentMode() 转发，不依赖注入时机，故 holder 晚几毫秒写入无妨——
-        // 首次命令/文件操作一定在 UI 启动之后，那时 holder 早已就绪。
-        // SSH 连接放后台，失败不阻塞 UI（连接失败时首次命令会触发 ensureInstalled 重试）。
-        appScope.launch {
-            val mode = executionModeRepository.executionModeFlow.first()
-            executionModeHolder.setMode(mode)
-        }
         // SSH 连接监督只在远程模式下运行：定期探活、断线自动重连，重连成功后重载工作区与同步文档。
         // 监督循环本身不看执行模式（见 RemoteSupervisorGate），所以由这里按模式启停：切回本地后
         // 必须停掉，否则断开也会被它按指数退避重新连回来。
@@ -373,13 +363,11 @@ class AIEditorApp : Application(), Configuration.Provider {
             start = {
                 val scope = CoroutineScope(appScope.coroutineContext + Job(appScope.coroutineContext[Job]))
                 remoteSupervisorScope = scope
-                remoteSshConnection.startSupervisor(scope) { onRemoteReconnected() }
+                remoteSshConnection.startSupervisor(scope)
             },
             stop = {
                 remoteSupervisorScope?.cancel()
                 remoteSupervisorScope = null
-                // 取消可能落在「重连刚好成功」之后：那条 transport 已经没人会关，补断一次（幂等）。
-                remoteSshConnection.disconnectQuietly()
             }
         )
         appScope.launch {
@@ -392,10 +380,12 @@ class AIEditorApp : Application(), Configuration.Provider {
                         remoteSupervisorGate.onMode(ExecutionMode.LOCAL_PROOT)
                         terminalSessionManager.tabs.value.map { it.id }.forEach(terminalSessionManager::closeTab)
                         remoteTerminalSessionManager.tabs.value.map { it.id }.forEach(remoteTerminalSessionManager::closeTab)
-                        runCatching { remoteSshConnection.disconnect() }
+                        runCatching { workspaceRepository.pauseRemoteExecution() }
                             .onFailure { FileLogger.w(TAG, "最近任务被移除后断开 SSH 失败", it) }
                     }
                     BackgroundTaskLifecycleEvent.AppForegrounded -> {
+                        runCatching { workspaceRepository.resumeRemoteExecution() }
+                            .onFailure { FileLogger.w(TAG, "恢复远程工作区失败", it) }
                         remoteSupervisorGate.onMode(executionModeHolder.currentMode())
                     }
                 }
@@ -404,23 +394,30 @@ class AIEditorApp : Application(), Configuration.Provider {
         // 当前激活 profile 的连接配置变化（编辑连接/编辑 profile/切 profile/切模式）即重连，改连接即时生效。
         appScope.launch {
             combine(
-                activeRemoteConnectionResolver.activeConfigFlow,
-                executionModeHolder.mode
-            ) { config, mode -> config to mode }.collect { (config, mode) ->
-                if (mode != ExecutionMode.REMOTE_SSH) {
-                    // 切回本地：远程终端标签指向的 shell 已随连接断开，一并关掉，不留死标签页。
-                    remoteTerminalSessionManager.tabs.value.map { it.id }.forEach {
-                        remoteTerminalSessionManager.closeTab(it)
-                    }
-                    return@collect
+                activeRemoteConnectionResolver.changes,
+                executionModeRepository.executionModeFlow
+            ) { _, _ -> Unit }.collect {
+                runCatching { workspaceRepository.initialize() }
+                    .onFailure { FileLogger.w(TAG, "执行环境尚未就绪", it) }
+                if (executionModeHolder.currentMode() != ExecutionMode.REMOTE_SSH) {
+                    remoteTerminalSessionManager.tabs.value.map { it.id }.forEach(remoteTerminalSessionManager::closeTab)
                 }
-                if (config == null || config == remoteSshConnection.config) return@collect
-                runCatching {
-                    remoteSshConnection.connect(config)
-                    // 连接成功后同步内置文档到远程 ~/.aicove/docs/，供 AI 查阅。
-                    syncDocsToRemote()
-                    releaseBuiltinAssetsToRemote()
-                }.onFailure { FileLogger.e(TAG, "SSH 连接失败，将在首次命令时重试", it) }
+            }
+        }
+        appScope.launch {
+            remoteSshConnection.lostTransport.collect { generation ->
+                if (generation != null) runCatching { workspaceRepository.remoteTransportLost(generation) }
+                    .onFailure { FileLogger.w(TAG, "关闭失联工作区失败", it) }
+            }
+        }
+        appScope.launch {
+            workspaceRepository.readyGeneration.collect { generation ->
+                if (generation != null) invokeReconnectedCallbackSafely(callback = {
+                    workspaceRepository.withRemoteGeneration(generation) {
+                        syncDocsToRemote()
+                        releaseBuiltinAssetsToRemote()
+                    }
+                })
             }
         }
         // 连接与同步的「跟随当前工作区」由 RemoteRepository 内部监听工作区变化自动执行（启动注入即就绪）：
@@ -522,17 +519,6 @@ class AIEditorApp : Application(), Configuration.Provider {
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
             .build()
-
-    /**
-     * SSH 重连成功后的收尾：重载工作区，并把内置文档与资源重同步到远端。
-     * 工作区重载失败不影响后面的同步（下次重连还会再试）。
-     */
-    private suspend fun onRemoteReconnected() {
-        runCatching { workspaceRepository.initialize() }
-            .onFailure { FileLogger.w(TAG, "SSH 重连后重新加载工作区失败", it) }
-        syncDocsToRemote()
-        releaseBuiltinAssetsToRemote()
-    }
 
     /**
      * 读取 assets/docs 下所有内置文档（含 guide/ advanced/ 等分类子目录），通过 SSH exec 同步到远程 ~/.aicove/docs/。

@@ -48,6 +48,8 @@ class MessageParentTool @Inject constructor(
 
     override suspend fun executeWithContext(args: Map<String, JsonElement>, context: AgentContext): ToolResult {
         val sessionId = context.sessionId ?: return ToolResult.Error("缺少会话上下文", "NO_SESSION")
+        val target = context.executionTarget
+            ?: return ToolResult.Error("Execution target unavailable", "EXECUTION_TARGET_UNAVAILABLE")
         val parentSessionId = sessionUseCase.getSessionById(sessionId)?.parentId
             ?: return ToolResult.Error("当前会话不是子代理，无法向主会话发送消息", "NO_PARENT")
         val message = (args["message"] as? JsonPrimitive)?.contentOrNull?.trim()
@@ -63,7 +65,8 @@ class MessageParentTool @Inject constructor(
                 subSessionId = sessionId,
                 parentSessionId = parentSessionId,
                 type = SubAgentEventType.MESSAGE_FROM_SUB,
-                detail = message
+                detail = message,
+                executionTarget = target
             )
         )
         FileLogger.i(TAG, "子代理向主会话发消息: session=$sessionId parent=$parentSessionId")
