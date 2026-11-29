@@ -656,6 +656,7 @@ class OpenAIAdapterTest {
     fun streamChat_prefersDetailsCacheHitOverTopLevelAliases() = runBlocking {
         val api = api()
         every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}",
             "data: {\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":40},\"prompt_cache_hit_tokens\":700,\"cached_tokens\":900}}",
             "data: [DONE]"
         )
@@ -670,6 +671,7 @@ class OpenAIAdapterTest {
     fun streamChat_detailsReportedZero_fallsBackToTopLevelHit() = runBlocking {
         val api = api()
         every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}",
             "data: {\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":0},\"prompt_cache_hit_tokens\":600}}",
             "data: [DONE]"
         )
@@ -684,6 +686,7 @@ class OpenAIAdapterTest {
     fun streamChat_topLevelCachedAliasUsedWhenDetailsMissing() = runBlocking {
         val api = api()
         every { api.streamChatCompletion(any(), any(), any(), any()) } returns sseCall(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}",
             "data: {\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":20,\"cached_tokens\":250}}",
             "data: [DONE]"
         )

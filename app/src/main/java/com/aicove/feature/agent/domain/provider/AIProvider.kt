@@ -99,10 +99,13 @@ fun AIResponse.isEmptyStream(): Boolean =
 
 /**
  * 空流不能当正常完成：HTTP 200 但一个字没回时，上层若照旧收尾就会「界面无回应、库里无痕迹」。
- * 这里改成报错，让失败文案走正常失败链路；empty_response 已在不可重试码里，不白重试。
+ *
+ * 但「正文为空」不等于空流：拒答（refusal/SAFETY…）与截断（max_tokens/length）本来就可能是
+ * 空正文，这两种要留给上层按 stopReason 处理（拒答要解释、截断要续写），不能一律报错盖掉原因。
+ * 只有「没正文、没工具、没图片，且没有中止/截断原因」才是真正的空响应。
  */
 internal fun AIResponse.requireContent(): AIResponse {
-    if (isEmptyStream()) {
+    if (isEmptyStream() && !isAborted && !isTruncated) {
         throw StreamApiException("empty_response", "LLM 未返回任何内容（服务端返回空响应，可能是上游拒绝或流被截断）")
     }
     return this
