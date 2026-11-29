@@ -150,8 +150,11 @@ internal fun buildResponsesInput(
 
 /**
  * 从快照 JSON 中反序列化出 OpenAI 官方 Responses 规范的加密 reasoning item。
- * 严格按照 OpenCode / OpenAI 防御规则：只有当包含非空字符串 `encrypted_content` 时才被允许回传；
- * 否则返回 null，绝不发送残缺的 reasoning item 导致服务端抛出 400 错误。
+ * 严格按照 OpenCode / OpenAI 防御规则：只有当同时包含非空字符串 `encrypted_content` 与
+ * reasoning item 的 `id` 时才允许回传；否则返回 null。
+ *
+ * `id` 不可缺：中转与官方都靠它关联并校验这段密文，缺 id 回放会被判
+ * 「The encrypted content ... could not be verified」而直接拒掉整个请求。
  */
 internal fun decodeResponsesEncryptedReasoning(thinkingBlocksJson: String?): Map<String, Any?>? {
     if (thinkingBlocksJson.isNullOrBlank()) return null
@@ -160,6 +163,8 @@ internal fun decodeResponsesEncryptedReasoning(thinkingBlocksJson: String?): Map
         if (obj.get("type")?.asString != ResponsesItem.REASONING) return null
         val encryptedContent = obj.get("encrypted_content")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
         if (encryptedContent.isNullOrBlank()) return null
+        val itemId = obj.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            ?.takeIf { it.isNotBlank() } ?: return null
         val summaryArr = obj.get("summary")?.takeIf { it.isJsonArray }?.asJsonArray
         val summaryList = summaryArr?.mapNotNull { el ->
             if (el.isJsonObject) {
@@ -172,6 +177,7 @@ internal fun decodeResponsesEncryptedReasoning(thinkingBlocksJson: String?): Map
         } ?: emptyList()
         mapOf(
             "type" to ResponsesItem.REASONING,
+            "id" to itemId,
             "summary" to summaryList,
             "encrypted_content" to encryptedContent
         )

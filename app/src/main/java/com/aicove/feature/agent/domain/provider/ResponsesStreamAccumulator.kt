@@ -90,6 +90,7 @@ internal fun parseResponsesOutput(output: JsonArray?): ResponsesOutput {
                     if (encContent != null && thinkingBlocksSnapshot == null) {
                         val snapshot = JsonObject().apply {
                             addProperty("type", ResponsesItem.REASONING)
+                            item.str("id")?.takeIf { it.isNotEmpty() }?.let { addProperty("id", it) }
                             addProperty("encrypted_content", encContent)
                             item.arr("summary")?.let { add("summary", it) } ?: add("summary", JsonArray())
                         }
@@ -221,6 +222,7 @@ internal class ResponsesStreamAccumulator {
                         if (encContent != null) {
                             val snapshot = JsonObject().apply {
                                 addProperty("type", ResponsesItem.REASONING)
+                                item.str("id")?.takeIf { it.isNotEmpty() }?.let { addProperty("id", it) }
                                 addProperty("encrypted_content", encContent)
                                 item.arr("summary")?.let { add("summary", it) } ?: add("summary", JsonArray())
                             }
