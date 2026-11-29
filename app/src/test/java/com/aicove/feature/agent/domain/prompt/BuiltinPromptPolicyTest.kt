@@ -62,7 +62,7 @@ class BuiltinPromptPolicyTest {
         val communication = prompt("10-communication.md")
         assertTrue(communication.contains("隐藏思维链"))
         assertTrue(communication.contains("推断与未确认事项"))
-        assertTrue(communication.contains("未确认的事项"))
+        assertTrue(communication.contains("不编造文件、行号、来源、结果或链接"))
     }
 
     @Test

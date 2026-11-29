@@ -105,7 +105,7 @@ class TaskToolResumeTest {
         assertTrue(result is ToolResult.Success)
         val data = (result as ToolResult.Success).data.jsonObject
         assertEquals("queued", data["state"]!!.jsonPrimitive.content)
-        assertTrue(data["message"]!!.jsonPrimitive.content.contains("不表示新一轮已经运行"))
+        assertTrue(data["message"]!!.jsonPrimitive.content.contains("不表示消息已处理"))
         coVerify(exactly = 1) {
             runDao.resumeFailedRunWithExplicitMessage(childId, parentId, message, any())
         }
@@ -414,7 +414,7 @@ class TaskToolResumeTest {
         val listed = (result as ToolResult.Success).data.jsonObject["subagents"]!!.jsonArray.single().jsonObject
         assertEquals("failed", listed["state"]!!.jsonPrimitive.content)
         assertTrue(listed["hasPendingContinuation"]!!.jsonPrimitive.content.toBoolean())
-        assertTrue(listed["resumeHint"]!!.jsonPrimitive.content.contains("不会自动重跑失败轮"))
+        assertTrue(listed["resumeHint"]!!.jsonPrimitive.content.contains("不会自动重跑失败或中断轮"))
     }
 
     @Test

@@ -108,6 +108,9 @@ class AIAgentViewModelCrossWorkspaceExecutionTest {
     private fun assertNotGuardRejected(job: Job) {
         awaitGuard(job)
         assertFalse("同工作区/可回退场景不应被跨工作区守卫拒绝", rejectionMessage() != null)
+        // 断言只看守卫是否命中哨兵；放行用例的下游流水线由 relaxed mock 驱动，可能一直不结束，
+        // 留着它会让 @After 的 cancelAndJoin 白等 3s 超时。这里断言已拿到，直接取消。
+        job.cancel()
     }
 
     /**
