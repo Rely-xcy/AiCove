@@ -6,8 +6,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.children
-import kotlinx.coroutines.isActive
 import com.aicove.R
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleBus
 import com.aicove.feature.agent.data.local.dao.SubagentRunDao
