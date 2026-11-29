@@ -2,7 +2,12 @@ package com.aicove.feature.agent.domain.tool.root
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.feature.agent.domain.model.AgentContext
+import com.aicove.feature.agent.domain.tool.ToolPermissionManager
+import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.vscreen.RootShell
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -11,21 +16,33 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * [RootTool] 的参数/授权描述与「无 root 时不给假成功」的行为。
- *
- * 不依赖设备：测试环境里探不到可用的 su，`execute` 应返回明确错误码而不是抛异常。
- */
+/** Root 的授权闸门测试不依赖宿主 root 或设备。 */
 class RootToolTest {
 
-    /** 弹窗文案取自 `strings.xml`，这里只 stub 本测试会读的两条（其余路径不触发）。 */
     private val context = mockk<Context>().apply {
         every { getString(R.string.tool_root_permission_title) } returns "确认执行 root 命令"
-        every { getString(R.string.tool_root_permission_details, *anyVararg()) } returns
-            "将以设备 root（uid 0）身份在 Android 系统上执行（仅限只读/调试类命令）。\n超时：30 秒"
+        every { getString(R.string.tool_root_permission_details, *anyVararg()) } returns "超时：30 秒"
+        every { getString(R.string.tool_root_permission_impact_read_only) } returns "只读"
+        every { getString(R.string.tool_root_permission_impact_state_change) } returns "改变设备运行状态"
+        every { getString(R.string.tool_root_permission_impact_staging_write) } returns "受控暂存写"
+        every { getString(R.string.tool_root_permission_impact_hard_deny) } returns "硬拒绝"
     }
 
-    private val tool = RootTool(RootShell(), context)
+    private val rootShell = mockk<RootShell>()
+    private val permissionManager = mockk<ToolPermissionManager>()
+    private val tool = RootTool(rootShell, context, permissionManager)
+
+    private fun agentContext(sessionId: String? = "session-1", requestId: String? = "request-1") = AgentContext(
+        currentFile = null,
+        selectedCode = null,
+        projectRoot = "",
+        language = null,
+        sessionId = sessionId,
+        toolPermissionRequestId = requestId
+    )
+
+    private fun stateChange(command: String = "am force-stop com.example.app") =
+        mapOf("command" to JsonPrimitive(command))
 
     @Test
     fun `工具名与参数契约`() {
@@ -50,18 +67,123 @@ class RootToolTest {
     @Test
     fun `缺少 command 时直接报参数错误`() = runBlocking {
         val result = tool.execute(emptyMap())
-        assertTrue(result is com.aicove.feature.agent.domain.tool.ToolResult.Error)
+        assertTrue(result is ToolResult.Error)
     }
 
     @Test
-    fun `子命令越权时直接回具体原因`() = runBlocking {
-        // `service call` 首 token 在白名单内，但子命令越权：应回带理由的 ROOT_COMMAND_BLOCKED，
-        // 而不是笼统的「不在白名单」。
-        val result = tool.execute(mapOf("command" to JsonPrimitive("service call activity 1")))
-        assertTrue(result is com.aicove.feature.agent.domain.tool.ToolResult.Error)
-        val error = result as com.aicove.feature.agent.domain.tool.ToolResult.Error
-        assertEquals("ROOT_COMMAND_BLOCKED", error.code)
-        assertTrue(error.message.contains("binder"))
+    fun `只读命令无需授权仍可执行`() = runBlocking {
+        val command = "getprop ro.build.version.sdk"
+        coEvery { rootShell.isAvailable() } returns true
+        coEvery { rootShell.run(command, any()) } returns RootShell.Result("35", 0)
+
+        val result = tool.execute(mapOf("command" to JsonPrimitive(command)))
+
+        assertTrue(result is ToolResult.Success)
+        io.mockk.verify(exactly = 0) { permissionManager.consumeRootWriteApproval(any(), any(), any()) }
+        coVerify(exactly = 1) { rootShell.run(command, any()) }
+    }
+
+    @Test
+    fun `只读命令 root 不可用时返回 root 错误而非授权错误`() = runBlocking {
+        coEvery { rootShell.isAvailable() } returns false
+        coEvery { rootShell.unavailableReason() } returns "root unavailable"
+
+        val result = tool.execute(mapOf("command" to JsonPrimitive("dumpsys display"))) as ToolResult.Error
+
+        assertEquals("ROOT_NOT_AVAILABLE", result.code)
+        io.mockk.verify(exactly = 0) { permissionManager.consumeRootWriteApproval(any(), any(), any()) }
+    }
+
+    @Test
+    fun `execute 无凭证拒绝状态变更且不调用 root shell`() = runBlocking {
+        val result = tool.execute(stateChange()) as ToolResult.Error
+
+        assertEquals("ROOT_USER_APPROVAL_REQUIRED", result.code)
+        coVerify(exactly = 0) { rootShell.isAvailable() }
+        coVerify(exactly = 0) { rootShell.run(any(), any()) }
+        io.mockk.verify(exactly = 0) { permissionManager.consumeRootWriteApproval(any(), any(), any()) }
+    }
+
+    @Test
+    fun `executeWithContext 缺少请求凭证拒绝状态变更`() = runBlocking {
+        val result = tool.executeWithContext(
+            stateChange(),
+            agentContext(requestId = null)
+        ) as ToolResult.Error
+
+        assertEquals("ROOT_USER_APPROVAL_REQUIRED", result.code)
+        io.mockk.verify(exactly = 0) { permissionManager.consumeRootWriteApproval(any(), any(), any()) }
+        coVerify(exactly = 0) { rootShell.isAvailable() }
+        coVerify(exactly = 0) { rootShell.run(any(), any()) }
+    }
+
+    @Test
+    fun `executeWithContext 合法精确凭证放行一次 Root 状态变更`() = runBlocking {
+        val command = "am force-stop com.example.app"
+        every { permissionManager.consumeRootWriteApproval(any(), any(), any()) } returns false
+        every { permissionManager.consumeRootWriteApproval("request-1", "session-1", command) } returns true
+        coEvery { rootShell.isAvailable() } returns true
+        coEvery { rootShell.run(any(), any()) } returns RootShell.Result("ok", 0)
+
+        val result = tool.executeWithContext(stateChange(command), agentContext())
+
+        assertTrue(result is ToolResult.Success)
+        io.mockk.verify(exactly = 1) {
+            permissionManager.consumeRootWriteApproval("request-1", "session-1", command)
+        }
+        coVerify(exactly = 1) { rootShell.run(command, any()) }
+    }
+
+    @Test
+    fun `凭证命令不匹配时拒绝且不调用 root shell`() = runBlocking {
+        val approvedCommand = "am force-stop com.example.app"
+        every { permissionManager.consumeRootWriteApproval(any(), any(), any()) } returns false
+        every {
+            permissionManager.consumeRootWriteApproval("request-1", "session-1", approvedCommand)
+        } returns true
+
+        val result = tool.executeWithContext(
+            stateChange("am force-stop com.other.app"),
+            agentContext()
+        ) as ToolResult.Error
+
+        assertEquals("ROOT_USER_APPROVAL_REQUIRED", result.code)
+        io.mockk.verify(exactly = 1) {
+            permissionManager.consumeRootWriteApproval("request-1", "session-1", "am force-stop com.other.app")
+        }
+        coVerify(exactly = 0) { rootShell.isAvailable() }
+        coVerify(exactly = 0) { rootShell.run(any(), any()) }
+    }
+
+    @Test
+    fun `凭证 session 不匹配时拒绝且不调用 root shell`() = runBlocking {
+        val command = "am force-stop com.example.app"
+        every { permissionManager.consumeRootWriteApproval(any(), any(), any()) } returns false
+        every { permissionManager.consumeRootWriteApproval("request-1", "session-1", command) } returns true
+
+        val result = tool.executeWithContext(
+            stateChange(command),
+            agentContext(sessionId = "other-session")
+        ) as ToolResult.Error
+
+        assertEquals("ROOT_USER_APPROVAL_REQUIRED", result.code)
+        io.mockk.verify(exactly = 1) {
+            permissionManager.consumeRootWriteApproval("request-1", "other-session", command)
+        }
+        coVerify(exactly = 0) { rootShell.isAvailable() }
+        coVerify(exactly = 0) { rootShell.run(any(), any()) }
+    }
+
+    @Test
+    fun `子命令越权先于授权判定硬拒绝`() = runBlocking {
+        val result = tool.executeWithContext(
+            mapOf("command" to JsonPrimitive("service call activity 1")),
+            agentContext()
+        ) as ToolResult.Error
+
+        assertEquals("ROOT_COMMAND_BLOCKED", result.code)
+        io.mockk.verify(exactly = 0) { permissionManager.consumeRootWriteApproval(any(), any(), any()) }
+        coVerify(exactly = 0) { rootShell.isAvailable() }
     }
 
     @Test

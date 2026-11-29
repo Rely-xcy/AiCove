@@ -381,7 +381,13 @@ class BackupCredentialSplitTest {
             executionModeRepository = mockk<ExecutionModeRepository>(relaxed = true),
             executionModeHolder = mockk<ExecutionModeHolder>(relaxed = true),
             remoteSshConnection = mockk<RemoteSshConnection>(relaxed = true),
-            workspaceRepository = mockk<WorkspaceRepository>(relaxed = true),
+            workspaceRepository = mockk<WorkspaceRepository>(relaxed = true) {
+                coEvery { requestedRemoteConnectionId() } returns "c1"
+                coEvery { reconfigureExecutionEnvironmentIf(any(), any()) } coAnswers {
+                    firstArg<suspend () -> Boolean>().invoke()
+                    secondArg<suspend () -> Unit>().invoke()
+                }
+            },
             fileAccess = mockk<FileAccessProvider>(relaxed = true),
             pathHomeResolver = mockk<PathHomeResolver>(relaxed = true),
             skillRepository = mockk<SkillRepository>(relaxed = true),

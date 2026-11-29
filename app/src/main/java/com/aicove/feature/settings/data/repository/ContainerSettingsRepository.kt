@@ -11,6 +11,8 @@ import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.agent.domain.container.versionFromDownloadFileName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -145,9 +147,19 @@ class ContainerSettingsRepository @Inject constructor(
         val DOWNLOADED_IMAGES_KEY = stringPreferencesKey("downloaded_images_json")
     }
 
+    private val publishedProfile = MutableStateFlow<ContainerProfile?>(null)
+    val runtimeProfileFlow = publishedProfile.asStateFlow()
+    val runtimeProfile: ContainerProfile? get() = publishedProfile.value
+    val localRuntimeProfile: ContainerProfile? get() = runtimeProfile?.takeIf { it.mode == ExecutionMode.LOCAL_PROOT }
+
+    /** 仅由工作区 owner 在切换边界发布；偏好是请求的配置，不是已准备好的运行环境。 */
+    fun publishRuntimeProfile(profile: ContainerProfile?) {
+        publishedProfile.value = profile
+    }
+
     /** 当前选中的 profile id；无值时默认内置 Alpine。 */
     val activeProfileIdFlow: Flow<String> = context.containerDataStore.data.map { prefs ->
-        prefs[ACTIVE_PROFILE_ID_KEY]?.takeIf { it.isNotBlank() } ?: ContainerProfile.BUILTIN_ID
+        prefs[ACTIVE_PROFILE_ID_KEY] ?: ContainerProfile.BUILTIN_ID
     }
 
     /** 远程模式下的默认容器 id；无值时默认内置 Alpine。 */
@@ -239,22 +251,30 @@ class ContainerSettingsRepository @Inject constructor(
      * createdAt 规则见 [mergeProfiles]（编辑保存不改变排序位置）。
      * 存量数据无法解码时直接返回，保留原值不覆写。
      */
-    suspend fun upsertCustomProfile(profile: ContainerProfile) {
+    suspend fun upsertCustomProfile(profile: ContainerProfile): Boolean {
+        var saved = false
         context.containerDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[CUSTOM_PROFILES_KEY]) ?: return@edit
             val merged = mergeProfiles(current, profile, System.currentTimeMillis())
             prefs[CUSTOM_PROFILES_KEY] = encodeProfiles(merged)
+            saved = true
             FileLogger.i(TAG, "upsert id=${profile.id} -> ${merged.map { it.id }}")
         }
+        return saved
     }
 
-    /** 删除 id 为 [id] 的 profile；存量数据无法解码时直接返回，保留原值不覆写。 */
-    suspend fun deleteCustomProfile(id: String) {
+    internal data class DeletedProfile(val profile: ContainerProfile, val remaining: List<ContainerProfile>, val downloaded: List<DownloadedImageRecord>?)
+
+    internal suspend fun deleteCustomProfile(id: String): DeletedProfile? {
+        var deleted: DeletedProfile? = null
         context.containerDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[CUSTOM_PROFILES_KEY]) ?: return@edit
+            val profile = current.firstOrNull { it.id == id } ?: return@edit
             val remaining = removeProfile(current, id)
             prefs[CUSTOM_PROFILES_KEY] = encodeProfiles(remaining)
+            deleted = DeletedProfile(profile, remaining, decodeDownloadedImages(prefs[DOWNLOADED_IMAGES_KEY]))
             FileLogger.i(TAG, "delete id=$id -> ${remaining.map { it.id }}")
         }
+        return deleted
     }
 }

@@ -34,7 +34,7 @@ class AgentApprovalActionReceiver : BroadcastReceiver() {
             ApprovalKind.PERMISSION -> {
                 val permissionChoice = PermissionChoice.entries.find { it.name == choice } ?: return
                 if (permissionChoice != PermissionChoice.ONCE && permissionChoice != PermissionChoice.REJECT) return
-                toolPermissionManager.resolve(requestId, permissionChoice)
+                toolPermissionManager.resolveByUser(requestId, permissionChoice)
             }
             ApprovalKind.PLAN -> {
                 val planChoice = PlanApprovalChoice.entries.find { it.name == choice } ?: return

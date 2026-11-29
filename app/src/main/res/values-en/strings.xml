@@ -126,7 +126,15 @@
     <string name="settings_shizuku_peer_adb">adb shell (uid 2000)</string>
     <string name="permission_root_not_rememberable">This tool acts on the host Android system as device root (uid 0). High risk, so only one-time approval is allowed and it cannot be remembered</string>
     <string name="tool_root_permission_title">Confirm root command</string>
-    <string name="tool_root_permission_details">Will run on the Android system as device root (uid 0) (read-only/debug commands only).\nTimeout: %1$d s</string>
+    <string name="tool_root_permission_details">The command shown above will run as device root (uid 0).\nTimeout: %1$d s</string>
+    <string name="tool_root_permission_impact_read_only">Impact: reads information only; does not change device state or files.</string>
+    <string name="tool_root_permission_impact_state_change">Impact: changes device runtime state; requires separate approval.</string>
+    <string name="tool_root_permission_impact_staging_write">Impact: writes to a staging target; requires one-time approval and will not be remembered.</string>
+    <string name="tool_root_permission_impact_hard_deny">Impact: the safety guard will reject this command.</string>
+    <string name="permission_vscreen_start_title">Confirm virtual screen creation</string>
+    <string name="permission_vscreen_start_summary">Start %1$s on a virtual screen</string>
+    <string name="permission_vscreen_start_details">This creates a hidden virtual display. After approval, this session can use vscreen_input and vscreen_observe until vscreen_stop; virtual-screen operations do not affect the physical foreground display.</string>
+    <string name="permission_vscreen_start_not_rememberable">Starting a virtual screen requires your one-time approval and cannot be remembered; a new approval is required after the screen is stopped.</string>
     <string name="root_channel_title">Device root channel</string>
     <string name="root_channel_desc">The Root tool and the virtual display both require device root; tap to check</string>
     <string name="root_channel_status_unknown">Not checked</string>
@@ -346,6 +354,7 @@
     <string name="notification_approval_multi_title">%1$d tasks awaiting confirmation</string>
     <string name="notification_approval_needed">Approval needed</string>
     <string name="notification_approval_label_permission">Permission required</string>
+    <string name="notification_approval_plugin_root_request">Plugin Root request</string>
     <string name="notification_approval_label_question">Answer required</string>
     <string name="notification_approval_label_plan">Plan approval</string>
     <string name="notification_approval_action_allow">Allow</string>
@@ -466,6 +475,7 @@
     <string name="chat_read_file_failed">Cannot read the selected file</string>
     <string name="chat_camera_file_failed">Cannot create camera file</string>
     <string name="chat_upload_failed">Upload failed</string>
+    <string name="chat_attachment_target_changed">Workspace changed. Select the attachment again before sending.</string>
     <string name="chat_unsupported_image_type">Unrecognized image type, only jpg/png/gif/webp supported</string>
     <string name="chat_new_session_btn">New Chat</string>
     <string name="chat_open_sidebar">Open sidebar</string>
@@ -842,6 +852,7 @@
     <string name="chat_perm_deny">Deny</string>
     <string name="chat_perm_always_allow">Always Allow</string>
     <string name="chat_perm_session_label">Session "%1$s"</string>
+    <string name="permission_plugin_root_operation">Root operation requested by a plugin</string>
     <string name="chat_perm_remember_failed">Could not save this permission: the project-level rule was not written to disk (workspace not ready or write failed). This call was allowed, but you will be asked again next time. Tool: %1$s</string>
     <!-- Permission dialog: title and single-use note when one layer of permission rules cannot be read -->
     <string name="permission_rules_unconfirmed_project_title">Project permission rules are unavailable</string>
@@ -872,6 +883,13 @@
     <!-- Checkpoint & Rewind -->
     <string name="checkpoint_rewind_title">Checkpoint &amp; Rewind</string>
     <string name="checkpoint_rewinding">Rewinding…</string>
+    <string name="checkpoint_checking_target">Checking whether code can be restored…</string>
+    <string name="checkpoint_no_snapshot">This message has no code checkpoint. Only the conversation can be restored.</string>
+    <string name="checkpoint_unknown_target">The workspace for some files in this history is unknown. Only the conversation can be restored.</string>
+    <string name="checkpoint_different_target">These files belong to a different environment. To restore code, switch back to the original workspace and connection.</string>
+    <string name="checkpoint_mixed_targets">This history spans multiple workspaces or connections. Only the conversation can be restored.</string>
+    <string name="checkpoint_target_unavailable">The environment has changed or is not ready. Only the conversation can be restored for now.</string>
+    <string name="checkpoint_restore_refused">Code was not restored and no messages were deleted. Reopen the rewind menu to see why.</string>
     <string name="checkpoint_target_prompt">Target message: %1$s</string>
     <string name="checkpoint_restore_code_and_conversation">Restore code and conversation</string>
     <string name="checkpoint_restore_code_and_conversation_desc">Revert both code and conversation before this checkpoint</string>
@@ -976,7 +994,7 @@
     <string name="container_rootfs_will_be_cleared">Its rootfs directory will also be removed.</string>
     <string name="container_builtin_restorable">Built-in images can be restored from the empty list.</string>
     <string name="container_switch_image">Switch Container &amp; Images</string>
-    <string name="container_switch_confirm">After switching to "%1$s", the currently running AI sessions will be stopped and terminal tabs will be closed. Continue?</string>
+    <string name="container_switch_confirm">Before switching to %1$s, any running AI sessions will be stopped and any open terminal tabs will be closed. Continue?</string>
     <string name="container_reset_title">Reset Container</string>
     <string name="container_resetting_title">Cleaning Container Data</string>
     <string name="container_resetting_message">Deleting data for "%1$s"…\n%2$s items removed</string>
@@ -2076,7 +2094,10 @@
     <string name="git_create_tag_title">New Tag</string>
 
     <!-- Remote server delete confirmation -->
-    <string name="remote_delete_connection_confirm">Delete connection “%1$s”? Sync configurations using it will become unavailable.</string>
+    <string name="remote_delete_connection_confirm">Delete connection “%1$s” and its sync mappings? Local and remote files will not be deleted.</string>
+    <string name="remote_delete_execution_connection_confirm">The current remote container uses “%1$s”. Running AI sessions will stop and terminal tabs will close before deletion. The connection and its sync mappings will be removed; local and remote files will not be deleted. Delete connection?</string>
+    <string name="remote_save_execution_connection_notice">The current remote container uses this connection. Saving will stop running AI sessions and close terminal tabs first.</string>
+    <string name="remote_connection_changed_retry">The connection or current container has changed. Reopen the connection and review it before trying again.</string>
     <string name="remote_delete_mount_confirm">Delete workspace mapping “%1$s”? Local and remote files will not be deleted.</string>
 
     <!-- Proxy settings -->

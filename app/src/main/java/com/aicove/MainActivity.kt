@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -89,9 +91,11 @@ import com.aicove.core.ui.pageExit
 import com.aicove.core.ui.rememberImageViewerState
 import com.aicove.core.ui.rememberViewerDecodeSpec
 import com.aicove.core.util.ApkInstaller
+import com.aicove.feature.agent.domain.permission.PermissionChoice
 import com.aicove.feature.agent.presentation.AIAgentViewModel
 import com.aicove.feature.agent.presentation.AgentAttachment
 import com.aicove.feature.agent.presentation.component.AIChatPanel
+import com.aicove.feature.agent.presentation.component.ToolPermissionPanel
 import com.aicove.feature.agent.presentation.component.ChatDrawerContent
 import com.aicove.feature.agent.presentation.component.MarkdownContent
 import com.aicove.feature.agent.presentation.component.chatImageLoader
@@ -499,6 +503,8 @@ fun AppNavigation(
 
     val sessions by agentViewModel.globalSessions.collectAsStateWithLifecycle()
     val currentSessionId by agentViewModel.currentSessionId.collectAsStateWithLifecycle()
+    val pendingToolPermission by agentViewModel.pendingToolPermission.collectAsStateWithLifecycle()
+    val pendingToolPermissionSessionTitle by agentViewModel.pendingToolPermissionSessionTitle.collectAsStateWithLifecycle()
     val agentStates by agentViewModel.agentStates.collectAsStateWithLifecycle()
     val awaitingPermissionSessionIds by agentViewModel.awaitingPermissionSessionIds.collectAsStateWithLifecycle()
     val subSessionsByParent by agentViewModel.globalSubSessionsByParent.collectAsStateWithLifecycle()
@@ -514,6 +520,12 @@ fun AppNavigation(
     // ── 导出会话：SAF 保存文件 ──
     var pendingExportSessionId by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val workspaceError by workspaceViewModel.workspaceError.collectAsStateWithLifecycle()
+    LaunchedEffect(workspaceError) {
+        val message = workspaceError ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        workspaceViewModel.consumeWorkspaceError(message)
+    }
     val sessionExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -714,9 +726,6 @@ fun AppNavigation(
             onPasteOverwrite = { agentViewModel.pasteBrowseEntryOverwrite() },
             onCancelPasteOverwrite = { agentViewModel.clearPasteConflict() },
             onSelect = { session ->
-                // 聊天记录全局可见：点开别的工作区的历史就切到它所属的工作区，
-                // 否则发送时会落在错误目录。
-                session.workspacePath.takeIf { it.isNotBlank() }?.let(agentViewModel::setWorkspace)
                 agentViewModel.selectSession(session.id)
                 if (!permanentDrawer) scope.launch { drawerState.close() }
             },
@@ -899,7 +908,6 @@ fun AppNavigation(
                     onOpenPlugins = { navController.navigate("plugins") },
                     pluginEntries = pluginHostEntries,
                     onOpenPluginEntry = { openPluginEntry(it, PluginEntryContext(sessionId = currentSessionId)) },
-                    onStopAllAndCloseTerminal = { agentViewModel.stopAllAndCloseTerminal() },
                     onRerunOnboarding = {
                         // 从设置页「重新运行引导」：清状态回 in_progress、激活引导并回聊天页。
                         scope.launch {
@@ -1323,6 +1331,36 @@ fun AppNavigation(
                 }
             }
         )
+    }
+
+    // ChatInputBar 仅存在于 chat route；Root 请求离开聊天页时仍必须交由宿主本人处理。
+    // 面板沿用聊天页组件，但只给宿主 Root 逐次审批开放拒绝/本次允许，禁止记忆。
+    val hostRootPermission = pendingToolPermission?.takeIf {
+        it.toolName == "Root" && currentRoute != "chat"
+    }
+    if (agreementAccepted && hostRootPermission != null) {
+        val requestForHost = hostRootPermission.copy(
+            rememberablePatterns = emptyList(),
+            rememberDisabledReason = hostRootPermission.rememberDisabledReason
+                ?: stringResource(R.string.permission_root_not_rememberable)
+        )
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            ToolPermissionPanel(
+                request = requestForHost,
+                onChoice = { choice ->
+                    if (choice == PermissionChoice.ONCE || choice == PermissionChoice.REJECT) {
+                        agentViewModel.resolveToolPermission(requestForHost.id, choice)
+                    }
+                },
+                sessionTitle = pendingToolPermissionSessionTitle
+            )
+        }
     }
     }
     }

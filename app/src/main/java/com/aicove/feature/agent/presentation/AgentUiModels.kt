@@ -1,6 +1,7 @@
 package com.aicove.feature.agent.presentation
 
 import androidx.compose.runtime.Immutable
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.feature.agent.domain.model.AgentImage
 import com.aicove.feature.agent.domain.model.GoalStatus
 import com.aicove.feature.agent.domain.provider.RetryErrorInfo
@@ -319,7 +320,7 @@ data class QueuedRequest(
     val modelRequest: String = request,
     val currentFile: String?,
     val selectedCode: String?,
-    val projectRoot: String,
+    val executionTarget: ActiveExecutionTarget,
     val inputImages: List<AgentImage> = emptyList(),
     val inputAttachments: List<AgentAttachment> = emptyList(),
     val isAutoTrigger: Boolean = false,

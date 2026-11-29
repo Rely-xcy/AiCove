@@ -95,6 +95,7 @@ data class PendingToolPermission(
     companion object {
         const val ORIGIN_CHAT = "chat"
         const val ORIGIN_PLUGIN = "plugin"
+        const val ORIGIN_HOST_APPROVAL = "host_approval"
     }
 }
 

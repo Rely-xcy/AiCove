@@ -286,10 +286,10 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate_72_to_73_adds_subagent_run_state_and_cascade_keys() {
+    fun migrate_72_to_current_preserves_subagent_run_state_and_cascade_keys() {
         // 72.json is not exported in the source tree on this baseline. Build the valid v72 fixture
         // by migrating its exported v71 database with the production file migration, then exercise
-        // the ordinary Room 72 -> 73 path below.
+        // the ordinary Room upgrade to the current version below.
         val v71 = helper.createDatabase(dbName, 71)
         val migration72 = MigrationLoader.loadMigrations(context)
             .filterIsInstance<FileMigration>()
@@ -308,7 +308,11 @@ class MigrationTest {
                 while (cursor.moveToNext()) columns += cursor.getString(1)
             }
             assertEquals(
-                setOf("subSessionId", "parentSessionId", "status", "startedAt", "updatedAt", "terminationReason", "claimedPrompt", "initialPrompt"),
+                setOf(
+                    "subSessionId", "parentSessionId", "status", "startedAt", "updatedAt", "terminationReason",
+                    "claimedPrompt", "initialPrompt", "executionTargetKey", "executionLease",
+                    "pendingExecutionTargetKey", "pendingExecutionLease"
+                ),
                 columns
             )
 
@@ -384,9 +388,9 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate_72_through_73_to_74_adds_agent_turn_runs_schema() {
+    fun migrate_72_to_current_preserves_agent_turn_runs_schema() {
         // 72.json is not exported. Build an exact v72 database from the exported v71 schema
-        // plus the production 72 migration, then let Room run the ordinary 73 -> 74 path.
+        // plus the production 72 migration, then let Room migrate to the current version.
         val v71 = helper.createDatabase(dbName, 71)
         val migration72 = MigrationLoader.loadMigrations(context)
             .filterIsInstance<FileMigration>()
@@ -411,7 +415,7 @@ class MigrationTest {
                 }
             }
             assertEquals(
-                setOf("sessionId", "userMessageId", "status", "startedAt", "updatedAt"),
+                setOf("sessionId", "userMessageId", "status", "startedAt", "updatedAt", "executionTargetKey"),
                 columns
             )
             assertEquals(mapOf("sessionId" to 1), primaryKeyColumns)
@@ -452,15 +456,97 @@ class MigrationTest {
             )
 
             val appliedVersions = mutableSetOf<Int>()
-            sqlite.query("SELECT version FROM migration_history WHERE version IN (73, 74)").use { cursor ->
+            sqlite.query("SELECT version FROM migration_history WHERE version >= 73").use { cursor ->
                 while (cursor.moveToNext()) appliedVersions += cursor.getInt(0)
             }
-            assertEquals(setOf(73, 74), appliedVersions)
+            assertEquals((73..AgentDatabase.SCHEMA_VERSION).toSet(), appliedVersions)
             var userVersion = 0
             sqlite.query("PRAGMA user_version").use { cursor ->
                 if (cursor.moveToFirst()) userVersion = cursor.getInt(0)
             }
             assertEquals(AgentDatabase.SCHEMA_VERSION, userVersion)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migrate_74_to_75_preserves_unknown_targets_and_stores_new_targets() = runBlocking {
+        val migrations = MigrationLoader.loadMigrations(context)
+        // v74 has no exported schema; replay the production files from the last exported fixture.
+        helper.createDatabase(dbName, 71).apply {
+            val files = migrations.filterIsInstance<FileMigration>()
+            for (version in 72..74) files.single { it.version == version }.migrate(this)
+            execSQL("PRAGMA user_version = 74")
+            execSQL(
+                """INSERT INTO chat_sessions (id, title, createdAt, updatedAt, workspacePath, mode,
+                       reasoningEffort, totalInputTokens, totalOutputTokens, lastInputTokens, isPinned, parentId)
+                   VALUES ('session', 'old', 1, 1, '/old-workspace', 'AUTO', '', 0, 0, 0, 0, NULL),
+                          ('child', 'child', 1, 1, '/old-workspace', 'AUTO', '', 0, 0, 0, 0, 'session')"""
+            )
+            execSQL(
+                """INSERT INTO subagent_runs (subSessionId, parentSessionId, status, startedAt, updatedAt, claimedPrompt, initialPrompt)
+                   VALUES ('child', 'session', 'RUNNING', 1, 1, 'active input', 'pending input')"""
+            )
+            execSQL(
+                """INSERT INTO agent_messages (id, sessionId, role, content, timestamp, isError, isCompacted,
+                       isContextSummary, isCompactionMarker, inputTokens, outputTokens, cachedInputTokens)
+                   VALUES ('old-message', 'session', 'USER', 'old', 1, 0, 0, 0, 0, 0, 0, 0)"""
+            )
+            execSQL(
+                """INSERT INTO session_checkpoints (id, sessionId, userMessageId, promptSnippet, createdAt)
+                   VALUES ('old-checkpoint', 'session', 'old-message', 'old', 1)"""
+            )
+            execSQL(
+                """INSERT INTO agent_turn_runs (sessionId, userMessageId, status, startedAt, updatedAt)
+                   VALUES ('session', 'old-message', 'INTERRUPTED', 1, 1)"""
+            )
+        }.close()
+
+        val database = Room.databaseBuilder(context, AgentDatabase::class.java, dbName)
+            .addMigrations(*migrations)
+            .build()
+        try {
+            val checkpoints = database.checkpointDao()
+            val runs = database.agentTurnRunDao()
+            val oldCheckpoint = checkNotNull(checkpoints.getCheckpointById("old-checkpoint"))
+            val oldRun = checkNotNull(runs.getInterrupted("session"))
+            assertNull(oldCheckpoint.executionTargetKey)
+            assertNull(oldRun.executionTargetKey)
+            val subRuns = database.subagentRunDao()
+            val oldChild = checkNotNull(subRuns.getBySubSessionId("child"))
+            assertEquals("active input", oldChild.claimedPrompt)
+            assertEquals("pending input", oldChild.initialPrompt)
+            assertNull(oldChild.executionTargetKey)
+            assertNull(oldChild.executionLease)
+            assertNull(oldChild.pendingExecutionTargetKey)
+            assertNull(oldChild.pendingExecutionLease)
+
+            val boundChild = oldChild.copy(
+                executionTargetKey = "local:/active", executionLease = "process-a:1",
+                pendingExecutionTargetKey = "ssh:/pending", pendingExecutionLease = "process-b:2"
+            )
+            subRuns.upsertRun(boundChild)
+            assertEquals(boundChild, subRuns.getBySubSessionId("child"))
+
+            database.agentMessageDao().deleteMessageById("old-message")
+            assertNull(runs.getInterrupted("session"))
+            val message = AgentMessageEntity(
+                id = "new-message", sessionId = "session", role = "USER", content = "new", timestamp = 2L
+            )
+            database.agentMessageDao().insert(message)
+            val target = "local:/sent-workspace"
+            val checkpoint = oldCheckpoint.copy(
+                id = "new-checkpoint", userMessageId = message.id, executionTargetKey = target
+            )
+            val run = oldRun.copy(userMessageId = message.id, executionTargetKey = target)
+            checkpoints.insertCheckpoint(checkpoint)
+            runs.upsert(run)
+            assertEquals(checkpoint, checkpoints.getCheckpointById(checkpoint.id))
+            assertEquals(run, runs.getInterrupted("session"))
+
+            database.openHelper.writableDatabase.execSQL("DELETE FROM chat_sessions WHERE id = 'session'")
+            assertNull(runs.getInterrupted("session"))
         } finally {
             database.close()
         }

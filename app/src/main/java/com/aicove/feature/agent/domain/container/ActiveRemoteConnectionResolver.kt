@@ -5,10 +5,11 @@ import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.settings.data.repository.normalizeRemoteWorkspacePath
 import com.aicove.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicove.feature.workspace.data.local.entity.RemoteConnectionEntity
+import com.aicove.feature.workspace.domain.model.RemoteProtocol
 import com.aicove.feature.workspace.domain.remote.RemoteAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,7 +17,7 @@ import javax.inject.Singleton
  * 当前激活容器 profile 对应的远程连接配置解析器。
  *
  * 取代旧的 execution_mode_prefs 连接参数副本：激活 profile 变化、profile 内容变化（编辑远程路径或换绑通道）
- * 或连接表变化（改 host/端口/账号密码）都会重新解析，产出可直接交给 [RemoteSshConnection.connect] 的
+ * 或连接表变化（改 host/端口/账号密码）都会重新解析，产出可直接交给 [RemoteSshConnection.configure] 的
  * [RemoteConnectionConfig]，因此改连接即时生效，无需切换容器再切回。
  *
  * 仅按连接自身的 authType 解析认证：密码连接解出密码，密钥连接解出私钥路径与口令，
@@ -28,25 +29,19 @@ class ActiveRemoteConnectionResolver @Inject constructor(
     private val dao: RemoteConnectionDao,
     private val loginKeyStore: SshLoginKeyStore
 ) {
-    /** 激活 profile 解析出的连接配置；本地 profile、通道缺失或连接被删时为 null。 */
-    val activeConfigFlow: Flow<RemoteConnectionConfig?> = combine(
+    /** 通知只唤醒 owner；不能把在旧路由上排队的配置提交给新路由。 */
+    val changes: Flow<Unit> = combine(
         containerSettingsRepository.activeProfileIdFlow,
         containerSettingsRepository.customProfilesFlow,
         dao.getAllConnections()
-    ) { activeId, profiles, connections ->
-        resolve(activeId, profiles, connections)
-    }.distinctUntilChanged()
+    ) { _, _, _ -> Unit }
 
-    private fun resolve(
-        activeId: String,
-        profiles: List<ContainerProfile>,
-        connections: List<RemoteConnectionEntity>
-    ): RemoteConnectionConfig? {
-        val profile = profiles.firstOrNull { it.id == activeId }
-            ?: ContainerProfile.BUILTIN_ALPINE.takeIf { it.id == activeId }
-            ?: return null
+    internal suspend fun currentConfig(profile: ContainerProfile): RemoteConnectionConfig? =
+        resolve(profile, dao.getAllConnections().first())
+
+    private fun resolve(profile: ContainerProfile, connections: List<RemoteConnectionEntity>): RemoteConnectionConfig? {
         val ssh = profile.rootfsSource as? RootfsSource.RemoteSsh ?: return null
-        val conn = connections.firstOrNull { it.id == ssh.connectionId } ?: return null
+        val conn = connections.firstOrNull { it.id == ssh.connectionId && it.protocol == RemoteProtocol.SFTP } ?: return null
         val auth = if (conn.authType.equals("PASSWORD", ignoreCase = true)) {
             RemoteAuth.Password(KeystoreCipher.decryptString(conn.authData))
         } else {
@@ -62,6 +57,8 @@ class ActiveRemoteConnectionResolver @Inject constructor(
             port = conn.port,
             username = conn.username,
             auth = auth,
+            profileId = profile.id,
+            connectionId = conn.id,
             remoteWorkspacePath = normalizeRemoteWorkspacePath(ssh.remoteWorkspacePath, conn.username)
         )
     }

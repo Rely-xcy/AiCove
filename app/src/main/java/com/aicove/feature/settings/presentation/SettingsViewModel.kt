@@ -12,17 +12,13 @@ import com.aicove.core.util.FileLogger
 import com.aicove.core.util.LogLevel
 import com.aicove.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicove.feature.agent.data.local.dao.RecentCallRecord
-import com.aicove.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicove.feature.agent.domain.container.ConnectionState
 import com.aicove.feature.agent.domain.container.ContainerImageCatalog
 import com.aicove.feature.agent.domain.container.ContainerImageEntry
-import com.aicove.feature.agent.domain.container.ContainerInitState
-import com.aicove.feature.agent.domain.container.ContainerInstaller
 import com.aicove.feature.agent.domain.container.ContainerOsDetector
 import com.aicove.feature.agent.domain.container.ContainerProfile
+import com.aicove.feature.agent.domain.container.LinuxContainerEngine
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.RootfsSource
-import com.aicove.feature.agent.domain.container.SshHostKeyPendingException
 import com.aicove.feature.agent.domain.container.displayLabel
 import com.aicove.feature.agent.domain.mcp.McpConfigRepository
 import com.aicove.feature.agent.domain.mcp.McpManager
@@ -66,7 +62,6 @@ import com.aicove.feature.settings.data.remote.UpdateAsset
 import com.aicove.feature.settings.data.remote.UpdateCheckResult
 import com.aicove.feature.settings.data.repository.UpdateCheckSettingsRepository
 import com.aicove.feature.settings.data.repository.UpdateChannel
-import com.aicove.feature.settings.domain.disconnectQuietly
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicove.feature.settings.data.repository.AppThemeMode
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
@@ -122,10 +117,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -429,9 +426,9 @@ class SettingsViewModel @Inject constructor(
     private val containerImageCatalog: ContainerImageCatalog,
     private val containerImageDownloader: ContainerImageDownloader,
     private val containerImageVersionProbe: ContainerImageVersionProbe,
-    private val containerInstaller: ContainerInstaller,
+    containerEngine: LinuxContainerEngine,
+    executionModeRepository: ExecutionModeRepository,
     private val containerOsDetector: ContainerOsDetector,
-    private val executionModeRepository: ExecutionModeRepository,
     private val executionModeHolder: ExecutionModeHolder,
     private val workspaceRepository: WorkspaceRepository,
     private val remoteSshConnection: RemoteSshConnection,
@@ -813,28 +810,48 @@ class SettingsViewModel @Inject constructor(
     private val _globalRules = MutableStateFlow<List<PermissionRule>>(emptyList())
     val globalRules: StateFlow<List<PermissionRule>> = _globalRules.asStateFlow()
 
-    /**
-     * 主动重试远程连接（聊天页「SSH 连接失败」提示上的「重试连接」按钮）。
-     * 与 MainActivity.onResume 的前台重连走同一条路径（[RemoteSshConnection.tryReconnectIfDisconnected]），
-     * 不新建连接流程。
-     *
-     * 失败不再就地吞掉：重连链只回报一个布尔值（它自己从不设置待确认状态），指纹未确认与网络不通在
-     * 调用方看来完全一样。这里把待确认详情写进 [pendingHostKeyConfirm] 交给聊天页弹同一个确认弹窗，
-     * 其它失败把具体原因写进 [remoteRetryError]。
-     */
-    fun retryRemoteConnection() {
+    private data class RetryEndpoint(val profileId: String, val id: String, val host: String, val port: Int, val user: String)
+    private var pendingRetry: Pair<RetryEndpoint, Long>? = null
+
+    private suspend fun requestedRetryEndpoint(): RetryEndpoint? {
+        val id = workspaceRepository.requestedRemoteConnectionId() ?: return null
+        val conn = remoteRepository.getConnections().first().firstOrNull { it.id == id } ?: return null
+        return RetryEndpoint(containerSettingsRepository.activeProfileIdFlow.first(), id, conn.host, conn.port, conn.username)
+    }
+
+    private fun launchRemoteRetry(action: suspend () -> Unit) {
         viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "远程重试失败", e)
+                _remoteRetryError.value = context.getString(R.string.chat_ssh_retry_failed)
+            }
+        }
+    }
+
+    fun retryRemoteConnection() {
+        val generation = remoteSshConnection.connectionGeneration
+        launchRemoteRetry {
             _remoteRetryError.value = null
-            val connected = runCatching { remoteSshConnection.tryReconnectIfDisconnected() }
-                .getOrElse { e ->
-                    FileLogger.w(TAG, "远程重连异常", e)
-                    false
-                }
-            val outcome = classifyRemoteRetry(
-                connected = connected,
-                pendingHostKey = retryPendingHostKey(),
-                hasConfig = remoteSshConnection.config != null
-            )
+            pendingRetry = null
+            _pendingHostKeyConfirm.value = null
+            val endpoint = requestedRetryEndpoint()
+            if (remoteSshConnection.connectionGeneration != generation) {
+                _remoteRetryError.value = workspaceRepository.notReadyMessage()
+                return@launchRemoteRetry
+            }
+            val connected = endpoint != null && workspaceRepository.reconnectRemote(generation)
+            val after = remoteSshConnection.connectionGeneration
+            if (requestedRetryEndpoint() != endpoint || after != remoteSshConnection.connectionGeneration) {
+                _remoteRetryError.value = workspaceRepository.notReadyMessage()
+                return@launchRemoteRetry
+            }
+            val pending = endpoint?.let { remoteSshConnection.pendingHostKey(it.host, it.port) }
+            val outcome = classifyRemoteRetry(connected, pending, endpoint != null)
+            if (endpoint != null && outcome is RemoteRetryOutcome.HostKeyPending) pendingRetry = endpoint to after
             when (outcome) {
                 RemoteRetryOutcome.Connected -> _pendingHostKeyConfirm.value = null
                 is RemoteRetryOutcome.HostKeyPending -> _pendingHostKeyConfirm.value = outcome.confirmation
@@ -858,28 +875,30 @@ class SettingsViewModel @Inject constructor(
      */
     fun confirmRetryHostKey() {
         val pending = _pendingHostKeyConfirm.value ?: return
-        remoteRepository.confirmHostKey(pending.host, pending.port, pending.fingerprint)
-        _pendingHostKeyConfirm.value = null
-        retryRemoteConnection()
+        val (endpoint, generation) = pendingRetry ?: return
+        rejectRetryHostKey()
+        launchRemoteRetry {
+            var matches = false
+            workspaceRepository.reconfigureExecutionEnvironmentIf({
+                matches = generation == remoteSshConnection.connectionGeneration && requestedRetryEndpoint() == endpoint &&
+                    remoteSshConnection.pendingHostKey(endpoint.host, endpoint.port)?.fingerprint == pending.fingerprint
+                matches
+            }) {
+                if (matches) remoteRepository.confirmHostKey(endpoint.host, endpoint.port, pending.fingerprint)
+            }
+            if (!matches || !remoteSshConnection.isConnected()) _remoteRetryError.value = context.getString(R.string.chat_ssh_retry_failed)
+        }
     }
 
     /** 聊天页拒绝主机指纹：关闭弹窗且不落盘；下次重连会再次进入待确认态。 */
     fun rejectRetryHostKey() {
+        pendingRetry = null
         _pendingHostKeyConfirm.value = null
     }
 
     /** 消费聊天页已展示的重连失败原因。 */
     fun consumeRemoteRetryError() {
         _remoteRetryError.value = null
-    }
-
-    /**
-     * 当前配置对应的待确认主机密钥详情；无配置或该主机无待确认时返回 null。
-     * 走只读匹配（不消费 pending），避免抢走「连接配置」页测试连通性要用的详情。
-     */
-    private fun retryPendingHostKey(): SshHostKeyPendingException? {
-        val cfg = remoteSshConnection.config ?: return null
-        return remoteSshConnection.pendingHostKey(cfg.host, cfg.port)
     }
 
     /**
@@ -973,16 +992,10 @@ class SettingsViewModel @Inject constructor(
     private val _containerImageDownload = MutableStateFlow<ContainerImageDownloadUiState>(ContainerImageDownloadUiState.Idle)
     val containerImageDownload: StateFlow<ContainerImageDownloadUiState> = _containerImageDownload.asStateFlow()
 
-    /** 正在重置的容器（含已删条目数），为 null 说明不在重置。UI 据此弹进度框。 */
-    private val _containerReset = MutableStateFlow<ContainerResetUiState?>(null)
-    val containerReset: StateFlow<ContainerResetUiState?> = _containerReset.asStateFlow()
-
-    /**
-     * 手动「重新安装当前镜像」的进度；null 表示没在重装。
-     * 直接复用 [ContainerInitState]：清理与解压阶段由 ContainerInstaller 上报，界面不必再维护一套阶段枚举。
-     */
-    private val _containerReinstall = MutableStateFlow<ContainerInitState?>(null)
-    val containerReinstall: StateFlow<ContainerInitState?> = _containerReinstall.asStateFlow()
+    private val containerActions = ContainerProfileActions(containerSettingsRepository, executionModeRepository,
+        workspaceRepository::reconfigureExecutionEnvironmentIf, containerEngine, listOrderStore, context)
+    val containerReset = containerActions.containerReset
+    val containerReinstall = containerActions.containerReinstall
 
     /** 当前下载任务句柄，取消下载时 cancel 它（底层 OkHttp call 同步中断）。 */
     private var downloadJob: kotlinx.coroutines.Job? = null
@@ -2517,161 +2530,56 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 切换当前选中的容器 profile，并按其 [ContainerProfile.mode] 同步切全局执行模式。
-     *
-     * 本地镜像 → [ExecutionMode.LOCAL_PROOT]；远程 SSH 镜像 → [ExecutionMode.REMOTE_SSH]，
-     * 连接参数由 ActiveRemoteConnectionResolver 按激活 profile 实时解析，AIEditorApp 的常驻订阅据此重连。
-     * 委托层每次调用读 holder，切换即时生效，无需重启。
-     */
+    private fun launchProfileChange(change: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                change()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "容器配置变更失败", e)
+                _configWriteError.value = e.localizedMessage ?: workspaceRepository.notReadyMessage()
+            }
+        }
+    }
+
     fun setActiveContainerProfile(id: String) {
-        viewModelScope.launch {
-            applyProfile(id)
-        }
+        launchProfileChange { containerActions.select(id) }
     }
 
-    /** 设置远程工作区模式下的默认容器（仅本地 PRoot 容器可选）。 */
     fun setDefaultContainerId(id: String) {
-        viewModelScope.launch {
-            containerSettingsRepository.setDefaultContainerId(id)
-        }
-    }
-
-    /** 把 [id] 应用为当前激活 profile：持久化 + 按 mode 切执行模式。找不到时回退列表第一个，再兜底内置。 */
-    private suspend fun applyProfile(id: String) {
-        val profile = _customProfiles.value.firstOrNull { it.id == id }
-            ?: ContainerProfile.BUILTIN_ALPINE.takeIf { it.id == id }
-            ?: _customProfiles.value.firstOrNull()
-            ?: return
-        containerSettingsRepository.setActiveProfile(profile.id)
-        when (profile.mode) {
-            ExecutionMode.LOCAL_PROOT -> {
-                executionModeRepository.setExecutionMode(ExecutionMode.LOCAL_PROOT)
-                executionModeHolder.setMode(ExecutionMode.LOCAL_PROOT)
-                // 只改模式不会让远程连接停下：模式一变，AIEditorApp 那边的重连监督与前台保活
-                // 都不再成立，但已建立的 transport 与 30s keepalive 会一直跑。断开必须自己发，
-                // 且放在模式落定之后——先断开的话，还没被停掉的重连监督会把它重新连回来。
-                remoteSshConnection.disconnectQuietly()
-            }
-
-            ExecutionMode.REMOTE_SSH -> {
-                if (profile.rootfsSource !is RootfsSource.RemoteSsh) return
-                // 连接参数由 ActiveRemoteConnectionResolver 按激活 profile 实时解析，AIEditorApp 的常驻订阅据此重连。
-                executionModeRepository.setExecutionMode(ExecutionMode.REMOTE_SSH)
-                executionModeHolder.setMode(ExecutionMode.REMOTE_SSH)
-            }
-        }
+        launchProfileChange { containerActions.selectDefault(id) }
     }
 
     /** 重置容器：内置恢复出厂（清覆盖配置 + 删 rootfs），自定义本地镜像删 rootfs 下次重新解压。远程 SSH 无本地数据，UI 不提供入口。 */
     fun resetContainer(profile: ContainerProfile) {
-        if (_containerReset.value != null) return
-        viewModelScope.launch {
-            if (profile.isBuiltin) {
-                containerSettingsRepository.upsertCustomProfile(ContainerProfile.BUILTIN_ALPINE)
-            }
-            withResetProgress(profile) { onProgress ->
-                containerInstaller.resetRootfs(profile, onProgress)
-            }
-        }
+        if (containerReset.value == null) launchProfileChange { containerActions.reset(profile.id) }
     }
 
-    /**
-     * 手动重新安装当前镜像：清掉 rootfs 后按当前导入文件重新解压。
-     *
-     * 覆盖场景：同名镜像文件被新内容替换但自动识别没命中（例如同大小又同修改时间的内容变更命中
-     * 了进程内指纹缓存），或用户主动想回到干净镜像。只对本地导入镜像生效：内置走 INSTALL_VERSION
-     * 判定（它一改就是所有老用户被清空重装，不能由这里间接触发），远程 SSH 没有本地 rootfs。
-     */
     fun reinstallContainerImage(profile: ContainerProfile) {
-        if (_containerReinstall.value != null) return
-        if (profile.isBuiltin || profile.rootfsSource !is RootfsSource.LocalFile) return
-        viewModelScope.launch {
-            _containerReinstall.value = ContainerInitState.CleaningOldRootfs(0)
-            try {
-                containerInstaller.resetRootfs(profile) { deleted ->
-                    _containerReinstall.value = ContainerInitState.CleaningOldRootfs(deleted)
-                }
-                // 标记与 rootfs 已被删掉，installRootfsIfNeed 会走真正的解压分支并逐阶段上报进度
-                containerInstaller.installRootfsIfNeed(profile) { state -> _containerReinstall.value = state }
-                _containerReinstall.value = null
-            } catch (e: Exception) {
-                FileLogger.w(TAG, "重新安装镜像失败：${profile.id}", e)
-                _containerReinstall.value = ContainerInitState.Failed(e.message ?: "")
-            }
-        }
+        launchProfileChange { containerActions.reinstall(profile.id) }
     }
 
-    /** 关闭重装失败提示；重装进行中不给关（进度框没有关闭按钮）。 */
-    fun dismissContainerReinstall() {
-        if (_containerReinstall.value is ContainerInitState.Failed) _containerReinstall.value = null
-    }
-
-    /** 删 profile 附带的 rootfs 清理，带进度；内置与远程 SSH 没本地 rootfs 可删，不弹进度框。 */
-    private suspend fun cleanRootfsWithProgress(profile: ContainerProfile) {
-        if (profile.isBuiltin || profile.rootfsSource is RootfsSource.RemoteSsh) {
-            containerInstaller.deleteCustomRootfs(profile)
-            return
-        }
-        withResetProgress(profile) { onProgress ->
-            containerInstaller.deleteCustomRootfs(profile, onProgress)
-        }
-    }
-
-    /**
-     * 包住一次 rootfs 删除：期间把已删条目数写进 [_containerReset] 驱动进度框，结束后清掉。
-     * 大容器删一遍要几十秒，删除本体在 IO 线程跑，界面只等不卡。
-     */
-    private suspend fun withResetProgress(
-        profile: ContainerProfile,
-        block: suspend ((Int) -> Unit) -> Unit
-    ) {
-        _containerReset.value = ContainerResetUiState(profile.name, 0)
-        try {
-            block { deleted -> _containerReset.value = ContainerResetUiState(profile.name, deleted) }
-        } finally {
-            _containerReset.value = null
-        }
-    }
+    fun dismissContainerReinstall() = containerActions.dismissReinstall()
 
     /** 空态恢复：把内置 Alpine 默认配置重新加回列表。 */
     fun restoreBuiltinAlpine() {
-        viewModelScope.launch {
-            containerSettingsRepository.upsertCustomProfile(ContainerProfile.BUILTIN_ALPINE)
-        }
+        launchProfileChange { containerActions.restoreBuiltin() }
     }
 
     /** 保存（新增/覆盖）自定义容器 profile。 */
-    fun saveCustomContainerProfile(profile: ContainerProfile) {
-        viewModelScope.launch {
-            containerSettingsRepository.upsertCustomProfile(profile)
-        }
+    fun saveCustomContainerProfile(profile: ContainerProfile, setDefault: Boolean? = null) {
+        launchProfileChange { containerActions.save(profile, setDefault) }
     }
 
     /** 编辑自定义 profile：覆盖配置；若镜像来源变了则删旧 rootfs 触发重新解压。 */
-    fun editCustomContainerProfile(profile: ContainerProfile) {
-        viewModelScope.launch {
-            val old = _customProfiles.value.firstOrNull { it.id == profile.id }
-            val oldUri = (old?.rootfsSource as? RootfsSource.LocalFile)?.uri
-            val newUri = (profile.rootfsSource as? RootfsSource.LocalFile)?.uri
-            if (old != null && oldUri != newUri) {
-                cleanRootfsWithProgress(profile)
-            }
-            containerSettingsRepository.upsertCustomProfile(profile)
-        }
+    fun editCustomContainerProfile(profile: ContainerProfile, setDefault: Boolean? = null) {
+        saveCustomContainerProfile(profile, setDefault)
     }
 
     /** 删除容器 profile（内置 Alpine 也可删，删光后由空态恢复），连带清理本地 rootfs。 */
     fun deleteContainerProfile(profile: ContainerProfile) {
-        viewModelScope.launch {
-            containerSettingsRepository.deleteCustomProfile(profile.id)
-            cleanRootfsWithProgress(profile)
-            if (_activeProfileId.value == profile.id) {
-                // 删除的是当前激活项：切到剩余第一个；列表空则回退内置 id（引擎 Alpine 兜底）
-                val remaining = _customProfiles.value.filterNot { it.id == profile.id }
-                applyProfile(remaining.firstOrNull()?.id ?: ContainerProfile.BUILTIN_ID)
-            }
-        }
+        launchProfileChange { containerActions.delete(profile.id) }
     }
 
     /** 标记公告已展示：把当前内容哈希写入存储，下次内容不变则不再弹；内容更新哈希变自然重新弹。 */
@@ -2752,20 +2660,9 @@ class SettingsViewModel @Inject constructor(
     fun importDownloadedImage(entryId: String, fileUri: String) {
         val entry = _imageCatalog.value.firstOrNull { it.id == entryId } ?: return
         val record = _downloadedImages.value[entryId]
-        viewModelScope.launch {
-            val profile = ContainerProfile(
-                id = "custom-${System.currentTimeMillis()}",
-                // 用**磁盘上这份文件的实际版本**命名：记录字段优先，升级前的旧记录退回文件名解析，
-                // 都拿不到才用目录当前版本。否则会出现「名字写着 3.21.8、实际解压的是 3.21.7」。
-                name = entry.displayLabel(
-                    record?.effectiveVersion()?.takeIf { it.isNotBlank() } ?: _imageVersions.value[entry.id]
-                ),
-                rootfsSource = RootfsSource.LocalFile(fileUri),
-                shellPath = null,
-                extraArgs = ContainerProfile.DEFAULT_PROOT_ARGS,
-                isBuiltin = false
-            )
-            containerSettingsRepository.upsertCustomProfile(profile)
+        launchProfileChange {
+            val version = record?.effectiveVersion()?.takeIf { it.isNotBlank() } ?: _imageVersions.value[entry.id]
+            containerActions.importLocalImage(entry.displayLabel(version), fileUri)
             // 保留已下载记录（含下载时的版本号，供「有新版」判定），仅标记已导入；UI 状态不消失。
             // 旧记录在这里顺带把文件名解析出的版本回写进去，下次就不必再解析。
             containerSettingsRepository.upsertDownloadedImage(

@@ -525,7 +525,7 @@ class PluginHookDispatcher @Inject constructor(
 
     /**
      * 宿主判定为 ASK 后、弹出用户确认前的代审核。按插件 ID 顺序逐个询问：
-     * allow/deny 立即生效，pass 继续下一个；全部不处理则回到 UI。超时、异常与格式错误都按 pass。
+     * 首个 allow 暂存，deny 立即生效，pass 继续下一个；单 hook 失败后继续审查，但不会兑现暂存 allow。
      * 插件不能审核自己提供的工具，避免自批。
      */
     override suspend fun reviewPermission(
@@ -541,35 +541,99 @@ class PluginHookDispatcher @Inject constructor(
         if (sessionId == null) return PermissionReviewHookResult(PermissionReviewDecision.PASS)
         val targets = hooksFor(PluginHookEvents.AGENT_PERMISSION_REVIEW, PluginHookModes.REVIEW)
         if (targets.isEmpty()) return PermissionReviewHookResult(PermissionReviewDecision.PASS)
-        val deadline = System.currentTimeMillis() + REVIEW_TOTAL_TIMEOUT_MS
-        for ((version, hook) in targets) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
+        return try {
+            val deadline = reviewNowMs() + REVIEW_TOTAL_TIMEOUT_MS
+            var stagedAllow: PermissionReviewHookResult? = null
+            var reviewIncomplete = false
+            for ((version, hook) in targets) {
+                if (reviewNowMs() >= deadline) {
+                    FileLogger.w(TAG, "代审核总预算用尽，回退用户确认")
+                    return PermissionReviewHookResult(PermissionReviewDecision.PASS)
+                }
+                val isActive = isReviewHookActive(hook)
+                if (isActive == null) {
+                    reviewIncomplete = true
+                    continue
+                }
+                if (!isActive) continue
+                if (isOwnPluginTool(hook.pluginId, toolName)) {
+                    FileLogger.d(TAG, "跳过自身工具代审核: ${hook.pluginId}/$toolName")
+                    continue
+                }
+                val remaining = deadline - reviewNowMs()
+                if (remaining <= 0) {
+                    FileLogger.w(TAG, "代审核总预算用尽，回退用户确认")
+                    return PermissionReviewHookResult(PermissionReviewDecision.PASS)
+                }
+                val result = try {
+                    val payload = payload(runId, sessionId, mode, scope, agentName) {
+                        put("callId", callId)
+                        put("toolName", toolName)
+                        put("arguments", arguments)
+                        put("appForeground", appForegroundMonitor.current())
+                    }
+                    invokeTransform(version, hook, payload, remaining, REVIEW_HOOK_TIMEOUT_MS)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    FileLogger.w(TAG, "代审核 hook 准备失败: ${hook.pluginId}/${hook.localId} (${e.javaClass.simpleName})")
+                    null
+                }
+                if (result == null) {
+                    reviewIncomplete = true
+                    continue
+                }
+                val review = try {
+                    PluginHookTransform.parseReview(result)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    FileLogger.w(TAG, "代审核返回解析失败: ${hook.pluginId}/${hook.localId} (${e.javaClass.simpleName})")
+                    null
+                }
+                if (review == null) {
+                    FileLogger.w(TAG, "忽略格式错误的代审核返回值: ${hook.pluginId}/${hook.localId}")
+                    reviewIncomplete = true
+                    continue
+                }
+                if (review.decision == PermissionReviewDecision.DENY) {
+                    FileLogger.i(TAG, "代审核 ${review.decision}: ${hook.pluginId}/${hook.localId} tool=$toolName")
+                    return review
+                }
+                if (review.decision == PermissionReviewDecision.ALLOW && stagedAllow == null) {
+                    stagedAllow = review
+                }
+                if (reviewNowMs() >= deadline) {
+                    FileLogger.w(TAG, "代审核总预算用尽，回退用户确认")
+                    return PermissionReviewHookResult(PermissionReviewDecision.PASS)
+                }
+            }
+            if (reviewNowMs() >= deadline) {
                 FileLogger.w(TAG, "代审核总预算用尽，回退用户确认")
-                break
+                return PermissionReviewHookResult(PermissionReviewDecision.PASS)
             }
-            if (!isActiveHook(hook, PluginHookModes.REVIEW)) continue
-            if (isOwnPluginTool(hook.pluginId, toolName)) {
-                FileLogger.d(TAG, "跳过自身工具代审核: ${hook.pluginId}/$toolName")
-                continue
+            if (reviewIncomplete) {
+                FileLogger.w(TAG, "代审核未能完整完成，回退用户确认")
+                return PermissionReviewHookResult(PermissionReviewDecision.PASS)
             }
-            val payload = payload(runId, sessionId, mode, scope, agentName) {
-                put("callId", callId)
-                put("toolName", toolName)
-                put("arguments", arguments)
-                put("appForeground", appForegroundMonitor.current())
-            }
-            val result = invokeTransform(version, hook, payload, remaining, REVIEW_HOOK_TIMEOUT_MS) ?: continue
-            val review = PluginHookTransform.parseReview(result)
-            if (review == null) {
-                FileLogger.w(TAG, "忽略格式错误的代审核返回值: ${hook.pluginId}/${hook.localId}")
-                continue
-            }
-            if (review.decision == PermissionReviewDecision.PASS) continue
-            FileLogger.i(TAG, "代审核 ${review.decision}: ${hook.pluginId}/${hook.localId} tool=$toolName")
-            return review
+            stagedAllow ?: PermissionReviewHookResult(PermissionReviewDecision.PASS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "代审核失败，回退用户确认 (${e.javaClass.simpleName})")
+            PermissionReviewHookResult(PermissionReviewDecision.PASS)
         }
-        return PermissionReviewHookResult(PermissionReviewDecision.PASS)
+    }
+
+    private var reviewNowMs: () -> Long = System::currentTimeMillis
+
+    private fun isReviewHookActive(hook: PluginHook): Boolean? = try {
+        snapshot().activeKeys.contains(HookKey(hook.key, PluginHookModes.REVIEW))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        FileLogger.w(TAG, "hook 状态读取失败: ${hook.pluginId}/${hook.localId} (${e.javaClass.simpleName})")
+        null
     }
 
     private fun isOwnPluginTool(pluginId: String, toolName: String): Boolean {

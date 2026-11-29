@@ -1,6 +1,7 @@
 package com.aicove.feature.agent.domain.prompt
 
 import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import com.aicove.feature.workspace.domain.FileAccessProvider
@@ -12,8 +13,6 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -147,8 +146,7 @@ class ProjectRuleReaderTest {
         every { installer.aicodeDir } returns aicode
         every { installer.rootfsDirFor(any()) } returns File(aicode, "rootfs")
         val settings = mockk<ContainerSettingsRepository>()
-        every { settings.activeProfileIdFlow } returns emptyFlow()
-        every { settings.customProfilesFlow } returns flowOf(emptyList())
+        every { settings.localRuntimeProfile } returns ContainerProfile.BUILTIN_ALPINE
         val home = mockk<PathHomeResolver>()
         every { home.home() } returns "/root"
         every { home.expandHome(any()) } answers {

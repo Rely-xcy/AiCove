@@ -19,7 +19,10 @@ import com.aicove.feature.workspace.domain.repository.HostKeyConfirmationRequire
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.aicove.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -176,10 +179,24 @@ class RemoteServerViewModel @Inject constructor(
         }
     }
 
-    fun deleteConnection(id: String) {
+    private fun connectionAction(action: suspend () -> Unit) {
         viewModelScope.launch {
-            repository.deleteConnection(id)
+            try {
+                action()
+            } catch (e: Exception) {
+                if (e is CancellationException) currentCoroutineContext().ensureActive()
+                _uiState.value = _uiState.value.copy(error = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.remote_unknown_error))
+            }
         }
+    }
+
+    fun inspectConnection(onReady: (String?) -> Unit) = connectionAction {
+        onReady(workspaceRepository.requestedRemoteConnectionId())
+    }
+
+    fun deleteConnection(id: String, pauseConfirmed: Boolean) = connectionAction {
+        repository.deleteConnection(id, pauseConfirmed)
     }
 
     /**
@@ -331,49 +348,15 @@ class RemoteServerViewModel @Inject constructor(
         }
     }
 
-    fun addConnection(
-        name: String,
-        host: String,
-        port: String,
-        username: String,
-        auth: RemoteAuth,
-        protocol: RemoteProtocol
-    ) {
-        viewModelScope.launch {
-            val p = port.toIntOrNull() ?: defaultPort(protocol)
-            val conn = RemoteConnection(
-                id = UUID.randomUUID().toString(),
-                name = name,
-                protocol = protocol,
-                host = host,
-                port = p,
-                username = username.ifBlank { "local" }
-            )
-            repository.addConnection(conn, auth)
-        }
-    }
-
-    fun updateConnection(
-        id: String,
-        name: String,
-        host: String,
-        port: String,
-        username: String,
-        auth: RemoteAuth,
-        protocol: RemoteProtocol
-    ) {
-        viewModelScope.launch {
-            val p = port.toIntOrNull() ?: defaultPort(protocol)
-            val conn = RemoteConnection(
-                id = id,
-                name = name,
-                protocol = protocol,
-                host = host,
-                port = p,
-                username = username.ifBlank { "local" }
-            )
-            repository.updateConnection(conn, auth)
-        }
+    fun saveConnection(
+        id: String?, name: String, host: String, port: String, username: String,
+        auth: RemoteAuth, protocol: RemoteProtocol, pauseConfirmed: Boolean
+    ) = connectionAction {
+        val conn = RemoteConnection(
+            id = id ?: UUID.randomUUID().toString(), name = name, protocol = protocol,
+            host = host, port = port.toIntOrNull() ?: defaultPort(protocol), username = username.ifBlank { "local" }
+        )
+        repository.saveConnection(conn, auth, editing = id != null, pauseConfirmed = pauseConfirmed)
     }
 
     /**

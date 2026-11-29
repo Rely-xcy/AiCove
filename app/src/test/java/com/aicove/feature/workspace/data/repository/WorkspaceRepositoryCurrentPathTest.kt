@@ -2,6 +2,9 @@ package com.aicove.feature.workspace.data.repository
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionRouteSettings
+import com.aicove.core.lifecycle.PlannedExecutionRoute
 import com.aicove.feature.agent.domain.container.ConnectionState
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
 import com.aicove.feature.agent.domain.session.SessionUseCase
@@ -53,10 +56,13 @@ class WorkspaceRepositoryCurrentPathTest {
     ): WorkspaceRepository {
         every { executionModeHolder.currentMode() } returns mode
         every { remoteSshConnection.connectionState } returns MutableStateFlow(connectionState)
+        every { remoteSshConnection.config } returns null
+        every { remoteSshConnection.isConnected() } returns (connectionState == ConnectionState.CONNECTED)
         // 构造期就会访问这两处：DataStore 委托取 applicationContext，deleteExternalWorkspaceSessionsFlow
         // 是属性初始化（strict mock 下未 stub 即抛 MockKException，构造直接失败）。
         every { context.applicationContext } returns context
         every { context.filesDir } returns filesDir
+        every { context.noBackupFilesDir } returns File(filesDir, "no-backup").apply { mkdirs() }
         every { generalSettingsRepository.deleteExternalWorkspaceSessionsFlow } returns MutableStateFlow(false)
         // 三个文案键各自返回不同值：断言文案即可钉住「落到哪个原因的键上」。
         every { context.getString(R.string.workspace_not_ready_local) } returns LOCAL_MESSAGE
@@ -72,8 +78,9 @@ class WorkspaceRepositoryCurrentPathTest {
             // 本用例只测路径语义，凭证注入开关/凭证库都不走到，relaxed mock 即可。
             credentialInjectSettings = mockk<CredentialInjectSettingsRepository>(relaxed = true),
             credentialRepository = mockk<CredentialRepository>(relaxed = true),
-            // agent 只在 initialize() 里预热，本用例走 currentPath()，relaxed mock 足够。
-            agentHolder = mockk<RemoteAgentHolder>(relaxed = true)
+            agentHolder = mockk<RemoteAgentHolder>(relaxed = true),
+            environment = ExecutionEnvironment(),
+            routeSettings = PreparedWorkspaceRoutes(executionModeHolder, remoteSshConnection)
         )
     }
 
@@ -131,7 +138,7 @@ class WorkspaceRepositoryCurrentPathTest {
     @Test
     fun awaitCurrentPathOrNull_notSettled_returnsNullInsteadOfHanging() = runBlocking {
         val repo = createRepository()
-        assertNull(repo.awaitCurrentPathOrNull())
+        assertNull(repo.awaitCurrentPathOrNull(timeoutMs = 50))
     }
 
     // ── 落定后：currentPath() == currentPathOrNull()，且不是工作区父目录 ──
@@ -154,5 +161,36 @@ class WorkspaceRepositoryCurrentPathTest {
         const val LOCAL_MESSAGE = "工作区未就绪：本地尚未初始化完成（测试文案）"
         const val REMOTE_DISCONNECTED_MESSAGE = "工作区未就绪：远程未连接（测试文案）"
         const val REMOTE_CONNECTED_MESSAGE = "工作区未就绪：远程已连未加载完（测试文案）"
+    }
+}
+
+internal class PreparedWorkspaceRoutes(
+    private val holder: ExecutionModeHolder,
+    private val ssh: RemoteSshConnection
+) : ExecutionRouteSettings {
+    override var runtimeProfileId: String? = null
+        private set
+
+    override fun clearReadyProfile() { runtimeProfileId = null }
+
+    override suspend fun requestedRemoteConnectionId() = ssh.config?.connectionId
+
+    override suspend fun resolve(allowRemote: Boolean): PlannedExecutionRoute {
+        val local = holder.currentMode() == ExecutionMode.LOCAL_PROOT
+        val config = ssh.config
+        return object : PlannedExecutionRoute {
+            override val profileId = if (local) "unit-test-local-profile" else config?.profileId
+            override val reconnectKey = config?.let { listOf(it.profileId, it.connectionId, it.host, it.port.toString(), it.username, it.remoteWorkspacePath) }
+
+            private fun ready() = if (local) ssh.config == null && !ssh.isConnected()
+                else allowRemote && config != null && config == ssh.config && ssh.isConnected()
+
+            override val matchesRuntime get() = ready() && profileId != null && runtimeProfileId == profileId
+            override suspend fun apply() = ready()
+            override fun publishReadyProfile() {
+                check(ready())
+                runtimeProfileId = checkNotNull(profileId)
+            }
+        }
     }
 }

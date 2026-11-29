@@ -107,18 +107,53 @@ class RemoteShellCommandsTest {
     }
 
     @Test
-    fun workspaceCdAndSymlinkKeepHostilePathsLiteralAndPreserveFallback() {
-        val workspace = File(root, hostileName).apply { mkdirs() }
-        val command = buildRemoteWorkspaceCdCommand(workspace.path + "/") + "; printf %s \"\$PWD\""
-        assertArrayEquals(workspace.path.toByteArray(Charsets.UTF_8), runShell(command).bytes)
-        val link = File(home, "workspace")
+    fun matchingWorkspaceAliasRunsWholeScriptInQuotedPhysicalRoot() {
+        val workspace = File(root.canonicalFile, hostileName).apply { mkdirs() }
         val linked = runShell(buildRemoteWorkspaceSymlinkCommand(workspace.path))
         assertEquals(linked.output, 0, linked.exit)
         assertEquals("done\n", linked.output)
-        assertEquals(workspace.path, Files.readSymbolicLink(link.toPath()).toString())
-        val other = File(root, "other").apply { mkdirs() }
-        assertArrayEquals(workspace.path.toByteArray(Charsets.UTF_8), runShell(buildRemoteWorkspaceCdCommand(other.path) + "; printf %s \"\$(pwd -P)\"").bytes)
+        assertEquals(workspace.path, Files.readSymbolicLink(File(home, "workspace").toPath()).toString())
+        val script = "printf '%s\\n' \"\$PWD\"; printf second\nexit 23"
+        val result = runShell(buildRemoteWorkspaceCommand(workspace.path + "/", script))
+        assertEquals(result.output, 23, result.exit)
+        assertEquals("${workspace.path}\nsecond", result.output)
         assertFalse(File(root, "injected").exists())
+    }
+
+    @Test
+    fun realWorkspaceDirectoryKeepsPhysicalCwdForFollowingInput() {
+        val workspace = File(home, "workspace").canonicalFile.apply { mkdirs() }
+        val init = buildRemoteWorkspaceCommand(workspace.path, "", failureMarker = "[command exited: 1]")
+        val result = runShell("$init\nprintf %s \"\$PWD\"")
+        assertEquals(result.output, 0, result.exit)
+        assertEquals(workspace.path, result.output)
+    }
+
+    @Test
+    fun invalidWorkspaceStopsBeforeAnyPartOfTheScriptOrFurtherInput() {
+        val workspace = File(root.canonicalFile, "expected workspace").apply { mkdirs() }
+        val other = File(root.canonicalFile, "other workspace").apply { mkdirs() }
+        val alias = File(home, "workspace")
+        val marker = "[command exited: 1]"
+        fun assertStopped(path: String) {
+            for (failureMarker in listOf(null, marker)) {
+                val command = buildRemoteWorkspaceCommand(path, "printf BODY_ONE; printf BODY_TWO\nprintf BODY_THREE", failureMarker)
+                val result = runShell("$command\nprintf BODY_FOUR")
+                assertEquals(result.output, 1, result.exit)
+                assertFalse(result.output, result.output.contains("BODY_"))
+                assertEquals(failureMarker != null, marker in result.output.lines())
+            }
+        }
+        assertStopped(workspace.path)
+        Files.createSymbolicLink(alias.toPath(), other.toPath())
+        assertStopped(workspace.path)
+        assertStopped(File(root, "missing").path)
+        assertStopped("")
+        assertStopped(other.name)
+        // Even if both names now resolve to the same directory, a symlink is not the proven physical path.
+        val replacedRoot = File(root, "replaced root")
+        Files.createSymbolicLink(replacedRoot.toPath(), other.toPath())
+        assertStopped(replacedRoot.path)
     }
 
     @Test

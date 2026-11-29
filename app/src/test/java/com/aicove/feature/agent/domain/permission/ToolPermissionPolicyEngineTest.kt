@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,8 @@ class ToolPermissionPolicyEngineTest {
         every { getString(R.string.permission_plan_mode_deny) } returns planModeDenyReason
         every { getString(R.string.permission_shizuku_not_rememberable) } returns
             "Shizuku 直接以 adb shell 身份操作宿主 Android 系统，权限高危，仅支持单次放行，不可记忆"
+        every { getString(R.string.permission_vscreen_start_not_rememberable) } returns
+            "首次创建虚拟屏需要本人单次授权，不可记忆；屏幕销毁后需重新授权"
         every { getString(R.string.permission_deny_tool_by_project_rule) } returns "该工具被项目权限规则策略禁止执行"
         every { getString(R.string.permission_deny_command_by_project_rule) } returns "该命令被项目权限规则策略禁止执行"
         every { getString(R.string.permission_elevation_title) } returns "高危操作提权确认"
@@ -661,6 +664,214 @@ class ToolPermissionPolicyEngineTest {
     fun shizuku_planMode_denied() = runBlocking {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Shizuku", shizuku("pm list packages"), AgentMode.PLAN)
+        assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+    }
+
+    // ── Root 按安全守卫分类：只读放行，状态变更/受控写单次确认 ──────
+
+    private fun root(command: String) = mapOf("command" to JsonPrimitive(command))
+
+    @Test
+    fun rootReadOnlyGuardClassification_allowsAcrossModes() = runBlocking {
+        val e = engine()
+        for (mode in listOf(AgentMode.BUILD, AgentMode.PLAN, AgentMode.AUTO)) {
+            val r = e.evaluate(
+                tool(ToolCapability.EXECUTE_COMMANDS),
+                "Root",
+                root("getprop ro.product.model"),
+                mode
+            )
+            assertEquals("mode=$mode", ToolPermissionPolicyEngine.Verdict.ALLOW, r.verdict)
+        }
+    }
+
+    @Test
+    fun rootStateChangeAlwaysAsksWithoutRememberable_evenWithSafetyDisabledAndAllowRule() = runBlocking {
+        val rule = PermissionRule("Root", "am start", PermissionDecision.ALLOW)
+        for (mode in listOf(AgentMode.BUILD, AgentMode.PLAN, AgentMode.AUTO)) {
+            for (safetyDisabled in listOf(false, true)) {
+                val e = engine(rule, safetyDisabled = safetyDisabled)
+                val r = e.evaluate(
+                    tool(ToolCapability.EXECUTE_COMMANDS),
+                    "Root",
+                    root("am start -n com.example/.Main"),
+                    mode
+                )
+                val expected = if (mode == AgentMode.PLAN) {
+                    ToolPermissionPolicyEngine.Verdict.DENY
+                } else {
+                    ToolPermissionPolicyEngine.Verdict.ASK
+                }
+                assertEquals("mode=$mode safetyDisabled=$safetyDisabled", expected, r.verdict)
+                if (expected == ToolPermissionPolicyEngine.Verdict.ASK) {
+                    assertTrue(r.rememberablePatterns.isEmpty())
+                    assertNotNull(r.rememberDisabledReason)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun rootStagingWriteAsksOnlyOnceAndPlanDenies() = runBlocking {
+        for (mode in listOf(AgentMode.BUILD, AgentMode.PLAN, AgentMode.AUTO)) {
+            val r = engine(safetyDisabled = true).evaluate(
+                tool(ToolCapability.EXECUTE_COMMANDS),
+                "Root",
+                root("mkdir -p /data/local/tmp/agent-test"),
+                mode
+            )
+            val expected = if (mode == AgentMode.PLAN) {
+                ToolPermissionPolicyEngine.Verdict.DENY
+            } else {
+                ToolPermissionPolicyEngine.Verdict.ASK
+            }
+            assertEquals("mode=$mode", expected, r.verdict)
+            if (expected == ToolPermissionPolicyEngine.Verdict.ASK) {
+                assertTrue(r.rememberablePatterns.isEmpty())
+                assertNotNull(r.rememberDisabledReason)
+            }
+        }
+    }
+
+    @Test
+    fun rootDenyRuleOverridesReadOnlyClassificationAndAutoSafetyOverride() = runBlocking {
+        val e = engine(
+            PermissionRule("Root", "getprop", PermissionDecision.DENY),
+            safetyDisabled = true
+        )
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "Root",
+            root("getprop ro.product.model"),
+            AgentMode.AUTO
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+    }
+
+    @Test
+    fun rootWholeToolDeny_precedesAllowRulesAndClassification_forReadOnlyAndWriteCommands() = runBlocking {
+        val e = engine(
+            PermissionRule("Root", "getprop", PermissionDecision.ALLOW),
+            PermissionRule("Root", "am start", PermissionDecision.ALLOW),
+            PermissionRule("Root", PermissionRule.WHOLE_TOOL, PermissionDecision.DENY),
+            safetyDisabled = true
+        )
+        for (command in listOf("getprop ro.product.model", "am start -n com.example/.Main")) {
+            val r = e.evaluate(
+                tool(ToolCapability.EXECUTE_COMMANDS),
+                "Root",
+                root(command),
+                AgentMode.AUTO
+            )
+            assertEquals(
+                "command=$command",
+                ToolPermissionPolicyEngine.Verdict.DENY,
+                r.verdict
+            )
+        }
+    }
+
+    @Test
+    fun rootHardDenyCannotBeGrantedByRememberedAllow_orSafetyOverride() = runBlocking {
+        val e = engine(
+            PermissionRule("Root", "monkey", PermissionDecision.ALLOW),
+            safetyDisabled = true
+        )
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "Root",
+            root("monkey"),
+            AgentMode.AUTO
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+    }
+
+    @Test
+    fun rootReadOnlyWithUnconfirmedRulesStillPassesWithoutPrompt() = runBlocking {
+        val e = engine(projectRulesConfirmed = false)
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "Root",
+            root("getprop ro.product.model"),
+            AgentMode.AUTO
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ALLOW, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+        assertFalse(r.rulesUnconfirmed)
+    }
+
+    @Test
+    fun vscreenStart_autoAlwaysAsksOnceWithoutRememberable_despiteSafetySettingAndAllowRule() = runBlocking {
+        val allow = PermissionRule("vscreen_start", PermissionRule.WHOLE_TOOL, PermissionDecision.ALLOW)
+        for (safetyDisabled in listOf(false, true)) {
+            val e = engine(allow, safetyDisabled = safetyDisabled)
+            val r = e.evaluate(
+                tool(ToolCapability.EXECUTE_COMMANDS),
+                "vscreen_start",
+                emptyMap(),
+                AgentMode.AUTO
+            )
+            assertEquals("safetyDisabled=$safetyDisabled", ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+            assertTrue(r.rememberablePatterns.isEmpty())
+            assertEquals(
+                "首次创建虚拟屏需要本人单次授权，不可记忆；屏幕销毁后需重新授权",
+                r.rememberDisabledReason
+            )
+        }
+    }
+
+    @Test
+    fun vscreenStart_buildAlsoRequiresOneTimeApproval_despiteAllowRule() = runBlocking {
+        val e = engine(PermissionRule("vscreen_start", PermissionRule.WHOLE_TOOL, PermissionDecision.ALLOW))
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "vscreen_start",
+            emptyMap(),
+            AgentMode.BUILD
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rememberablePatterns.isEmpty())
+    }
+
+    @Test
+    fun vscreenStart_explicitDenyOverridesUnconfirmedRules() = runBlocking {
+        val e = engine(
+            PermissionRule("vscreen_start", PermissionRule.WHOLE_TOOL, PermissionDecision.DENY),
+            projectRulesConfirmed = false
+        )
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "vscreen_start",
+            emptyMap(),
+            AgentMode.AUTO
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
+        assertFalse(r.rulesUnconfirmed)
+    }
+
+    @Test
+    fun vscreenStart_unconfirmedRulesAskBeforeSessionAuthorization() = runBlocking {
+        val e = engine(globalRulesConfirmed = false)
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "vscreen_start",
+            emptyMap(),
+            AgentMode.AUTO
+        )
+        assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
+        assertTrue(r.rulesUnconfirmed)
+        assertTrue(r.rememberablePatterns.isEmpty())
+    }
+
+    @Test
+    fun vscreenStart_planModeIsDenied() = runBlocking {
+        val e = engine()
+        val r = e.evaluate(
+            tool(ToolCapability.EXECUTE_COMMANDS),
+            "vscreen_start",
+            emptyMap(),
+            AgentMode.PLAN
+        )
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
     }
 

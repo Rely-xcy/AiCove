@@ -190,6 +190,12 @@ fun ChatDrawerContent(
     // tab 与展开状态进 saveable：大屏下侧栏收起后整棵子树会离开组合（见 MainActivity 的
     // SaveableStateProvider），用 remember 存会让每次回到聊天页都重置回「会话」页。
     var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var collapsedWorkspaces by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(emptySet<String>()) }
     val visibleSessions = sessions
     val visibleSearchState = searchState
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
@@ -334,6 +340,14 @@ fun ChatDrawerContent(
                 0 -> SessionListTab(
                     currentWorkspacePath = currentWorkspacePath,
                     workspaceNames = workspaceNames,
+                    collapsedWorkspaces = collapsedWorkspaces,
+                    onToggleWorkspace = { path ->
+                        collapsedWorkspaces = if (path in collapsedWorkspaces) {
+                            collapsedWorkspaces - path
+                        } else {
+                            collapsedWorkspaces + path
+                        }
+                    },
                     sessions = visibleSessions,
                     currentSessionId = currentSessionId,
                     agentStates = agentStates,
@@ -550,12 +564,16 @@ private fun SessionListTab(
     onLongClick: (ChatSession) -> Unit,
     onOpenSearchHit: (ChatSearchHit) -> Unit,
     currentWorkspacePath: String?,
-    workspaceNames: Map<String, String>
+    workspaceNames: Map<String, String>,
+    collapsedWorkspaces: Set<String>,
+    onToggleWorkspace: (String) -> Unit
 ) {
     if (searchQuery.isBlank()) {
         SessionListContent(
             currentWorkspacePath = currentWorkspacePath,
             workspaceNames = workspaceNames,
+            collapsedWorkspaces = collapsedWorkspaces,
+            onToggleWorkspace = onToggleWorkspace,
             sessions = sessions,
             currentSessionId = currentSessionId,
             agentStates = agentStates,
@@ -588,7 +606,9 @@ private fun SessionListContent(
     onSelect: (ChatSession) -> Unit,
     onLongClick: (ChatSession) -> Unit,
     currentWorkspacePath: String?,
-    workspaceNames: Map<String, String>
+    workspaceNames: Map<String, String>,
+    collapsedWorkspaces: Set<String>,
+    onToggleWorkspace: (String) -> Unit
 ) {
     if (sessions.isEmpty()) {
         Box(
@@ -613,14 +633,6 @@ private fun SessionListContent(
     val workspaceGroups = remember(sessions, currentWorkspacePath) {
         buildWorkspaceSessionGroups(sessions, currentWorkspacePath, System.currentTimeMillis())
     }
-    var expandedWorkspaces by rememberSaveable(
-        stateSaver = listSaver<Set<String>, String>(
-            save = { it.toList() },
-            restore = { it.toSet() }
-        )
-    ) { mutableStateOf(emptySet<String>()) }
-    // 当前工作区默认展开一次，用户手动收起后保持收起。
-    LaunchedEffect(currentWorkspacePath) { expandedWorkspaces += listOfNotNull(currentWorkspacePath) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
@@ -628,7 +640,7 @@ private fun SessionListContent(
         // 每个分组占一个 item、组内 forEach 全量渲染会让 LazyColumn 失去惰性：
         // 「最近 30 天」这种分组有上百个会话时，一个 item 就要组合上百行。分组头与会话各自成 item。
         workspaceGroups.forEach { workspace ->
-            val workspaceExpanded = workspace.workspacePath in expandedWorkspaces
+            val workspaceExpanded = workspace.workspacePath !in collapsedWorkspaces
             item(key = "workspace:${workspace.workspacePath}", contentType = "workspace-header") {
                 CollapsibleGroupHeader(
                     text = workspaceNames[workspace.workspacePath]
@@ -636,13 +648,7 @@ private fun SessionListContent(
                             stringResource(R.string.chat_workspace_unbound)
                         },
                     expanded = workspaceExpanded,
-                    onToggle = {
-                        expandedWorkspaces = if (workspaceExpanded) {
-                            expandedWorkspaces - workspace.workspacePath
-                        } else {
-                            expandedWorkspaces + workspace.workspacePath
-                        }
-                    }
+                    onToggle = { onToggleWorkspace(workspace.workspacePath) }
                 )
             }
             if (workspaceExpanded) workspace.groups.forEach { group ->

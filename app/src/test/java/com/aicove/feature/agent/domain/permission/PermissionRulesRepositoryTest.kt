@@ -9,6 +9,7 @@ import com.aicove.core.watch.FileChange
 import com.aicove.core.watch.FileChangeBatch
 import com.aicove.core.watch.FileChangeHub
 import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import com.aicove.feature.workspace.domain.PathHomeResolver
@@ -24,7 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -97,8 +97,7 @@ class PermissionRulesRepositoryTest {
         every { installer.aicodeDir } returns File(globalDir, "aicode")
         every { installer.rootfsDirFor(any()) } returns File(globalDir, "rootfs")
         val settings = mockk<ContainerSettingsRepository>()
-        every { settings.activeProfileIdFlow } returns emptyFlow()
-        every { settings.customProfilesFlow } returns flowOf(emptyList())
+        every { settings.localRuntimeProfile } returns ContainerProfile.BUILTIN_ALPINE
         val home = mockk<PathHomeResolver>()
         every { home.home() } returns "/root"
         // expandHome 保持真实展开语义，容器路径映射才与生产一致

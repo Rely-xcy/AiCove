@@ -1,6 +1,7 @@
 package com.aicove.feature.workspace.data.repository
 
 import android.content.Context
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.feature.agent.domain.container.ConnectionState
 import com.aicove.feature.agent.domain.container.RemoteConnectionConfig
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
@@ -16,8 +17,11 @@ import com.aicove.feature.workspace.domain.remote.agent.RemoteAgentHolder
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import net.schmizz.sshj.connection.channel.direct.Session
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +48,7 @@ import java.nio.file.Files
  */
 class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
 
+    private val environment = ExecutionEnvironment()
     private val context = mockk<Context>(relaxed = true)
     private val executionModeHolder = mockk<ExecutionModeHolder>()
     private val remoteSshConnection = mockk<RemoteSshConnection>(relaxed = true)
@@ -65,7 +70,7 @@ class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
     private val projectsRoot: File get() = File(filesDir, "projects")
 
     /** 远程工作区根（remoteWorkspacePath 展开后）。 */
-    private val remoteRoot = "/srv/workspace"
+    private val remoteRoot = File(filesDir, "remote-projects").absolutePath
 
     /** 远程 exec 收到过的命令，按顺序记录，用于断言删除命令确实发出。 */
     private val remoteCommands = mutableListOf<String>()
@@ -82,13 +87,16 @@ class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
         generalSettingsRepository = generalSettingsRepository,
         credentialInjectSettings = mockk<CredentialInjectSettingsRepository>(relaxed = true),
         credentialRepository = mockk<CredentialRepository>(relaxed = true),
-        agentHolder = mockk<RemoteAgentHolder>(relaxed = true)
+        agentHolder = mockk<RemoteAgentHolder>(relaxed = true),
+        environment = environment,
+        routeSettings = PreparedWorkspaceRoutes(executionModeHolder, remoteSshConnection)
     )
 
     /** 公共桩：DataStore 落临时目录、外部工作区开关、~ 展开按原样。 */
     private fun stubCommon() {
         every { context.applicationContext } returns context
         every { context.filesDir } returns filesDir
+        every { context.noBackupFilesDir } returns File(filesDir, "no-backup").apply { mkdirs() }
         every { generalSettingsRepository.deleteExternalWorkspaceSessionsFlow } returns MutableStateFlow(false)
         every { pathHomeResolver.expandHome(any()) } answers { firstArg<String>() }
     }
@@ -106,6 +114,8 @@ class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
     fun deleteWorkspace_local_targetExists_deletesDirButKeepsSessions() = runBlocking {
         stubCommon()
         every { executionModeHolder.currentMode() } returns ExecutionMode.LOCAL_PROOT
+        every { remoteSshConnection.config } returns null
+        every { remoteSshConnection.isConnected() } returns false
 
         // 预置一个非默认内部工作区，避免删除后被 createLocalFallbackWorkspace 用同名重建而看不出变化。
         val projDir = File(projectsRoot, "projA").apply { mkdirs() }
@@ -117,7 +127,17 @@ class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
         assertEquals(projDir.absolutePath, repo.currentPathOrNull())
         assertTrue(repo.workspaces.value.any { it.name == "projA" })
 
-        repo.deleteWorkspace("projA")
+        val stopped = CompletableDeferred<Unit>()
+        val lease = checkNotNull(environment.register(checkNotNull(environment.current())) { stopped.complete(Unit) })
+        val deletion = async { repo.deleteWorkspace("projA") }
+        try {
+            withTimeout(5_000) { stopped.await() }
+            assertFalse(deletion.isCompleted)
+            assertEquals("keep", marker.readText())
+        } finally {
+            lease.close()
+        }
+        deletion.await()
 
         // 回归断言：会话不被级联清理（旧实现此处会调用一次 deleteSessionsByWorkspace）。
         coVerify(exactly = 0) { sessionUseCase.deleteSessionsByWorkspace(any()) }
@@ -137,18 +157,23 @@ class WorkspaceRepositoryDeleteWorkspaceSessionPreservationTest {
             port = 22,
             username = "deploy",
             auth = RemoteAuth.Password("secret"),
-            remoteWorkspacePath = remoteRoot
+            remoteWorkspacePath = remoteRoot,
+            profileId = "test-ssh",
+            connectionId = "95ba61cd-49c7-4f87-92fb-93588207024e"
         )
-        // remoteSshConnection 是 relaxed mock：suspend 的 updateWorkspaceSymlink 与
-        // workspaceSymlinkCommand 无需显式桩，列目录/删除/exit 码由下面的 startExecSession 统一供给。
+        every { remoteSshConnection.authenticatedFingerprint } returns FIRST_HOST_FINGERPRINT
+        every { remoteSshConnection.connectionGeneration } returns 1L
+        every { remoteSshConnection.remoteHome } returns filesDir.path
+        check(File(remoteRoot, "default").mkdirs())
+        stubRemoteWorkspaceProof(remoteSshConnection, File(remoteRoot), File(filesDir, "workspace"))
         every { remoteSshConnection.startExecSession(any()) } answers {
             val cmd = firstArg<String>()
             remoteCommands += cmd
             when {
                 // 删除命令：标记已删，供后续列目录返回空
                 cmd.contains("rm -rf") -> {
-                    remoteDeleted = true
-                    execSession("", 0)
+                    remoteDeleted = cmd == "rm -rf '$remoteRoot/default'" && File(remoteRoot, "default").deleteRecursively()
+                    execSession("", if (remoteDeleted) 0 else 1)
                 }
                 // 扫描/刷新列目录：删除前返回 default，删除后返回空
                 cmd.contains("for d in") -> execSession(

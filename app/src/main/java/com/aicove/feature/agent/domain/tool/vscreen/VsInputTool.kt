@@ -71,7 +71,7 @@ class VsInputTool @Inject constructor(
                 val x = args["x"]?.jsonPrimitive?.intOrNull
                 val y = args["y"]?.jsonPrimitive?.intOrNull
                 if (x == null || y == null) return ToolResult.Error("tap 需要 x 与 y")
-                inject = { controller.tap(x, y) }
+                inject = { controller.tap(context.sessionId, x, y) }
             }
             "swipe" -> {
                 val x1 = args["x"]?.jsonPrimitive?.intOrNull
@@ -82,23 +82,23 @@ class VsInputTool @Inject constructor(
                     return ToolResult.Error("swipe 需要 x/y/x2/y2")
                 }
                 val duration = args["duration"]?.jsonPrimitive?.intOrNull ?: DEFAULT_SWIPE_MS
-                inject = { controller.swipe(x1, y1, x2, y2, duration) }
+                inject = { controller.swipe(context.sessionId, x1, y1, x2, y2, duration) }
             }
             "text" -> {
                 val text = args["text"]?.jsonPrimitive?.contentOrNull
                     ?: return ToolResult.Error("text 动作需要 text 参数")
-                inject = { controller.text(text) }
+                inject = { controller.text(context.sessionId, text) }
             }
             "key" -> {
                 val key = args["key"]?.jsonPrimitive?.contentOrNull
                     ?: return ToolResult.Error("key 动作需要 key 参数")
-                inject = { controller.key(key) }
+                inject = { controller.key(context.sessionId, key) }
             }
             "back" -> {
-                inject = { controller.key("KEYCODE_BACK") }
+                inject = { controller.key(context.sessionId, "KEYCODE_BACK") }
             }
             "home" -> {
-                inject = { controller.key("KEYCODE_HOME") }
+                inject = { controller.key(context.sessionId, "KEYCODE_HOME") }
             }
             else -> return ToolResult.Error("未知 action：$action（支持 tap/swipe/text/key/back/home）")
         }
@@ -106,12 +106,12 @@ class VsInputTool @Inject constructor(
         // 注入前先拿一个界面指纹当对照：`input` 的成功只说明事件被接受，没有前后对照就分不出
         // 「命令跑了」和「界面真的变了」（见 controller 的 inject）。
         // 优先用 vscreen_observe 刚留下的那份：模型看准位置再点是最常见的流程，那次读屏不应该白读。
-        val before = controller.treeFingerprintForCompare(VERIFY_NODE_LIMIT).getOrNull()
+        val before = controller.treeFingerprintForCompare(context.sessionId, VERIFY_NODE_LIMIT).getOrNull()
         val injected = inject()
         val message = injected.getOrElse {
             return ToolResult.Error(it.message ?: "注入失败", code = "VSCREEN_INPUT_FAILED")
         }
-        return ToolResult.Success(JsonPrimitive(message + verifyUi(before)))
+        return ToolResult.Success(JsonPrimitive(message + verifyUi(context.sessionId, before)))
     }
 
     /**
@@ -123,17 +123,17 @@ class VsInputTool @Inject constructor(
      * 不变不等于失败（可能点在无反应区域、变化更晚，或落在指纹深度之外），所以报「未确认」
      * 而不是「失败」；拿不到对照（无障碍未开启）也报未确认，不靠注入命令的退出码糊过去。
      */
-    private suspend fun verifyUi(before: UiTreeSnapshot?): String {
+    private suspend fun verifyUi(sessionId: String?, before: UiTreeSnapshot?): String {
         if (before == null) {
             return "\n[状态回读] 未确认｜界面已响应注入：注入前读不到控件树（无障碍未开启或未取到节点），" +
                 "无法回读界面状态；要确认请用 vscreen_observe（mode=tree 或 screenshot）"
         }
-        val immediate = controller.treeFingerprint(VERIFY_NODE_LIMIT).getOrNull()
+        val immediate = controller.treeFingerprint(sessionId, VERIFY_NODE_LIMIT).getOrNull()
         if (immediate != null && !immediate.sameUiAs(before)) {
             return changed("注入后立即读到变化")
         }
         delay(VERIFY_DELAY_MS)
-        val later = controller.treeFingerprint(VERIFY_NODE_LIMIT).getOrElse { failure ->
+        val later = controller.treeFingerprint(sessionId, VERIFY_NODE_LIMIT).getOrElse { failure ->
             return "\n[状态回读] 未确认｜界面已响应注入：注入后回读控件树失败（${failure.message}）"
         }
         if (later.sameUiAs(before)) {

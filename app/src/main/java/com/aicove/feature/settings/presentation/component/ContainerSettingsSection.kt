@@ -62,7 +62,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -106,10 +105,6 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Server
 import compose.icons.feathericons.Trash2
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -129,11 +124,9 @@ internal fun ContainerSection(
     showAddSheetExternal: Boolean = false,
     onDismissAddSheet: () -> Unit = {},
     onSelect: (String) -> Unit,
-    onSetDefaultContainer: (String) -> Unit = {},
-    onSaveCustom: (ContainerProfile) -> Unit,
-    onEditCustom: (ContainerProfile) -> Unit,
+    onSaveCustom: (ContainerProfile, Boolean) -> Unit,
+    onEditCustom: (ContainerProfile, Boolean) -> Unit,
     onDeleteProfile: (ContainerProfile) -> Unit,
-    onSwitchConfirmed: () -> Unit = {},
     onResetProfile: (ContainerProfile) -> Unit = {},
     /** 非 null 说明正在重置，界面弹不可取消的进度框直到删完。 */
     resetState: ContainerResetUiState? = null,
@@ -269,8 +262,7 @@ internal fun ContainerSection(
                 } else {
                     profile.copy(id = id, name = profile.name.ifBlank { context.getString(R.string.container_custom_image) })
                 }
-                onSaveCustom(final)
-                if (setDefault) onSetDefaultContainer(final.id)
+                onSaveCustom(final, setDefault)
                 showAddSheetInternal = false
                 onDismissAddSheet()
             }
@@ -286,14 +278,9 @@ internal fun ContainerSection(
             onReset = { pendingReset = editing },
             onReinstall = { pendingReinstall = editing },
             onConfirm = { profile, setDefault ->
-                onEditCustom(profile.copy(id = editing.id))
-                // 本地镜像才可作默认容器；关闭默认时若原本就是默认则回退内置 Alpine。
-                if (profile.mode == ExecutionMode.LOCAL_PROOT) {
-                    if (setDefault) {
-                        onSetDefaultContainer(editing.id)
-                    } else if (editing.id == defaultContainerId) {
-                        onSetDefaultContainer(ContainerProfile.BUILTIN_ID)
-                    }
+                val updated = profile.copy(id = editing.id, createdAt = editing.createdAt)
+                if (updated != editing || (editing.mode == ExecutionMode.LOCAL_PROOT && setDefault != (editing.id == defaultContainerId))) {
+                    onEditCustom(updated, setDefault)
                 }
                 editingProfile = null
             }
@@ -307,7 +294,6 @@ internal fun ContainerSection(
             confirmLabel = stringResource(R.string.common_delete),
             destructive = true,
             onConfirm = {
-                deleteImageCopy(deleting)
                 onDeleteProfile(deleting)
                 deletingProfile = null
             },
@@ -322,8 +308,7 @@ internal fun ContainerSection(
             text = { Text(stringResource(R.string.container_switch_confirm, target.name)) },
             confirmButton = {
                 TextButton(onClick = {
-                    onSwitchConfirmed()
-                    onSelect(target.id)
+                    if (target.id != activeProfileId) onSelect(target.id)
                     pendingSwitch = null
                 }) { Text(stringResource(R.string.common_switch)) }
             },
@@ -602,8 +587,6 @@ private fun ProfileEditSheet(
     val flingFix = rememberSheetFlingFix(sheetState)
     val localScrollState = rememberScrollState()
     val remoteScrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var importing by remember { mutableStateOf(false) }
     // SFTP 通道才适合 SSH exec（FTP/LOCAL 不走 sshj）
     val sshConnections = remoteConnections.filter { it.protocol == RemoteProtocol.SFTP }
     // 编辑内置 Alpine 时保持 Asset 来源（可选导入覆盖）
@@ -920,36 +903,28 @@ private fun ProfileEditSheet(
             Spacer(modifier = Modifier.size(Spacing.xs))
             Button(
                 onClick = {
-                    importing = true
-                    scope.launch {
-                        val finalUri = pickedUri?.let { uri ->
-                            withContext(Dispatchers.IO) { copyImageToPrivate(context, uri, initial?.id) }
-                                ?: pickedUri
-                        } ?: pickedUri
-                        importing = false
-                        val profile = buildProfile(
-                            initial = initial,
-                            mode = mode,
-                            name = name,
-                            shellPath = shellPath,
-                            bindings = bindingsList
-                                .filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                                .map { (local, container) -> "${local.trim()}:${container.trim()}" },
-                            args = argsList.map { it.trim() }.filter { it.isNotEmpty() },
-                            env = envList
-                                .map { it.first.trim() to it.second }
-                                .filter { it.first.isNotEmpty() }
-                                .toMap(),
-                            pickedUri = finalUri,
-                            selectedConnId = selectedConnId,
-                            remotePath = remotePath
-                        )
-                        if (profile != null) {
-                            onConfirm(profile, setAsDefault && profile.mode == ExecutionMode.LOCAL_PROOT)
-                        }
+                    val profile = buildProfile(
+                        initial = initial,
+                        mode = mode,
+                        name = name,
+                        shellPath = shellPath,
+                        bindings = bindingsList
+                            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                            .map { (local, container) -> "${local.trim()}:${container.trim()}" },
+                        args = argsList.map { it.trim() }.filter { it.isNotEmpty() },
+                        env = envList
+                            .map { it.first.trim() to it.second }
+                            .filter { it.first.isNotEmpty() }
+                            .toMap(),
+                        pickedUri = pickedUri,
+                        selectedConnId = selectedConnId,
+                        remotePath = remotePath
+                    )
+                    if (profile != null) {
+                        onConfirm(profile, setAsDefault && profile.mode == ExecutionMode.LOCAL_PROOT)
                     }
                 },
-                enabled = !importing && canConfirm(mode, pickedUri, initialAsset, selectedConnId, sshConnections),
+                enabled = canConfirm(mode, pickedUri, initialAsset, selectedConnId, sshConnections),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
@@ -958,13 +933,7 @@ private fun ProfileEditSheet(
                 Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    stringResource(
-                        when {
-                            importing -> R.string.container_importing
-                            initial == null -> R.string.common_add
-                            else -> R.string.common_save
-                        }
-                    ),
+                    stringResource(if (initial == null) R.string.common_add else R.string.common_save),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -1269,10 +1238,11 @@ private fun buildProfile(
                 id = "", // 由调用方覆写
                 name = name,
                 rootfsSource = rootfsSource,
-                shellPath = shellPath.ifBlank { null },
+                shellPath = if (initial != null && shellPath == (initial.shellPath ?: "/bin/sh")) initial.shellPath else shellPath.ifBlank { null },
                 extraBindings = bindings,
                 // 本地导入镜像默认注入 proot 参数；与用户手动添加走同一路径（extraArgs），拼接位置一致。
-                extraArgs = if (args.isEmpty() && rootfsSource is RootfsSource.LocalFile)
+                extraArgs = if (args.isEmpty() && rootfsSource is RootfsSource.LocalFile &&
+                    (initial == null || initial.rootfsSource != rootfsSource || initial.extraArgs.isNotEmpty()))
                     ContainerProfile.DEFAULT_PROOT_ARGS else args,
                 env = env,
                 isBuiltin = rootfsSource is RootfsSource.Asset,
@@ -1304,38 +1274,6 @@ private fun canConfirm(
 ): Boolean = when (mode) {
     ExecutionMode.LOCAL_PROOT -> pickedUri != null || initialAsset != null
     ExecutionMode.REMOTE_SSH -> sshConnections.isNotEmpty() && selectedConnId.isNotBlank()
-}
-
-/**
- * 把所选镜像文件复制一份到 App 私有目录（rootfs_images/）保存副本，返回副本 file uri；
- * 已是 file uri（私有副本或历史数据）时不复制直接返回原值；复制失败返回 null（调用方回退原 uri）。
- */
-private fun copyImageToPrivate(context: Context, uriString: String, profileId: String?): String? {
-    if (uriString.startsWith("file://")) return uriString
-    val uri = Uri.parse(uriString)
-    return runCatching {
-        val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.let { ".$it" } ?: ""
-        val destDir = File(context.filesDir, "rootfs_images").apply { mkdirs() }
-        val dest = File(destDir, "import_${profileId ?: System.currentTimeMillis()}$ext")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            dest.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        Uri.fromFile(dest).toString()
-    }.getOrNull()
-}
-
-/**
- * 删除 profile 时清理其私有目录镜像副本（仅清理 rootfs_images/ 下的 file uri 副本）。
- * 跳过 `download_` 前缀的副本——那是「下载镜像」页下载的镜像文件，删除容器不应连带清掉，
- * 否则下载页记录还在但文件没了；手动导入的副本（import_*）照旧清理。
- */
-private fun deleteImageCopy(profile: ContainerProfile) {
-    val src = profile.rootfsSource as? RootfsSource.LocalFile ?: return
-    if (!src.uri.startsWith("file://")) return
-    runCatching {
-        val file = File(Uri.parse(src.uri).path ?: return)
-        if (file.parentFile?.name == "rootfs_images" && !file.name.startsWith("download_")) file.delete()
-    }
 }
 
 /** 查询所选镜像文件的显示名：content uri 用 OpenableColumns，file uri 回退路径末段。 */

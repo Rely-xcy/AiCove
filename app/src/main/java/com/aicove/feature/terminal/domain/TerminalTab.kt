@@ -1,5 +1,6 @@
 package com.aicove.feature.terminal.domain
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 
@@ -29,7 +30,8 @@ data class TabFinishedEvent(
     /** 发起该后台命令的会话 id；回调据此路由回原会话，而非用户当前所在会话。 */
     val sourceSessionId: String?,
     /** 结束时终端 transcript 的最后 [TAIL_LINES] 行快照。事件可能被缓存到会话空闲才合并发送，期间标签可能已关闭，故在 emit 处提前截取。 */
-    val tailOutput: String? = null
+    val tailOutput: String? = null,
+    val executionTarget: ActiveExecutionTarget? = null
 )
 
 /**

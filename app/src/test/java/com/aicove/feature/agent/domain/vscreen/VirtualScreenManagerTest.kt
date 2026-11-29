@@ -145,11 +145,12 @@ class VirtualScreenManagerTest {
         val manager = VirtualScreenManager(backend, guard, clock, backgroundScope)
 
         manager.start("s1", "com.example.app", null, 1080, 1920, 320, lifetimeMs = 60_000).getOrThrow()
+        guard.authorize("s1")
         runCurrent()
 
         clock.nowMs = 61_000
 
-        val alive = manager.ensureAlive()
+        val alive = manager.ensureAlive("s1")
 
         assertTrue(alive.isFailure)
         assertTrue(
@@ -187,33 +188,36 @@ class VirtualScreenManagerTest {
         runCurrent()
 
         val snapshot = UiTreeSnapshot(nodeCount = 40, truncated = true, hash = 42L)
-        manager.rememberTreeSnapshot(screen, snapshot)
-        assertEquals(snapshot, manager.recentTreeSnapshot(screen))
+        guard.authorize("s1")
+        manager.rememberTreeSnapshot(screen, "s1", snapshot)
+        assertEquals(snapshot, manager.recentTreeSnapshot(screen, "s1"))
 
         // 注入成功会改动界面：旧指纹必须作废，不能当下一回的对照。
-        manager.forgetTreeSnapshot(screen)
-        assertNull(manager.recentTreeSnapshot(screen))
+        manager.forgetTreeSnapshot(screen, "s1")
+        assertNull(manager.recentTreeSnapshot(screen, "s1"))
 
-        manager.rememberTreeSnapshot(screen, snapshot)
-        manager.stop()
-        assertNull("屏没了，屏上读到的树不能再拿来当对照", manager.recentTreeSnapshot(screen))
+        manager.rememberTreeSnapshot(screen, "s1", snapshot)
+        manager.stop("s1")
+        assertNull("屏没了，屏上读到的树不能再拿来当对照", manager.recentTreeSnapshot(screen, "s1"))
     }
 
     @Test
     fun `换屏后迟到的旧屏快照不会盖到新屏上`() = runTest {
         val manager = VirtualScreenManager(backend, guard, clock, backgroundScope)
         val first = manager.start("s1", "com.example.app", null, 1080, 1920, 320, lifetimeMs = 60_000).getOrThrow()
+        guard.authorize("s1")
         runCurrent()
 
         clock.nowMs = 120_000
         val second = manager.start("s2", "com.example.app", null, 1080, 1920, 320, lifetimeMs = 60_000).getOrThrow()
 
         val snapshot = UiTreeSnapshot(nodeCount = 40, truncated = true, hash = 7L)
-        manager.rememberTreeSnapshot(first, snapshot)
-        assertNull("旧屏的读树结果晚到时不允许当新屏的对照", manager.recentTreeSnapshot(second))
+        guard.authorize("s2")
+        manager.rememberTreeSnapshot(first, "s1", snapshot)
+        assertNull("旧屏的读树结果晚到时不允许当新屏的对照", manager.recentTreeSnapshot(second, "s2"))
 
-        manager.rememberTreeSnapshot(second, snapshot)
-        assertEquals(snapshot, manager.recentTreeSnapshot(second))
+        manager.rememberTreeSnapshot(second, "s2", snapshot)
+        assertEquals(snapshot, manager.recentTreeSnapshot(second, "s2"))
     }
 
     @Test
@@ -222,8 +226,9 @@ class VirtualScreenManagerTest {
         val screen = manager.start("s1", "com.example.app", null, 1080, 1920, 320, lifetimeMs = 60_000).getOrThrow()
         runCurrent()
 
-        manager.rememberTreeSnapshot(screen, UiTreeSnapshot(nodeCount = 5, truncated = true, hash = 1L))
-        assertNull("前缀比对比读取短，比出来必然是「变了」，只能弃用", manager.recentTreeSnapshot(screen))
+        guard.authorize("s1")
+        manager.rememberTreeSnapshot(screen, "s1", UiTreeSnapshot(nodeCount = 5, truncated = true, hash = 1L))
+        assertNull("前缀比对比读取短，比出来必然是「变了」，只能弃用", manager.recentTreeSnapshot(screen, "s1"))
     }
 
     @Test
@@ -234,7 +239,7 @@ class VirtualScreenManagerTest {
         guard.authorize("s1")
         runCurrent()
 
-        assertTrue(manager.stop().isSuccess)
+        assertTrue(manager.stop("s1").isSuccess)
         assertEquals(1, backend.surfaces.single().releaseCount)
         assertFalse(guard.isAuthorized("s1"))
 
@@ -243,5 +248,54 @@ class VirtualScreenManagerTest {
         advanceTimeBy(120_000)
         assertNull(manager.current)
         assertEquals("release 只能发生一次", 1, backend.surfaces.single().releaseCount)
+    }
+
+    @Test
+    fun `owner 可读写并停止而 nonowner 无法读取或停止`() = runTest {
+        val manager = VirtualScreenManager(backend, guard, clock, backgroundScope)
+        val ownerScreen = manager.start("owner", "com.example.app", null, 1080, 1920, 320).getOrThrow()
+        guard.authorize("owner")
+        guard.authorize("other")
+        runCurrent()
+
+        var unauthorizedOperationRan = false
+        val unauthorizedEnsure = manager.ensureAlive("other")
+        val unauthorizedOperation = manager.withAuthorizedScreen("other") {
+            unauthorizedOperationRan = true
+            Result.success(Unit)
+        }
+        val unauthorizedStop = manager.stop("other")
+        assertTrue(unauthorizedEnsure.isFailure)
+        assertTrue(unauthorizedOperation.isFailure)
+        assertFalse("caller mismatch 时不应运行屏操作闭包", unauthorizedOperationRan)
+        assertTrue(unauthorizedStop.isFailure)
+        assertEquals("caller 不匹配时不泄露屏细节", "无法访问虚拟屏。", unauthorizedEnsure.exceptionOrNull()?.message)
+        assertEquals("caller 不匹配时 stop 也返回通用错误", "无法访问虚拟屏。", unauthorizedStop.exceptionOrNull()?.message)
+        assertFalse(unauthorizedEnsure.exceptionOrNull()?.message.orEmpty().contains("displayId"))
+        assertFalse(unauthorizedStop.exceptionOrNull()?.message.orEmpty().contains("com.example.app"))
+        assertTrue("非 owner 不得释放实际屏", manager.current === ownerScreen)
+        assertEquals(0, backend.surfaces.single().releaseCount)
+        assertTrue("nonowner stop 不得撤销 owner 授权", guard.isAuthorized("owner"))
+
+        assertEquals(ownerScreen, manager.ensureAlive("owner").getOrThrow())
+        val ownerOperation = manager.withAuthorizedScreen("owner") { screen ->
+            Result.success(screen.sessionId)
+        }
+        assertEquals("owner", ownerOperation.getOrThrow())
+        assertTrue("owner 仍能正常 stop", manager.stop("owner").isSuccess)
+        assertNull(manager.current)
+        assertEquals(1, backend.surfaces.single().releaseCount)
+        assertFalse("实际被 stop 的 owner 授权由 manager 撤销", guard.isAuthorized("owner"))
+    }
+
+    @Test
+    fun `缺失caller或空owner时fail closed`() = runTest {
+        val manager = VirtualScreenManager(backend, guard, clock, backgroundScope)
+
+        assertTrue(manager.start("", "com.example.app", null, 1080, 1920, 320).isFailure)
+        assertTrue(manager.ensureAlive(null).isFailure)
+        assertTrue(manager.stop(null).isFailure)
+        assertEquals("拒绝缺失身份时不建屏", 0, backend.openCalls)
+        assertNull(manager.current)
     }
 }

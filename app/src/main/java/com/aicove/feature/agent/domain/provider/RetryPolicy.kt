@@ -253,6 +253,7 @@ private fun Throwable.matchesNonRetryableMessage(): Boolean {
  */
 fun isRetriableNetworkError(t: Throwable): Boolean {
     if (t is CancellationException) return false
+    if (isRateLimitError(t)) return false
     if (t.matchesNonRetryableMessage()) return false
 
     if (t is StreamApiException) {
@@ -287,6 +288,7 @@ private val RATE_LIMIT_STREAM_CODES = setOf(
 private val RATE_LIMIT_MESSAGES = listOf(
     "rate limit",
     "too many requests",
+    "concurrency limit exceeded",
     "http 429"
 )
 
@@ -355,10 +357,10 @@ fun Throwable.toRetryErrorInfo(): RetryErrorInfo = when {
         code() >= 500 -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR, code())
         else -> RetryErrorInfo(RetryErrorKind.UNKNOWN, code())
     }
-    this is StreamApiException -> when (code) {
-        "rate_limit_exceeded", "rate_limit_error", "insufficient_quota" -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
-        "server_is_overloaded", "overloaded" -> RetryErrorInfo(RetryErrorKind.SERVER_OVERLOADED)
-        "server_error", "internal_error" -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR)
+    isRateLimitError(this) -> RetryErrorInfo(RetryErrorKind.RATE_LIMIT)
+    this is StreamApiException -> when {
+        code == "server_is_overloaded" || code == "overloaded" -> RetryErrorInfo(RetryErrorKind.SERVER_OVERLOADED)
+        code == "server_error" || code == "internal_error" -> RetryErrorInfo(RetryErrorKind.SERVER_ERROR)
         else -> RetryErrorInfo(RetryErrorKind.UNKNOWN)
     }
     this is SocketTimeoutException || this is InterruptedIOException -> RetryErrorInfo(RetryErrorKind.TIMEOUT)

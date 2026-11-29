@@ -5,10 +5,6 @@ import com.aicove.feature.agent.domain.container.ContainerInstaller
 import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.io.File
 import java.nio.file.FileSystemLoopException
 import java.nio.file.Files
@@ -28,7 +24,7 @@ import javax.inject.Singleton
  * 这样文件类工具（read/write/edit）无需进 PRoot 即可读写整个容器文件系统，与 `execute_command` 看到的一致。
  *
  * **profile 感知**：rootfs 目录随当前选中 profile 变化（内置 Alpine 用 filesDir/rootfs，自定义用 filesDir/rootfs_<id>）。
- * [currentProfile] 缓存自 [ContainerSettingsRepository]，避免同步读 DataStore；启动首帧为内置 Alpine，等同改动前。
+ * [currentProfile] 与命令引擎读取同一份已发布的本地 profile；环境未准备好时不解析宿主文件。
  *
  * 用本映射器统一：
  * - 工具入参（AI 给的路径）经 [toHostFile] 落到宿主真实文件；
@@ -53,28 +49,9 @@ class WorkspacePathMapper @Inject constructor(
         const val MAX_LINK_HOPS = 40
     }
 
-    /**
-     * 当前选中的 profile（缓存，避免同步读 DataStore）。启动首帧为内置 Alpine，等同改动前。
-     * profile 切换后由 flow collector 更新；切换瞬间与引擎缓存可能短暂不一致，但 ensureInstalled 与文件工具
-     * 调用之间有自然顺序，实际不影响。
-     */
-    @Volatile
-    private var currentProfile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE
-
-    init {
-        CoroutineScope(Dispatchers.IO).launch {
-            containerSettingsRepository.activeProfileIdFlow.collect { id ->
-                currentProfile = resolveProfile(id)
-            }
-        }
-    }
-
-    private suspend fun resolveProfile(id: String): ContainerProfile {
-        val profiles = containerSettingsRepository.customProfilesFlow.first()
-        return profiles.firstOrNull { it.id == id }
-            ?: profiles.firstOrNull()
-            ?: ContainerProfile.BUILTIN_ALPINE
-    }
+    private val currentProfile: ContainerProfile
+        get() = containerSettingsRepository.localRuntimeProfile
+            ?: throw workspaceRepository.notReadyException()
 
     /** 当前工作区在宿主上的根目录；工作区未落定时为 null。 */
     private fun hostRootOrNull(): File? = workspaceRepository.currentPathOrNull()?.let { File(it) }
@@ -84,7 +61,7 @@ class WorkspacePathMapper @Inject constructor(
         pathHomeResolver.home().trimEnd('/') + "/workspace"
 
     /** 容器 rootfs 在宿主上的根目录（容器内 `/` 即此目录，随当前 profile 变化）。 */
-    private fun rootfsRoot(): File = containerInstaller.rootfsDirFor(currentProfile)
+    private fun rootfsRoot(profile: ContainerProfile): File = containerInstaller.rootfsDirFor(profile)
 
     /** AI 配置目录在宿主上的根（容器内 `/root/.aicove` 即此目录，独立于 rootfs）。 */
     private fun aicodeRoot(): File = containerInstaller.aicodeDir
@@ -101,6 +78,7 @@ class WorkspacePathMapper @Inject constructor(
     fun toHostFile(path: String): File {
         // 工作区未落定时不猜测根目录（否则 ~/workspace/... 会落到工作区父目录，即所有工作区的公共父级）。
         // 仅对确实要挂在工作区根下的路径报错；`~/.aicove` 与容器 rootfs 路径不依赖工作区，照常解析。
+        val profile = currentProfile
         val root = hostRootOrNull()
         val wsRoot = resolvedContainerRoot()
         val p = pathHomeResolver.expandHome(path.trim())
@@ -114,8 +92,8 @@ class WorkspacePathMapper @Inject constructor(
             p.startsWith("${com.aicove.core.branding.BrandPaths.Legacy.CONFIG_ROOT}/") -> containedFile(
                 aicodeRoot(), p.removePrefix("${com.aicove.core.branding.BrandPaths.Legacy.CONFIG_ROOT}/"), "AI 配置目录"
             )
-            else -> mountedHostFile(p)
-                ?: if (p.startsWith("/")) containedFile(rootfsRoot(), p.removePrefix("/"), "容器镜像目录")
+            else -> mountedHostFile(p, profile)
+                ?: if (p.startsWith("/")) containedFile(rootfsRoot(profile), p.removePrefix("/"), "容器镜像目录")
                 else workspaceFile(requireWorkspaceRoot(root), p)
         }
         return file
@@ -240,10 +218,11 @@ class WorkspacePathMapper @Inject constructor(
      * 文件变更订阅流里也会调用，窗口期返回值会随后被刷新。
      */
     fun toContainerPath(hostPath: String): String {
+        val profile = currentProfile
         val rootPath = hostRootOrNull()?.absolutePath?.replace('\\', '/')
         val wsPrefix = rootPath?.let { "$it/" }
         val aicodePath = aicodeRoot().absolutePath.replace('\\', '/')
-        val rootfsPath = rootfsRoot().absolutePath.replace('\\', '/')
+        val rootfsPath = rootfsRoot(profile).absolutePath.replace('\\', '/')
         val abs = File(hostPath).absolutePath.replace('\\', '/')
         val raw = hostPath.trim().replace('\\', '/')
         val resolvedWs = resolvedContainerRoot().replace('\\', '/')
@@ -265,7 +244,7 @@ class WorkspacePathMapper @Inject constructor(
             abs.startsWith("$aicodePath/") -> AICODE_ROOT + "/" + abs.removePrefix("$aicodePath/")
             abs == rootfsPath -> "/"
             abs.startsWith("$rootfsPath/") -> "/" + abs.removePrefix("$rootfsPath/")
-            else -> mountedContainerPath(abs) ?: hostPath
+            else -> mountedContainerPath(abs, profile) ?: hostPath
         }
     }
 
@@ -275,8 +254,8 @@ class WorkspacePathMapper @Inject constructor(
      * 文件工具不进 PRoot，若不在此映射，挂载路径会被兜底落到 rootfs 内部，
      * 与容器内 shell（proot `-b` bind mount）看到的不一致。
      */
-    private fun extraMounts(): List<Pair<String, String>> =
-        currentProfile.extraBindings.mapNotNull { binding ->
+    private fun extraMounts(profile: ContainerProfile): List<Pair<String, String>> =
+        profile.extraBindings.mapNotNull { binding ->
             val idx = binding.indexOf(':')
             val src = (if (idx >= 0) binding.substring(0, idx) else binding).trim()
             val dstRaw = if (idx >= 0) binding.substring(idx + 1) else binding
@@ -285,8 +264,8 @@ class WorkspacePathMapper @Inject constructor(
         }.sortedByDescending { it.second.length }
 
     /** [p]（已展开的容器路径）落在某额外挂载目标下时，映射到宿主源真实文件；否则 null。 */
-    private fun mountedHostFile(p: String): File? {
-        for ((src, dst) in extraMounts()) {
+    private fun mountedHostFile(p: String, profile: ContainerProfile): File? {
+        for ((src, dst) in extraMounts(profile)) {
             when {
                 p == dst || p == "$dst/" -> return File(src)
                 p.startsWith("$dst/") -> return containedFile(File(src), p.removePrefix("$dst/"), "挂载目录")
@@ -296,8 +275,8 @@ class WorkspacePathMapper @Inject constructor(
     }
 
     /** 宿主 [abs] 落在某额外挂载源下时，还原为容器目标路径；否则 null。 */
-    private fun mountedContainerPath(abs: String): String? {
-        for ((src, dst) in extraMounts()) {
+    private fun mountedContainerPath(abs: String, profile: ContainerProfile): String? {
+        for ((src, dst) in extraMounts(profile)) {
             val srcAbs = File(src).absolutePath
             when {
                 abs == srcAbs -> return dst

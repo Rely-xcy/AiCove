@@ -1,11 +1,11 @@
 package com.aicove.feature.workspace.domain
 
 import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -51,7 +51,7 @@ class LocalFileAccessTest {
         every { workspace.currentPathOrNull() } returns tmp.root.absolutePath
         every { installer.aicodeDir } returns File(tmp.root, "global")
         every { installer.rootfsDirFor(any()) } returns File(tmp.root, "rootfs")
-        every { settings.activeProfileIdFlow } returns emptyFlow()
+        every { settings.localRuntimeProfile } returns ContainerProfile.BUILTIN_ALPINE
         every { home.home() } returns "/root"
         every { home.expandHome(any()) } answers {
             firstArg<String>().replaceFirst("~/", "/root/")

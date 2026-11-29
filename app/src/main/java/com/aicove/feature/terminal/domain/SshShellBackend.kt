@@ -47,11 +47,15 @@ class SshShellBackend(
     var closedByDisconnect: Boolean = false
         private set
 
+    @Volatile
+    var channelEndConfirmed: Boolean = false
+        private set
+
     override fun getInputStream(): InputStream = shell.inputStream
 
     override fun getOutputStream(): OutputStream = shell.outputStream
 
-    override fun resize(columns: Int, rows: Int) {
+    @Synchronized override fun resize(columns: Int, rows: Int) {
         if (closed || resizeExecutor.isShutdown) return
         resizeExecutor.execute {
             // sshj 的 SessionChannel 同时实现 Command 与 Shell，窗口调整只暴露在 Shell 接口上。
@@ -62,21 +66,23 @@ class SshShellBackend(
 
     override fun waitForExit(): Int {
         val joined = runCatching { shell.join() }
-        // join 正常返回 = channel 正常结束；抛异常，或结束时连接已经不在了，都算异常结束（断线）
-        if (joined.isFailure || !isConnectionAlive()) {
-            joined.exceptionOrNull()?.let { FileLogger.w(TAG, "shell.join 异常", it) }
-            closedByDisconnect = true
-        }
+        closedByDisconnect = !isConnectionAlive()
+        channelEndConfirmed = joined.isSuccess || closedByDisconnect
+        joined.exceptionOrNull()?.let { FileLogger.w(TAG, "shell.join 异常", it) }
         return 0
     }
 
-    override fun close() {
+    @Synchronized override fun close() {
+        if (closed) return
         closed = true
         resizeExecutor.shutdownNow()
         // shell.close() 走网络 I/O，不能在主线程同步执行
         Thread({
             runCatching { shell.close() }
-                .onFailure { FileLogger.w(TAG, "shell.close 异常", it) }
+                .onFailure {
+                    synchronized(this) { closed = false }
+                    FileLogger.w(TAG, "shell.close 异常", it)
+                }
         }, "SshShellClose").start()
     }
 }

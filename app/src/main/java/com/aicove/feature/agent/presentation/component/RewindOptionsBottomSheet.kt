@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +14,10 @@ import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
+import com.aicove.feature.agent.domain.checkpoint.CodeRestoreBlockReason
+import com.aicove.feature.agent.presentation.AIAgentViewModel
+import com.aicove.feature.agent.presentation.AgentAttachment
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.MessageSquare
@@ -37,14 +43,20 @@ enum class RewindOption {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RewindOptionsBottomSheet(
+    viewModel: AIAgentViewModel,
+    sessionId: String,
+    messageId: String,
     promptSnippet: String,
-    onOptionSelected: (RewindOption) -> Unit,
-    onDismissRequest: () -> Unit
+    onFillPrompt: (String, List<AgentAttachment>) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val preview by key(viewModel, sessionId, messageId) {
+        remember { viewModel.observeCodeRestorePreview(sessionId, messageId) }.collectAsStateWithLifecycle(initialValue = null)
+    }
+    val fileTarget = preview?.takeIf { it.blockedBy == null }?.target
 
     AdaptiveModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = viewModel::dismissRewindMenu,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -71,39 +83,48 @@ fun RewindOptionsBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            OptionRow(
-                icon = FeatherIcons.RotateCcw,
-                title = stringResource(R.string.checkpoint_restore_code_and_conversation),
-                description = stringResource(R.string.checkpoint_restore_code_and_conversation_desc),
-                onClick = {
-                    onOptionSelected(RewindOption.RESTORE_CODE_AND_CONVERSATION)
-                    onDismissRequest()
-                }
-            )
+            if (fileTarget != null) {
+                OptionRow(
+                    icon = FeatherIcons.RotateCcw,
+                    title = stringResource(R.string.checkpoint_restore_code_and_conversation),
+                    description = stringResource(R.string.checkpoint_restore_code_and_conversation_desc),
+                    onClick = { viewModel.executeRewindOption(messageId, RewindOption.RESTORE_CODE_AND_CONVERSATION, fileTarget, onFillPrompt) }
+                )
+            } else {
+                Text(
+                    text = stringResource(preview?.blockedBy?.messageRes() ?: R.string.checkpoint_checking_target),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             OptionRow(
                 icon = FeatherIcons.MessageSquare,
                 title = stringResource(R.string.checkpoint_restore_conversation),
                 description = stringResource(R.string.checkpoint_restore_conversation_desc),
-                onClick = {
-                    onOptionSelected(RewindOption.RESTORE_CONVERSATION)
-                    onDismissRequest()
-                }
+                onClick = { viewModel.executeRewindOption(messageId, RewindOption.RESTORE_CONVERSATION, null, onFillPrompt) }
             )
 
-            OptionRow(
-                icon = FeatherIcons.FileText,
-                title = stringResource(R.string.checkpoint_restore_code),
-                description = stringResource(R.string.checkpoint_restore_code_desc),
-                onClick = {
-                    onOptionSelected(RewindOption.RESTORE_CODE)
-                    onDismissRequest()
-                }
-            )
+            if (fileTarget != null) {
+                OptionRow(
+                    icon = FeatherIcons.FileText,
+                    title = stringResource(R.string.checkpoint_restore_code),
+                    description = stringResource(R.string.checkpoint_restore_code_desc),
+                    onClick = { viewModel.executeRewindOption(messageId, RewindOption.RESTORE_CODE, fileTarget, onFillPrompt) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(Spacing.lg))
         }
     }
+}
+
+private fun CodeRestoreBlockReason.messageRes(): Int = when (this) {
+    CodeRestoreBlockReason.MISSING_CHECKPOINT -> R.string.checkpoint_no_snapshot
+    CodeRestoreBlockReason.UNKNOWN_TARGET -> R.string.checkpoint_unknown_target
+    CodeRestoreBlockReason.DIFFERENT_TARGET -> R.string.checkpoint_different_target
+    CodeRestoreBlockReason.MIXED_TARGETS -> R.string.checkpoint_mixed_targets
+    CodeRestoreBlockReason.TARGET_UNAVAILABLE -> R.string.checkpoint_target_unavailable
 }
 
 @Composable

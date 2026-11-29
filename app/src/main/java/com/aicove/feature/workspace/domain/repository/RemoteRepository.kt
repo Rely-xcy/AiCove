@@ -157,30 +157,53 @@ class RemoteRepository @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
-    suspend fun addConnection(conn: RemoteConnection, auth: RemoteAuth) = withContext(Dispatchers.IO) {
-        val authType = if (auth is RemoteAuth.Password) "PASSWORD" else "PRIVATE_KEY"
-        val authData = if (auth is RemoteAuth.Password) auth.password else (auth as RemoteAuth.PrivateKey).privateKeyPath
-        val passphrase = if (auth is RemoteAuth.PrivateKey) auth.passphrase else null
-        // 编辑（updateConnection 复用本方法）时保留原创建时间与排序位置，避免刷新列表顺序
-        val existing = dao.getConnectionById(conn.id)
-        val entity = RemoteConnectionEntity(
-            id = conn.id,
-            name = conn.name,
-            protocol = conn.protocol,
-            host = conn.host,
-            port = conn.port,
-            username = conn.username,
-            authType = authType,
-            authData = if (authType == "PASSWORD") KeystoreCipher.encryptString(authData) else authData,
-            // 口令以密钥条目为准。这里只在密钥口令有值时镜像到连接；密钥未设置口令时保留连接上的
-            // 存量口令（升级前用户在连接里填的），避免编辑连接把它抹掉。
-            passphrase = passphrase?.let { KeystoreCipher.encryptString(it) }
-                ?: existing?.takeIf { authType == "PRIVATE_KEY" }?.passphrase,
-            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-            // 排序值以数据库当前值为准（重排异步落库，UI 传入的快照可能陈旧）；新建取最大排序 +1。
-            sortOrder = existing?.sortOrder ?: (dao.getMaxSortOrder() + 1)
+    suspend fun saveConnection(conn: RemoteConnection, auth: RemoteAuth, editing: Boolean, pauseConfirmed: Boolean) {
+        var previous: RemoteConnectionEntity? = null
+        lateinit var next: RemoteConnectionEntity
+        var changesEndpoint = false
+        workspaceRepository.reconfigureExecutionEnvironmentIf({
+            val old = dao.getConnectionById(conn.id)
+            check((old != null) == editing) { context.getString(R.string.remote_connection_changed_retry) }
+            previous = old
+            next = savedConnection(conn, auth, old)
+            changesEndpoint = old == null || old.copy(name = next.name) != next
+            changesEndpoint && affectsExecution(conn.id, pauseConfirmed)
+        }) {
+            if (previous == null) {
+                dao.insertConnection(next)
+            } else if (previous != next) {
+                if (changesEndpoint) disconnectConnectionMounts(conn.id)
+                // REPLACE deletes the parent row and cascades to its mount mappings.
+                dao.updateConnection(next)
+            }
+        }
+    }
+
+    private suspend fun affectsExecution(id: String, pauseConfirmed: Boolean): Boolean {
+        if (workspaceRepository.requestedRemoteConnectionId() != id) return false
+        check(pauseConfirmed) { context.getString(R.string.remote_connection_changed_retry) }
+        return true
+    }
+
+    private suspend fun savedConnection(conn: RemoteConnection, auth: RemoteAuth, old: RemoteConnectionEntity?): RemoteConnectionEntity {
+        val previousAuth = old?.let(::resolveAuth)
+        // A key without its own passphrase still uses the saved fallback for that same key.
+        val keepAuth = old?.takeIf {
+            previousAuth == auth || (auth is RemoteAuth.PrivateKey && previousAuth is RemoteAuth.PrivateKey &&
+                auth.privateKeyPath == previousAuth.privateKeyPath && auth.passphrase == null)
+        }
+        return RemoteConnectionEntity(
+            id = conn.id, name = conn.name, protocol = conn.protocol, host = conn.host, port = conn.port, username = conn.username,
+            authType = keepAuth?.authType ?: if (auth is RemoteAuth.Password) "PASSWORD" else "PRIVATE_KEY",
+            authData = keepAuth?.authData ?: when (auth) {
+                is RemoteAuth.Password -> KeystoreCipher.encryptString(auth.password)
+                is RemoteAuth.PrivateKey -> auth.privateKeyPath
+            },
+            passphrase = if (keepAuth != null) keepAuth.passphrase else
+                (auth as? RemoteAuth.PrivateKey)?.passphrase?.let(KeystoreCipher::encryptString),
+            createdAt = old?.createdAt ?: System.currentTimeMillis(),
+            sortOrder = old?.sortOrder ?: (dao.getMaxSortOrder() + 1)
         )
-        dao.insertConnection(entity)
     }
 
     /**
@@ -194,19 +217,19 @@ class RemoteRepository @Inject constructor(
         }
     }
 
-    suspend fun updateConnection(conn: RemoteConnection, auth: RemoteAuth) {
-        // Will overwrite existing connection ID
-        addConnection(conn, auth)
-    }
-
-    suspend fun deleteConnection(id: String) {
-        val entity = dao.getConnectionById(id)
-        if (entity != null) {
-            // 关联挂载在 DB 里会级联删除，但需先断开内存中的同步引擎；只断该连接下的挂载，
-            // 不能遍历所有 activeEngines（那会连带断开其它连接，且在遍历时修改 map）。
-            dao.getMountsByConnectionId(id).first().forEach { disconnectMount(it.id) }
+    suspend fun deleteConnection(id: String, pauseConfirmed: Boolean) {
+        lateinit var entity: RemoteConnectionEntity
+        workspaceRepository.reconfigureExecutionEnvironmentIf({
+            entity = checkNotNull(dao.getConnectionById(id)) { context.getString(R.string.remote_connection_changed_retry) }
+            affectsExecution(id, pauseConfirmed)
+        }) {
+            disconnectConnectionMounts(id)
             dao.deleteConnection(entity)
         }
+    }
+
+    private suspend fun disconnectConnectionMounts(id: String) {
+        dao.getMountsByConnectionId(id).first().forEach { disconnectMount(it.id) }
     }
 
     suspend fun addMount(mount: RemoteMount) {
@@ -468,7 +491,7 @@ class RemoteRepository @Inject constructor(
 
     /** 解析连接的认证方式：密钥口令优先取密钥条目上的设置，回退到连接自身的存量口令。 */
     private fun resolveAuth(connEntity: RemoteConnectionEntity): RemoteAuth =
-        if (connEntity.authType == "PASSWORD") {
+        if (connEntity.authType.equals("PASSWORD", ignoreCase = true)) {
             RemoteAuth.Password(KeystoreCipher.decryptString(connEntity.authData))
         } else {
             val passphrase = loginKeyStore.entries().firstOrNull { it.path == connEntity.authData }?.passphrase
@@ -483,8 +506,8 @@ class RemoteRepository @Inject constructor(
         host = host,
         port = port,
         username = username,
-        password = if (authType == "PASSWORD") KeystoreCipher.decryptString(authData) else "",
-        authType = if (authType == "PRIVATE_KEY") "key" else "password",
+        password = if (authType.equals("PASSWORD", ignoreCase = true)) KeystoreCipher.decryptString(authData) else "",
+        authType = if (authType.equals("PASSWORD", ignoreCase = true)) "password" else "key",
         authData = authData,
         sortOrder = sortOrder
     )

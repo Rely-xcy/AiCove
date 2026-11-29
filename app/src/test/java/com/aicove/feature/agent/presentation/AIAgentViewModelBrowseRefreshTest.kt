@@ -4,6 +4,9 @@ import com.aicove.feature.agent.data.local.dao.SubagentRunDao
 import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import androidx.lifecycle.viewModelScope
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleBus
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
 import com.aicove.core.watch.FileChangeBatch
 import com.aicove.core.watch.FileChangeHub
 import com.aicove.core.watch.WorkspaceWriteSignal
@@ -57,6 +60,7 @@ class AIAgentViewModelBrowseRefreshTest {
 
     private lateinit var viewModel: AIAgentViewModel
     private val writeSignal = WorkspaceWriteSignal()
+    private val environment = ExecutionEnvironment()
     private val profile = MutableStateFlow(
         ContainerProfile(
             id = "builtin",
@@ -71,6 +75,7 @@ class AIAgentViewModelBrowseRefreshTest {
     fun setUp() {
         // viewModelScope 走 Dispatchers.Main.immediate。
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        runBlocking { environment.transition { ExecutionTargetIdentity("builtin-first", "/projects/first", ExecutionBackend.LOCAL) } }
     }
 
     @After
@@ -233,12 +238,14 @@ class AIAgentViewModelBrowseRefreshTest {
             awaitCurrent { it.nodes.any { node -> node.entry.name == "first.txt" } }
             calls.clear()
             version = "second.txt"
+            environment.transition { ExecutionTargetIdentity("builtin-second", "/projects/second", ExecutionBackend.LOCAL) }
             viewModel.setWorkspace("/projects/second")
             awaitCurrent { it.nodes.any { node -> node.entry.name == "second.txt" } }
             assertEquals(listOf("~/workspace"), calls.toList())
 
             calls.clear()
             version = "profile.txt"
+            environment.transition { ExecutionTargetIdentity("another-second", "/projects/second", ExecutionBackend.LOCAL) }
             profile.value = profile.value.copy(id = "another")
             awaitCurrent { it.nodes.any { node -> node.entry.name == "profile.txt" } }
             assertEquals(listOf("~/workspace"), calls.toList())
@@ -337,6 +344,7 @@ class AIAgentViewModelBrowseRefreshTest {
         fileAccess: FileAccessProvider,
         fileChangeHub: FileChangeHub = mockk { every { watchWorkspace(any()) } returns emptyFlow() }
     ): AIAgentViewModel = AIAgentViewModel(
+        executionEnvironment = environment,
         agentWorkflow = mockk(relaxed = true),
         toolRegistry = mockk(relaxed = true),
         agentEngine = mockk(relaxed = true),

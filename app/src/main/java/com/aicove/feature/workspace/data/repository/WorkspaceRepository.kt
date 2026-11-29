@@ -10,6 +10,14 @@ import com.aicove.core.branding.BrandPaths
 import com.aicove.core.datastore.preferencesCorruptionHandler
 import com.aicove.R
 import com.aicove.core.util.FileLogger
+import com.aicove.core.lifecycle.ExecutionEnvironment
+import com.aicove.core.lifecycle.ExecutionTargetIdentity
+import com.aicove.core.lifecycle.ExecutionRouteSettings
+import com.aicove.core.lifecycle.PlannedExecutionRoute
+import com.aicove.core.lifecycle.RemoteExecutionLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.aicove.feature.agent.domain.container.ConnectionState
 import com.aicove.feature.agent.domain.container.RemoteConnectionConfig
 import com.aicove.feature.agent.domain.container.RemoteSshConnection
@@ -97,8 +105,10 @@ class WorkspaceRepository @Inject constructor(
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val credentialInjectSettings: CredentialInjectSettingsRepository,
     private val credentialRepository: CredentialRepository,
-    private val agentHolder: RemoteAgentHolder
-) {
+    private val agentHolder: RemoteAgentHolder,
+    private val environment: ExecutionEnvironment,
+    private val routeSettings: ExecutionRouteSettings
+) : RemoteExecutionLifecycle {
     /** 校验失败时给 UI 的提示文案（如目录不可写/无法解析），消费后置 null。 */
     private val _addError = MutableStateFlow<String?>(null)
     val addError: StateFlow<String?> = _addError.asStateFlow()
@@ -118,11 +128,6 @@ class WorkspaceRepository @Inject constructor(
          */
         private const val READY_WAIT_TIMEOUT_MS = 8_000L
 
-        /**
-         * [waitForConnection] 的等待上限：SSH 建连（含认证）超过它就不等了，
-         * 按「本次没连上」继续初始化（工作区保持空，由连接监督协程与手动刷新后续补上）。
-         */
-        private const val CONNECTION_WAIT_TIMEOUT_MS = 5_000L
         private val json = Json { ignoreUnknownKeys = true }
 
         /** 外部工作区记录 → 工作区列表；[isDir] 判定目录当前是否存在，决定 available。 */
@@ -239,22 +244,164 @@ class WorkspaceRepository @Inject constructor(
         _initError.value = null
     }
 
-    /** 扫描并恢复上次选中的工作区；首次启动本地模式会创建默认工作区。应在 App/ViewModel 启动时调用一次。 */
-    suspend fun initialize() = withContext(Dispatchers.IO) {
-        // 符号链接候选：远程模式下「建根目录 + 列子目录 + 更新 ~/workspace 符号链接」要合并成一次远端往返，
-        // 就得在发命令前知道该指向哪个工作区。DataStore 读取不产生 SSH 往返，先读没代价。
-        // 后面选择目标时仍重新读一次（列表刷新可能刚回退过），两者不一致时按每次扫描的候选决定要不要补一次符号链接。
-        val symlinkCandidateName = context.workspaceDataStore.data.first()[currentNameKey]
-        var symlinkHandledByScan = false
-        // 远程模式：等 SSH 连接就绪后再列工作区，避免启动时序竞争
+    private val owner = Mutex()
+    private var remotePaused = false
+    private val _readyGeneration = MutableStateFlow<Long?>(null)
+    internal val readyGeneration = _readyGeneration.asStateFlow()
+    private var boundGeneration: Long? = null
+    private var preparedWorkspace: Workspace? = null
+    private var listedProfileId: String? = null
+
+    private suspend fun <T> serialized(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { owner.withLock { block() } }
+
+    private var reconnectKey: List<String>? = null
+
+    private suspend fun requestedRoute() = routeSettings.resolve(allowRemote = !remotePaused)
+
+    suspend fun requestedRemoteConnectionId(): String? = routeSettings.requestedRemoteConnectionId()
+
+    suspend fun initialize() = serialized { reconcile() }
+
+    suspend fun reconfigureExecutionEnvironment(change: suspend () -> Unit) = serialized { reconfigure(change) }
+
+    suspend fun reconfigureExecutionEnvironmentIf(affectsActive: suspend () -> Boolean, change: suspend () -> Unit) = serialized {
+        if (affectsActive()) reconfigure(change) else change()
+    }
+
+    private suspend fun reconfigure(change: suspend () -> Unit) {
+        transition {
+            reconnectKey = null
+            _workspaces.value = emptyList()
+            change()
+            applyRoute(requestedRoute())
+        }
+    }
+
+    private suspend fun reconcile() {
+        val route = try { requestedRoute() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            transition { reconnectKey = null; _workspaces.value = emptyList(); remoteSshConnection.configure(null); null }
+            throw e
+        }
+        if (route.matchesRuntime && environment.current() != null) {
+            _workspaces.value = if (isLocal()) refreshLocalWorkspaces() else refreshRemoteWorkspaces()
+            val candidate = _workspaces.value.firstOrNull { it.name == _current.value?.name && it.available }
+            if (isBound(candidate)) return
+        }
+        transition { applyRoute(route) }
+    }
+
+    private suspend fun applyRoute(
+        route: PlannedExecutionRoute,
+        choose: (suspend () -> Workspace?)? = null
+    ): ExecutionTargetIdentity? {
+        if (choose == null) _workspaces.value = emptyList()
+        reconnectKey = route.reconnectKey
+        if (!route.apply()) {
+            _workspaces.value = emptyList()
+            listedProfileId = null
+            if (!isLocal() && !remotePaused) _initError.value = context.getString(R.string.workspace_remote_not_configured)
+            return null
+        }
+        val profileId = route.profileId ?: return null
+        listedProfileId = profileId
+        val target = if (choose == null) scanTarget() else choose()
+        val identity = bind(target, profileId)
+        val location = if (isLocal()) projectsRoot.absolutePath else remoteSshConnection.config?.remoteWorkspacePath.orEmpty()
+        if (identity == null) {
+            if (target != null) _initError.value = notReadyMessage()
+            FileLogger.w(TAG, initCompletionMessage(null, location))
+        } else {
+            route.publishReadyProfile()
+            FileLogger.i(TAG, initCompletionMessage(target?.name, location))
+        }
+        return identity
+    }
+
+    private suspend fun changeWorkspace(choose: suspend () -> Workspace?) {
+        val wasLocal = isLocal()
+        val generation = remoteSshConnection.connectionGeneration
+        val profileId = listedProfileId
+        transition {
+            val route = requestedRoute()
+            applyRoute(route) {
+                if (route.profileId == profileId && wasLocal == isLocal() &&
+                    (wasLocal || generation == remoteSshConnection.connectionGeneration)) choose() else scanTarget()
+            }
+        }
+    }
+
+    override suspend fun reconnectRemote(expectedGeneration: Long): Boolean = serialized {
+        if (isLocal() || remotePaused || remoteSshConnection.connectionGeneration != expectedGeneration) return@serialized false
+        val key = reconnectKey ?: return@serialized false
+        try {
+            val route = requestedRoute()
+            if (route.reconnectKey != key) return@serialized false
+            if (!remoteSshConnection.isConnected()) transition { applyRoute(route) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            FileLogger.w(TAG, "SSH 重连失败", e)
+        }
+        remoteSshConnection.isConnected()
+    }
+
+    internal suspend fun remoteTransportLost(generation: Long) = serialized {
+        if (!isLocal() && remoteSshConnection.connectionGeneration == generation && !remoteSshConnection.isConnected()) {
+            transition { remoteSshConnection.configure(null); _workspaces.value = emptyList(); null }
+        }
+    }
+
+    override suspend fun pauseRemoteExecution() = serialized {
+        reconnectKey = null
+        remotePaused = true
+        if (!isLocal()) transition { remoteSshConnection.configure(null); _workspaces.value = emptyList(); null }
+    }
+
+    internal suspend fun resumeRemoteExecution() = serialized {
+        if (remotePaused) { remotePaused = false; reconcile() }
+    }
+
+    internal suspend fun withRemoteGeneration(expected: Long, block: suspend () -> Unit) {
+        val target = environment.current() ?: return
+        environment.withTarget(target) {
+            if (_readyGeneration.value == expected && remoteSshConnection.connectionGeneration == expected &&
+                remoteSshConnection.isConnected()) {
+                agentHolder.ensureConnected()
+                block()
+            }
+        }
+    }
+
+    private suspend fun transition(prepare: suspend () -> ExecutionTargetIdentity?) {
+        var drained = false
+        try {
+            val active = environment.transition {
+                drained = true
+                _current.value = null
+                preparedWorkspace = null
+                boundGeneration = null
+                routeSettings.clearReadyProfile()
+                prepare()
+            }
+            _current.value = if (active == null) null else preparedWorkspace
+            _readyGeneration.value = if (active == null) null else boundGeneration
+        } catch (failure: Throwable) {
+            // Drain failure leaves the old backend intact for work which has not exited yet.
+            if (drained) {
+                routeSettings.clearReadyProfile()
+                _readyGeneration.value = null
+                if (remoteSshConnection.config != null) {
+                    withContext(kotlinx.coroutines.NonCancellable) { remoteSshConnection.configure(null) }
+                }
+            }
+            throw failure
+        }
+    }
+
+    private suspend fun scanTarget(): Workspace? {
         if (!isLocal()) {
-            waitForConnection()
-            // 在后台把 agent 拉起来，不阻塞工作区初始化：首次要传 2.4MB 二进制，
-            // 等它会把首屏拖成好几秒；未就绪期间文件访问自动退回 SFTP。
-            agentHolder.warmUp()
             val cfg = remoteSshConnection.config
             val wsRoot = remoteWorkspaceRootPath()
-            val scan = wsRoot?.let { root -> scanRemoteWorkspaceRoot(root, symlinkCandidateName?.let { "$root/$it" }) }
+            val scan = wsRoot?.let { root -> scanRemoteWorkspaceRoot(root) }
             if (scan == null) {
                 // 扫描没进行成：保持空列表，但必须留下失败级日志并写清是哪一种来因
                 // （未配置 / 目标目录为空 / 未连接 / 远端命令失败），否则事后只剩一句「列表为空」。
@@ -266,7 +413,6 @@ class WorkspaceRepository @Inject constructor(
                     FileLogger.w(TAG, "创建远程工作区根目录失败: $wsRoot (exit=${scan.rootExit})")
                     _initError.value = context.getString(R.string.workspace_remote_root_create_failed)
                 }
-                symlinkHandledByScan = scan.symlinkDone
                 _workspaces.value = scan.dirs.map { name ->
                     Workspace(name = name, path = "$wsRoot/$name", type = WorkspaceType.REMOTE)
                 }
@@ -276,12 +422,8 @@ class WorkspaceRepository @Inject constructor(
                     FileLogger.i(TAG, "远程工作区根下暂无子目录，按预期创建默认工作区: $wsRoot")
                 }
             }
-            ensureCurrentReachable()
         } else {
-            // 清掉上一个模式遗留的当前工作区：它不属于本模式的列表，留着会让下面的可达性校验
-            // 误判为“当前工作区失效”而回退，并把本模式已保存的选择覆盖掉。
-            _current.value = null
-            refreshWorkspaces()
+            _workspaces.value = refreshLocalWorkspaces()
         }
 
         // 没有可用工作区时创建默认工作区（本地/远程一致），保证 AI 始终有可用目录；
@@ -289,7 +431,6 @@ class WorkspaceRepository @Inject constructor(
         if (_workspaces.value.none { it.available }) {
             if (isLocal()) {
                 createLocalFallbackWorkspace()
-                refreshWorkspaces()
             } else {
                 // 刚列过且列表为空，不再 test -d、也不再重新列：一条 mkdir 后本地拼出条目
                 val fallbackName = uniqueName(DEFAULT_WORKSPACE, _workspaces.value.map { it.name }.toSet())
@@ -328,23 +469,52 @@ class WorkspaceRepository @Inject constructor(
             } ?: context.getString(R.string.workspace_unavailable_current, saved.name)
             FileLogger.w(TAG, "上次工作区不可用，回退: ${saved.name} -> ${target?.name}")
         }
-        prepareProjectConfig(target)
-        _current.value = target
-        val location = if (isLocal()) projectsRoot.absolutePath else remoteSshConnection.config?.remoteWorkspacePath ?: ""
-        // 只有真的落到可用工作区才报成功形状的 INFO；否则降为 WARN 并写明「无可用工作区」，
-        // 免得日志里只留下一条「工作区初始化完成，当前: null」—— 看着像成功，实则什么都没落定。
-        val completion = initCompletionMessage(target?.name, location)
-        if (target != null) {
-            FileLogger.i(TAG, completion)
+        return target
+    }
+
+    private suspend fun proof(workspace: Workspace, profileId: String, updateLink: Boolean): ExecutionTargetIdentity? {
+        return if (isLocal()) {
+            if (workspace.type == WorkspaceType.REMOTE) return null
+            val dir = File(workspace.path).canonicalFile.takeIf { it.isDirectory } ?: return null
+            WorkspaceExecutionIdentity.local(context.noBackupFilesDir, profileId, dir.path)
         } else {
-            FileLogger.w(TAG, completion)
+            val cfg = remoteSshConnection.config ?: return null
+            if (workspace.type != WorkspaceType.REMOTE || cfg.profileId != profileId) return null
+            val physical = remoteSshConnection.workspacePhysicalPath(workspace.path, updateLink) ?: return null
+            val fingerprint = remoteSshConnection.authenticatedFingerprint ?: return null
+            WorkspaceExecutionIdentity.remote(cfg.profileId, cfg.connectionId, fingerprint, cfg.host, cfg.port, cfg.username, physical)
         }
-        // 远程模式：选中工作区后更新符号链接，让 Bash 的 ~/workspace 指向当前工作区
-        // （若本次扫描已经指向同一个工作区并执行过，就省掉这次往返）
-        if (!isLocal() && target != null && !(symlinkHandledByScan && target.name == symlinkCandidateName)) {
-            remoteSshConnection.updateWorkspaceSymlink(target.path)
-            syncRemoteCredentials(target.path)
-        }
+    }
+
+    private suspend fun bind(target: Workspace?, profileId: String): ExecutionTargetIdentity? {
+        target ?: return null
+        val identity = proof(target, profileId, updateLink = true) ?: return null
+        val physical = target.copy(path = identity.workspacePath)
+        prepareProjectConfig(physical)
+        if (!isLocal()) {
+            syncRemoteCredentials(physical.path)
+            if (remoteSshConnection.workspacePhysicalPath(target.path, updateLink = false) != physical.path ||
+                !remoteSshConnection.isConnected()) return null
+            boundGeneration = remoteSshConnection.connectionGeneration
+        } else if (File(target.path).canonicalFile.takeIf { it.isDirectory }?.path != physical.path) return null
+        preparedWorkspace = physical
+        return identity
+    }
+
+    private suspend fun isBound(target: Workspace?): Boolean {
+        val active = environment.current() ?: return false
+        if (target == null ||
+            (!isLocal() && boundGeneration != remoteSshConnection.connectionGeneration)) return false
+        val profileId = routeSettings.runtimeProfileId ?: return false
+        return try { proof(target, profileId, updateLink = false) == active.identity }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+    }
+
+    private suspend fun settle(target: Workspace?) {
+        if (isBound(target)) {
+            val current = _current.value
+            if (current != null && target != null && current.name != target.name) _current.value = target.copy(path = current.path)
+        } else changeWorkspace { target }
     }
 
     private suspend fun prepareProjectConfig(workspace: Workspace?) {
@@ -366,23 +536,6 @@ class WorkspaceRepository @Inject constructor(
 
     private fun isLocal(): Boolean =
         executionModeHolder.currentMode() != ExecutionMode.REMOTE_SSH
-
-    /**
-     * 远程模式下挂起等待 SSH 连接就绪（CONNECTED），最多 [CONNECTION_WAIT_TIMEOUT_MS]；
-     * 连接失败（FAILED）或等待超时都提前返回，工作区保持空，由后续刷新补齐。
-     */
-    private suspend fun waitForConnection() {
-        val state = withTimeoutOrNull(CONNECTION_WAIT_TIMEOUT_MS) {
-            remoteSshConnection.connectionState.first {
-                it == ConnectionState.CONNECTED || it == ConnectionState.FAILED
-            }
-        }
-        if (state == null) {
-            FileLogger.w(TAG, "等待 SSH 连接就绪超时（${CONNECTION_WAIT_TIMEOUT_MS}ms），工作区保持空")
-        } else if (state == ConnectionState.FAILED) {
-            FileLogger.w(TAG, "SSH 连接失败，工作区保持空")
-        }
-    }
 
     /**
      * [cfg] 对应的远程工作区根绝对路径（remoteWorkspacePath 展开 ~ 后）；没有配置或展开后为空时 null。
@@ -412,37 +565,16 @@ class WorkspaceRepository @Inject constructor(
         /** mkdir -p 工作区根的退出码；null 表示没拿到标记（命令没跑完/输出不全），不据此断言根目录建失败。 */
         val rootExit: Int?,
         /** 根下的子目录名（已按小写排序）。 */
-        val dirs: List<String>,
-        /** 本次是否已把 ~/workspace 指向候选工作区（用于省掉随后单独的一次符号链接往返）。 */
-        val symlinkDone: Boolean
+        val dirs: List<String>
     )
 
-    /**
-     * 一次远端往返完成「建工作区根 + 列子目录 + 按需更新 ~/workspace 符号链接」。
-     *
-     * 合并的理由：这三步串行时是 2 次往返，每次都要新建一个 exec session，跨洋 VPS 上累计是秒级。
-     * 退出码按 `MK:` / `LN:` 分段落回，失败依旧能归因成「根目录没建出来」，不会退化成一个笼统的「没列到目录」。
-     *
-     * @param symlinkCandidate 候选工作区真实路径；已存在时顺手把 ~/workspace 指过去（不存在则不碰，
-     *   避免留下悬空链接——目录不存在时目标选择还会走后面单独一次更新）。
-     * @return null 表示连接不可用/未配置，调用方保持空列表。
-     */
-    private suspend fun scanRemoteWorkspaceRoot(wsRoot: String, symlinkCandidate: String?): RemoteRootScan? {
+    private suspend fun scanRemoteWorkspaceRoot(wsRoot: String): RemoteRootScan? {
         if (!remoteSshConnection.isConnected()) {
             FileLogger.w(TAG, "远程工作区扫描中止：SSH 未连接（连接状态=${remoteSshConnection.connectionState.value}），根目录=$wsRoot")
             return null
         }
         val root = shellQuote(wsRoot)
-        val linkPart = if (symlinkCandidate == null) {
-            "echo LN:skip"
-        } else {
-            // 不自行判断符号链接规则：复用 RemoteSshConnection 里那一份（~/workspace 已是真实目录时
-            // 必须跳过，否则会建成自引用链接）；它自己输出 skip/done，前缀 LN: 后当作标记回传。
-            "if [ -d ${shellQuote(symlinkCandidate)} ]; then printf 'LN:'; " +
-                "{ ${remoteSshConnection.workspaceSymlinkCommand(symlinkCandidate)} ; } 2>/dev/null; " +
-                "else echo LN:skip; fi"
-        }
-        val command = "mkdir -p $root; echo \"MK:\$?\"; $linkPart; " +
+        val command = "mkdir -p $root; echo \"MK:\$?\"; " +
             "for d in $root/*/; do [ -d \"\$d\" ] && basename \"\$d\"; done; echo \"LS:done\""
         val output = runCatching { execRemote(command) }.getOrElse {
             FileLogger.w(TAG, "扫描远程工作区失败: $wsRoot", it)
@@ -453,8 +585,7 @@ class WorkspaceRepository @Inject constructor(
             rootExit = lines.firstOrNull { it.startsWith("MK:") }?.removePrefix("MK:")?.toIntOrNull(),
             dirs = lines
                 .filterNot { it.startsWith("MK:") || it.startsWith("LN:") || it.startsWith("LS:") }
-                .sortedBy { it.lowercase() },
-            symlinkDone = lines.any { it == "LN:done" }
+                .sortedBy { it.lowercase() }
         )
     }
 
@@ -479,7 +610,7 @@ class WorkspaceRepository @Inject constructor(
     }
 
     /** 重新扫描工作区可用性（打开面板、拔插存储后调用），失联项置灰并在必要时回退当前工作区。 */
-    suspend fun refreshAvailability() = withContext(Dispatchers.IO) {
+    suspend fun refreshAvailability() = serialized {
         refreshWorkspaces()
     }
 
@@ -496,13 +627,15 @@ class WorkspaceRepository @Inject constructor(
     private suspend fun ensureCurrentReachable() {
         val current = _current.value ?: return
         val matched = _workspaces.value.firstOrNull { it.name == current.name }
-        if (matched != null && matched.available) return
-        var fallback = _workspaces.value.firstOrNull { it.available }
-        if (fallback == null && isLocal()) {
-            fallback = createLocalFallbackWorkspace()
+        if (matched != null && matched.available) {
+            settle(matched)
+            return
         }
-        prepareProjectConfig(fallback)
-        _current.value = fallback
+        changeWorkspace {
+            _workspaces.value.firstOrNull { it.available }
+                ?: if (isLocal()) createLocalFallbackWorkspace() else null
+        }
+        val fallback = _current.value
         context.workspaceDataStore.edit { prefs ->
             val key = currentNameKeyForMode()
             if (fallback != null) prefs[key] = fallback.name else prefs.remove(key)
@@ -599,16 +732,12 @@ class WorkspaceRepository @Inject constructor(
         }
 
     /** 切换当前工作区并持久化。 */
-    suspend fun selectWorkspace(name: String) = withContext(Dispatchers.IO) {
-        val target = _workspaces.value.firstOrNull { it.name == name && it.available } ?: return@withContext
-        prepareProjectConfig(target)
-        _current.value = target
-        context.workspaceDataStore.edit { it[currentNameKeyForMode()] = name }
-        FileLogger.i(TAG, "切换工作区: $name")
-        // 远程模式：切换后更新符号链接指向新工作区
-        if (!isLocal()) {
-            remoteSshConnection.updateWorkspaceSymlink(target.path)
-            syncRemoteCredentials(target.path)
+    suspend fun selectWorkspace(name: String) = serialized {
+        val target = _workspaces.value.firstOrNull { it.name == name && it.available } ?: return@serialized
+        settle(target)
+        if (_current.value?.name == name) {
+            context.workspaceDataStore.edit { it[currentNameKeyForMode()] = name }
+            FileLogger.i(TAG, "切换工作区: $name")
         }
     }
 
@@ -618,21 +747,21 @@ class WorkspaceRepository @Inject constructor(
      * @return 创建成功的 [Workspace]；名称非法、已存在、远程工作区根取不到（未配置 / 目标目录展开后为空）
      *   时返回 null，后者不发任何远程命令（空根会让目标变成远端根目录下的 /<名称>）。
      */
-    suspend fun createWorkspace(rawName: String): Workspace? = withContext(Dispatchers.IO) {
+    suspend fun createWorkspace(rawName: String): Workspace? = serialized {
         val name = sanitize(rawName)
         if (name.isEmpty()) {
             FileLogger.w(TAG, "新建工作区失败：名称非法 '$rawName'")
-            return@withContext null
+            return@serialized null
         }
         if (isLocal()) {
             val dir = File(projectsRoot, name)
             if (dir.exists() || _workspaces.value.any { it.name == name }) {
                 FileLogger.w(TAG, "新建工作区失败：已存在 '$name'")
-                return@withContext null
+                return@serialized null
             }
             if (!dir.mkdirs()) {
                 FileLogger.e(TAG, "新建工作区失败：无法创建目录 ${dir.absolutePath}")
-                return@withContext null
+                return@serialized null
             }
             refreshWorkspaces()
             FileLogger.i(TAG, "新建工作区: $name")
@@ -648,18 +777,18 @@ class WorkspaceRepository @Inject constructor(
                     TAG,
                     "远程新建工作区中止，未发出任何远程命令：${remoteScanAbortReason(cfg, wsRoot)}，名称='$name'"
                 )
-                return@withContext null
+                return@serialized null
             }
             val remotePath = "$wsRoot/$name"
             runCatching {
                 if (execRemoteExit("test -d ${shellQuote(remotePath)}") == 0) {
                     FileLogger.w(TAG, "新建工作区失败：已存在 '$name'")
-                    return@withContext null
+                    return@serialized null
                 }
                 execRemoteExit("mkdir -p ${shellQuote(remotePath)}")
             }.getOrElse {
                 FileLogger.e(TAG, "远程新建工作区失败: $remotePath", it)
-                return@withContext null
+                return@serialized null
             }
             refreshWorkspaces()
             FileLogger.i(TAG, "新建工作区(远程): $name")
@@ -672,7 +801,7 @@ class WorkspaceRepository @Inject constructor(
      * 校验：能解析为真实路径、是目录、可写。与现有工作区同名时自动加后缀。
      * @return 注册成功的 [Workspace]；校验失败返回 null（同时通过 [addError] 给出提示文案）。
      */
-    suspend fun addExternalWorkspace(uri: Uri): Workspace? = withContext(Dispatchers.IO) {
+    suspend fun addExternalWorkspace(uri: Uri): Workspace? = serialized {
         val uriFlags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val path = UriPathResolver.toFilePath(context, uri)
@@ -680,27 +809,27 @@ class WorkspaceRepository @Inject constructor(
             _addError.value = context.getString(R.string.workspace_external_unresolvable)
             FileLogger.w(TAG, "添加本地工作区失败：无法解析 uri")
             releaseUriGrant(uri, uriFlags)
-            return@withContext null
+            return@serialized null
         }
         // 实际读写走 targetSdk 28 的 legacy storage + java.io.File；SAF grant 仅记录目录选择授权，不是文件后端。
         if (path.contains(':')) {
             _addError.value = context.getString(R.string.workspace_external_unsupported_path)
             FileLogger.w(TAG, "添加本地工作区失败：路径包含不支持的冒号 $path")
             releaseUriGrant(uri, uriFlags)
-            return@withContext null
+            return@serialized null
         }
         val dir = File(path)
         val existing = readExternalWorkspaces()
         if (existing.any { it.path == path }) {
             _addError.value = context.getString(R.string.workspace_external_exists)
             FileLogger.w(TAG, "添加本地工作区失败：目录已是工作区 $path")
-            return@withContext null
+            return@serialized null
         }
         if (!dir.isDirectory) {
             _addError.value = context.getString(R.string.workspace_external_invalid)
             FileLogger.w(TAG, "添加本地工作区失败：不是目录 $path")
             releaseUriGrant(uri, uriFlags)
-            return@withContext null
+            return@serialized null
         }
         val writable = runCatching {
             val probe = File.createTempFile(".aicode_write_probe_", ".tmp", dir)
@@ -717,7 +846,7 @@ class WorkspaceRepository @Inject constructor(
             _addError.value = context.getString(R.string.workspace_external_unwritable)
             FileLogger.w(TAG, "添加本地工作区失败：目录不可写 $path")
             releaseUriGrant(uri, uriFlags)
-            return@withContext null
+            return@serialized null
         }
         val allNames = (_workspaces.value.map { it.name } + existing.map { it.name }).toSet()
         val baseName = sanitize(dir.name).ifBlank { DEFAULT_WORKSPACE }
@@ -738,9 +867,28 @@ class WorkspaceRepository @Inject constructor(
      *  若删的是当前工作区，则自动切到剩余的第一个。
      *  远程模式下的工作区根取不到（未配置 / 目标目录展开后为空）时拒绝执行远程删除：
      *  空根拼出的目标是远端根目录下的 /<名称>，一条 rm -rf 就可能删掉服务器系统目录。 */
-    suspend fun deleteWorkspace(name: String) = withContext(Dispatchers.IO) {
-        val target = _workspaces.value.firstOrNull { it.name == name }
-        if (isLocal() && target?.type == WorkspaceType.EXTERNAL_LOCAL) {
+    suspend fun deleteWorkspace(name: String) = serialized {
+        val target = _workspaces.value.firstOrNull { it.name == name } ?: return@serialized
+        if (_current.value?.name == name || isBound(target)) {
+            changeWorkspace {
+                removeWorkspace(target)
+                _workspaces.value = if (isLocal()) refreshLocalWorkspaces() else refreshRemoteWorkspaces()
+                _workspaces.value.firstOrNull { it.available } ?: if (isLocal()) createLocalFallbackWorkspace() else null
+            }
+            val fallback = _current.value
+            context.workspaceDataStore.edit { prefs ->
+                val key = currentNameKeyForMode()
+                if (fallback != null) prefs[key] = fallback.name else prefs.remove(key)
+            }
+        } else {
+            removeWorkspace(target)
+            refreshWorkspaces()
+        }
+    }
+
+    private suspend fun removeWorkspace(target: Workspace) {
+        val name = target.name
+        if (isLocal() && target.type == WorkspaceType.EXTERNAL_LOCAL) {
             val records = readExternalWorkspaces()
             val removed = records.firstOrNull { it.name == name }
             writeExternalWorkspaces(records.filterNot { it.name == name })
@@ -773,7 +921,6 @@ class WorkspaceRepository @Inject constructor(
                     .onFailure { FileLogger.e(TAG, "远程删除工作区失败: $remotePath", it) }
             }
         }
-        refreshWorkspaces()
         FileLogger.i(TAG, "删除工作区: $name")
     }
 
@@ -802,7 +949,7 @@ class WorkspaceRepository @Inject constructor(
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
     /** 当前工作区路径；**未落定时为 null**，不猜测兜底目录。供能自然处理「暂无工作区」的调用方使用。 */
-    fun currentPathOrNull(): String? = _current.value?.path
+    fun currentPathOrNull(): String? = _current.value?.path ?: environment.current()?.identity?.workspacePath
 
     /**
      * 取当前工作区路径，窗口期先等工作区落定（最多 [timeoutMs]）；仍未落定返回 null。

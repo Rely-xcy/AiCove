@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.subagent
 
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.util.FileLogger
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,8 @@ data class SubAgentEvent(
     val subSessionId: String,
     val parentSessionId: String,
     val type: SubAgentEventType,
-    val detail: String = ""
+    val detail: String = "",
+    val executionTarget: ActiveExecutionTarget? = null
 )
 
 /**
@@ -63,6 +65,7 @@ class SubAgentEventBus @Inject constructor() {
     val events: SharedFlow<SubAgentEvent> = _events.asSharedFlow()
 
     private val slotLock = Any()
+    private val activeTargets = mutableMapOf<String, ActiveExecutionTarget>()
 
     /** 当前活跃（运行中）的子代理会话 id 集合。 */
     private val _activeSubSessionIds = MutableStateFlow<Set<String>>(emptySet())
@@ -108,18 +111,18 @@ class SubAgentEventBus @Inject constructor() {
      * 返回值同时用于区分「用户手动终止」与「TaskTool 已处理过」（后者返回 false），
      * 避免向父代理重复投递通知。
      */
-    /** Restore the active marker when a new run claimed a slot just before an older terminal event was handled. */
-    fun retainActive(subSessionId: String) = synchronized(slotLock) {
-        _activeSubSessionIds.update { it + subSessionId }
+    fun release(subSessionId: String): Boolean = synchronized(slotLock) {
+        if (activeTargets.remove(subSessionId) == null) return false
+        _activeSubSessionIds.update { it - subSessionId }
+        true
     }
 
-    fun release(subSessionId: String): Boolean = synchronized(slotLock) {
-        var wasActive = false
-        _activeSubSessionIds.update { current ->
-            wasActive = subSessionId in current
-            if (wasActive) current - subSessionId else current
-        }
-        wasActive
+    fun release(subSessionId: String, expected: ActiveExecutionTarget): Boolean = synchronized(slotLock) {
+        activeTargets[subSessionId] == expected && release(subSessionId)
+    }
+
+    fun releaseOtherTargets(expected: ActiveExecutionTarget) = synchronized(slotLock) {
+        activeTargets.filterValues { it != expected }.keys.forEach { release(it) }
     }
 
     fun emit(event: SubAgentEvent) {
@@ -134,6 +137,7 @@ class SubAgentEventBus @Inject constructor() {
     /** Atomically emit a wake event if already active or a slot can be acquired. */
     fun emitWake(event: SubAgentEvent): Boolean {
         require(event.type == SubAgentEventType.SPAWNED)
+        if (event.executionTarget == null) return false
         synchronized(slotLock) {
             if (event.subSessionId in _activeSubSessionIds.value) {
                 return emitInternal(event, consumesReservation = false)
@@ -141,22 +145,25 @@ class SubAgentEventBus @Inject constructor() {
             if (_activeSubSessionIds.value.size + reservedSlots >= MAX_RUNNING) return false
             reservedSlots++
             val emitted = emitInternal(event, consumesReservation = true)
-            if (!emitted) _activeSubSessionIds.update { it - event.subSessionId }
+            if (!emitted) release(event.subSessionId, event.executionTarget)
             return emitted
         }
     }
 
     private fun emitInternal(event: SubAgentEvent, consumesReservation: Boolean): Boolean {
         synchronized(slotLock) {
-            // 同步维护活跃集合；只有 emitReserved 的 SPAWNED 才消耗预留名额。
+            if (consumesReservation) reservedSlots = (reservedSlots - 1).coerceAtLeast(0)
+            val target = event.executionTarget ?: return false
+            val owner = activeTargets[event.subSessionId]
+            if (owner != null && owner != target) return false
             when (event.type) {
                 SubAgentEventType.SPAWNED -> {
+                    activeTargets[event.subSessionId] = target
                     _activeSubSessionIds.update { it + event.subSessionId }
-                    if (consumesReservation) reservedSlots = (reservedSlots - 1).coerceAtLeast(0)
                 }
                 SubAgentEventType.COMPLETED, SubAgentEventType.FAILED,
                 SubAgentEventType.STOPPED, SubAgentEventType.DELETED -> {
-                    _activeSubSessionIds.update { it - event.subSessionId }
+                    release(event.subSessionId, target)
                 }
                 SubAgentEventType.MESSAGE_FROM_PARENT, SubAgentEventType.MESSAGE_FROM_SUB -> {
                     // 收发消息不改变运行状态，活跃集合保持不变。

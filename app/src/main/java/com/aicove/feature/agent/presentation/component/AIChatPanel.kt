@@ -2042,9 +2042,7 @@ fun AIChatPanel(
             WorkspaceSelectionHost(
                 visible = showWorkspaceSheet,
                 onDismiss = { showWorkspaceSheet = false },
-                viewModel = workspaceViewModel,
-                hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
-                onSwitchConfirmed = { viewModel.stopAllAndCloseTerminal() }
+                viewModel = workspaceViewModel
             )
         }
         Box(
@@ -2331,9 +2329,6 @@ fun AIChatPanel(
                 enterToSend = settingsViewModel?.enterToSend?.collectAsStateWithLifecycle()?.value ?: false,
                 onStop = { viewModel.stopAgent() },
                 isBusy = isBusy,
-                workspaceViewModel = workspaceViewModel,
-                hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
-                onSwitchWorkspaceConfirmed = { viewModel.stopAllAndCloseTerminal() },
                 activeProvider = activeProvider,
                 providers = providers,
                 modelMetadata = modelMetadata,
@@ -2499,17 +2494,11 @@ fun AIChatPanel(
             }
 
             targetRewindMessageId?.let { targetId ->
-                val targetMsg = messages.find { it.id == targetId }
-                RewindOptionsBottomSheet(
-                    promptSnippet = targetMsg?.content ?: "",
-                    onOptionSelected = { option ->
-                        viewModel.executeRewindOption(targetId, option) { text, attachments ->
-                            viewModel.updateInputDraft(text)
-                            pendingAttachments = attachments.map { it.toPendingAttachment() }
-                        }
-                    },
-                    onDismissRequest = { viewModel.dismissRewindMenu() }
-                )
+                val targetMsg = messages.find { it.id == targetId } ?: return@let
+                RewindOptionsBottomSheet(viewModel, currentSessionId ?: return@let, targetId, targetMsg.content) { text, attachments ->
+                    viewModel.updateInputDraft(text)
+                    pendingAttachments = attachments.map { it.toPendingAttachment() }
+                }
             }
 
             messageForMenu?.let { message ->

@@ -2,6 +2,9 @@ package com.aicove.feature.terminal.domain
 
 import android.content.Context
 import android.content.Intent
+import com.aicove.core.lifecycle.ActiveExecutionTarget
+import com.aicove.core.lifecycle.ExecutionBackend
+import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.container.LinuxContainerEngine
 import com.aicove.feature.terminal.presentation.component.AppTerminalSessionClient
@@ -11,8 +14,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -49,7 +56,8 @@ import javax.inject.Singleton
 class TerminalSessionManager @Inject constructor(
     @param:ApplicationContext private val appContext: Context,
     private val containerEngine: LinuxContainerEngine,
-    private val workspaceRepository: WorkspaceRepository
+    private val workspaceRepository: WorkspaceRepository,
+    private val environment: ExecutionEnvironment
 ) : TerminalSessionProvider {
     private companion object {
         const val TAG = "TerminalSessionManager"
@@ -115,17 +123,14 @@ class TerminalSessionManager @Inject constructor(
      *
      * 首次会触发 rootfs/proot 解压（幂等）；失败抛异常由调用方处理。
      */
-    suspend fun createInteractiveTab(): String = createTab()
-
-    private suspend fun createTab(): String {
+    suspend fun createInteractiveTab(): String = environment.startTerminal(ExecutionBackend.LOCAL, workspaceRepository) { lease, workspace ->
         FileLogger.i(TAG, "新建交互终端标签：开始准备容器")
         ensureContainer()
         val id = nextId()
         val shellCommand = buildInteractiveCommand()
         FileLogger.i(TAG, "交互 shell 命令（$id）：${redactCommand(shellCommand)}")
-        val workspace = requireWorkspacePath()
         val (session, client) = try {
-            buildSession(shellCommand, workspace, id)
+            buildSession(shellCommand, workspace, id, lease)
         } catch (e: Exception) {
             FileLogger.e(TAG, "创建交互终端会话失败（$id）", e)
             containerEngine.logContainerDiagnostics("创建交互终端会话失败")
@@ -145,7 +150,7 @@ class TerminalSessionManager @Inject constructor(
         _activeTabId.value = id
         FileLogger.i(TAG, "新建交互终端标签 $id：pid=${session.pid} 运行中=${session.isRunning}")
         scheduleSilentSessionDiagnostic(id)
-        return id
+        id
     }
 
     /**
@@ -190,7 +195,7 @@ class TerminalSessionManager @Inject constructor(
         title: String?,
         notify: Boolean,
         sourceSessionId: String?
-    ): String {
+    ): String = environment.startTerminal(ExecutionBackend.LOCAL, workspaceRepository) { lease, workspace ->
         ensureContainer()
         val id = nextId()
         // 用 `ec=$?` 捕获命令真实退出码后再 echo，否则 echo 本身恒为 0 会覆盖进程退出码，导致
@@ -203,7 +208,7 @@ class TerminalSessionManager @Inject constructor(
         val afterCommand = if (notify) "; exit \$ec" else "; exec ${containerEngine.defaultShell()}"
         val shellCommand = "cd ~/workspace 2>/dev/null; export ENV=/etc/profile; " +
             "$command; ec=\$?; echo \"[command exited: \$ec]\"$afterCommand"
-        val (session, client) = buildSession(shellCommand, requireWorkspacePath(), id)
+        val (session, client) = buildSession(shellCommand, workspace, id, lease)
         addTab(
             TerminalTab(
                 id = id,
@@ -220,22 +225,22 @@ class TerminalSessionManager @Inject constructor(
         // 后台命令不抢占当前标签焦点：仅当没有活动标签时才设为当前。
         if (_activeTabId.value == null) _activeTabId.value = id
 
-        if (notify) monitorBackgroundExit(id)
+        if (notify) monitorBackgroundExit(id, lease.target)
 
         startKeepaliveService(id)
         FileLogger.i(TAG, "后台命令标签 $id: ${redactCommand(command)}")
-        return id
+        id
     }
 
     /**
      * 插件命令标签：执行完命令后 exit，标签保留为 Finished，由插件关闭；不设为当前标签。
      */
-    override suspend fun startPluginCommand(command: String, title: String?, pluginId: String): String {
+    override suspend fun startPluginCommand(command: String, title: String?, pluginId: String): String = environment.startTerminal(ExecutionBackend.LOCAL, workspaceRepository) { lease, workspace ->
         ensureContainer()
         val id = nextId()
         val shellCommand = "cd ~/workspace 2>/dev/null; export ENV=/etc/profile; " +
             "$command; ec=\$?; echo \"[command exited: \$ec]\"; exit \$ec"
-        val (session, client) = buildSession(shellCommand, requireWorkspacePath(), id)
+        val (session, client) = buildSession(shellCommand, workspace, id, lease)
         addTab(
             TerminalTab(
                 id = id,
@@ -249,10 +254,10 @@ class TerminalSessionManager @Inject constructor(
                 runState = RunState.Running
             )
         )
-        monitorBackgroundExit(id)
+        monitorBackgroundExit(id, lease.target)
         startKeepaliveService(id)
         FileLogger.i(TAG, "插件命令标签 $id（$pluginId）: $command")
-        return id
+        id
     }
 
     override fun tabStatus(id: String): TerminalTabStatus? {
@@ -376,7 +381,10 @@ class TerminalSessionManager @Inject constructor(
 
     private suspend fun ensureContainer() {
         val startedAt = System.currentTimeMillis()
-        containerEngine.ensureInstalled()
+        // ensureInstalled joins an installer in a separate scope; cancelling this waiter does not stop installation.
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) { containerEngine.ensureInstalled() }
+        currentCoroutineContext().ensureActive()
         if (!containerEngine.isContainerInstalled()) {
             throw IllegalStateException("容器未安装（缺少 rootfs/proot）")
         }
@@ -423,7 +431,7 @@ class TerminalSessionManager @Inject constructor(
         return if (end < tail.length && tail[end] == ']') code else null
     }
 
-    private fun monitorBackgroundExit(tabId: String) {
+    private fun monitorBackgroundExit(tabId: String, executionTarget: ActiveExecutionTarget) {
         monitorScope.launch {
             var seenMarker = false
             var lastOutputLen = -1
@@ -453,7 +461,8 @@ class TerminalSessionManager @Inject constructor(
                             _tabFinishedEvents.tryEmit(
                                 TabFinishedEvent(
                                     current.id, current.title, current.command, exitCode, current.sourceSessionId,
-                                    tailOutput = getTabOutput(current.id)?.takeTailLines(TAIL_LINES)
+                                    tailOutput = getTabOutput(current.id)?.takeTailLines(TAIL_LINES),
+                                    executionTarget = executionTarget
                                 )
                             )
                         }
@@ -480,21 +489,15 @@ class TerminalSessionManager @Inject constructor(
     }
 
     /**
-     * 取当前工作区路径：窗口期先等工作区落定（带上限），仍未落定则抛工作区未就绪异常。
-     *
-     * 终端的工作目录就是工作区（proot 把它绑定到容器内 `/root/workspace`），未就绪时必须报错，
-     * 不能把工作区父目录当工作区绑给终端（那样 `~/workspace` 会变成所有工作区的目录）。
-     */
-    private suspend fun requireWorkspacePath(): String =
-        workspaceRepository.awaitCurrentPathOrNull() ?: throw workspaceRepository.notReadyException()
-
-    /**
      * 构造一个进入容器的 PTY 会话，并接好输出/结束回调。
      *
      * client 的 viewProvider/onFinished 都以 session 为键回查 [_tabs]：会话与标签一一对应，
      * 故无需把 tab 引用提前注入 client（避免「构造 client 时 tab 还不存在」的先有鸡先有蛋）。
      */
-    private fun buildSession(shellCommand: String, workspace: String, tabId: String): Pair<TerminalSession, AppTerminalSessionClient> {
+    private fun buildSession(
+        shellCommand: String, workspace: String, tabId: String, lease: TerminalExecutionLease
+    ): Pair<TerminalSession, AppTerminalSessionClient> {
+        lease.checkStarting()
         val invocation = containerEngine.buildProotInvocation(shellCommand, workspace)
         FileLogger.i(
             TAG,
@@ -507,7 +510,12 @@ class TerminalSessionManager @Inject constructor(
             context = appContext,
             viewProvider = { _tabs.value.firstOrNull { it.session === session }?.view },
             onFinished = { finished ->
+                lease.endpointFinished()
                 _tabs.value.firstOrNull { it.session === finished }?.let { target ->
+                    if (lease.stopping) {
+                        closeTab(target.id)
+                        return@let
+                    }
                     target.runState = RunState.Finished(finished.exitStatus)
                     outputChannels.remove(target.id)?.close()
                     bumpRevision()
@@ -518,7 +526,8 @@ class TerminalSessionManager @Inject constructor(
                         _tabFinishedEvents.tryEmit(
                             TabFinishedEvent(
                                 target.id, target.title, target.command, finished.exitStatus, target.sourceSessionId,
-                                tailOutput = getTabOutput(target.id)?.takeTailLines(TAIL_LINES)
+                                tailOutput = getTabOutput(target.id)?.takeTailLines(TAIL_LINES),
+                                executionTarget = lease.target
                             )
                         )
                     }
@@ -533,7 +542,23 @@ class TerminalSessionManager @Inject constructor(
             TRANSCRIPT_ROWS,
             client
         )
-        session.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS)
+        lease.checkStarting()
+        try {
+            session.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS)
+        } catch (failure: Throwable) {
+            // The native fork precedes FD wrapping and waiter installation; a missing pid is not exit proof.
+            val noChild = failure is IllegalStateException && failure.message?.contains(" pid=0 shell=") == true &&
+                failure.stackTrace.firstOrNull()?.className == "com.termux.terminal.SubprocessBackend"
+            if (!noChild) {
+                lease.attach {
+                    if (session.pid > 0) monitorScope.launch(Dispatchers.Main.immediate) { session.finishIfRunning() }
+                }
+                FileLogger.e(TAG, "PTY startup incomplete; waiting for confirmed exit", failure)
+            }
+            throw failure
+        }
+        lease.attach { monitorScope.launch(Dispatchers.Main.immediate) { session.finishIfRunning() } }
+        lease.checkStarting()
         val outputChannel = Channel<ByteArray>(OUTPUT_CHANNEL_CAPACITY, BufferOverflow.DROP_OLDEST)
         outputChannels.remove(tabId)?.close()
         outputChannels[tabId] = outputChannel

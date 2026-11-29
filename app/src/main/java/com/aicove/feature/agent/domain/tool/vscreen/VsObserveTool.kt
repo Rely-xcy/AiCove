@@ -60,7 +60,7 @@ class VsObserveTool @Inject constructor(
         if (mode == "tree") {
             val limit = (args["limit"]?.jsonPrimitive?.intOrNull ?: DEFAULT_NODE_LIMIT)
                 .coerceIn(1, MAX_NODE_LIMIT)
-            return controller.tree(limit).fold(
+            return controller.tree(context.sessionId, limit).fold(
                 onSuccess = { ToolResult.Success(JsonPrimitive(it)) },
                 onFailure = { ToolResult.Error(it.message ?: "读取控件树失败", code = "VSCREEN_TREE_FAILED") }
             )
@@ -73,7 +73,7 @@ class VsObserveTool @Inject constructor(
                 val root = context.projectRoot.ifBlank { "/root/workspace" }
                 "$root/.aicove/vscreen"
             }
-        return controller.screenshot(outputDir).fold(
+        return controller.screenshot(context.sessionId, outputDir).fold(
             onSuccess = { path ->
                 ToolResult.Success(JsonPrimitive("虚拟屏截图已保存：$path（用读图工具查看）"))
             },

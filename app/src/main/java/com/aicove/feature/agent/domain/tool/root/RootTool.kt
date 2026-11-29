@@ -4,11 +4,13 @@ import android.content.Context
 import com.aicove.R
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.container.BoundedOutput
+import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ParameterType
 import com.aicove.feature.agent.domain.tool.PendingToolPermission
 import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolParameter
+import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.vscreen.RootShell
@@ -29,12 +31,13 @@ import javax.inject.Inject
  * - `Root`（本工具）：以设备 root（Magisk 的 `su`）身份，能力更全（能建虚拟屏、读其它应用私有目录），
  *   不依赖 Shizuku，但要求设备已 root。
  *
- * 权限：一律弹窗（与 Shizuku 同等对待，AUTO 下也弹），不支持「始终允许」——它直接以 root 改宿主系统。
+ * 权限：只读命令可直接执行；状态变更与受控暂存写需每次由用户确认，不可记忆。不可逆操作由守卫硬拒。
  * 用途：辅助调试宿主系统（`pm`/`am`/`cmd`/`dumpsys`/`input`/`screencap` 等）与虚拟屏自动化测试。
  */
 class RootTool @Inject constructor(
     private val rootShell: RootShell,
-    @param:ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
+    private val toolPermissionManager: ToolPermissionManager
 ) : AgentTool() {
 
     private companion object {
@@ -49,13 +52,11 @@ class RootTool @Inject constructor(
     override val name = "Root"
 
     override val description =
-        "通过设备 root（su，uid 0）在宿主 Android 系统上执行**只读/调试类**命令（`dumpsys`/`getprop`/`ls`/`cat`/`ps`/`logcat -d`/`input`/`screencap`/`wm` 查询/`settings get`/`pm list`/`am stack list` 等），" +
-            "以及 `grep`/`head`/`tail`/`wc`/`sort`/`uniq`/`cut`/`tr`/`sed -n`/只读 `find` 这类过滤命令；" +
-            "另允许在 `/data/local/tmp` 与 `Download` 内做受控暂存写（`mkdir`/`cp`/`mv`/`rm`/`chmod`），用于搬日志、导证据。" +
-            "用于辅助调试宿主系统与虚拟屏自动化测试。需设备已 root，且每次调用都会弹窗确认（不可「始终允许」）。" +
-            "**白名单外的命令一律拒绝执行**（不提供解锁参数）：`service` 只放 `list`、`wm`/`cmd window` 只放查询、" +
-            "`monkey` 全拒、`am` 只放已评估的子命令（`start`/`force-stop`/`broadcast` 这类会改运行状态的照常放行，但弹窗会标注）。" +
-            "需要改系统分区、刷机、清数据这类操作请让用户在终端自己跑。"
+        "通过设备 root（su，uid 0）在宿主 Android 系统上执行已评估的只读诊断命令；只读操作可直接执行，包括读取应用私有路径。" +
+            "会改变设备状态的操作，以及限定在 `/data/local/tmp` 与 Download 中的受控暂存写，必须由用户逐次单独确认，不可记忆；" +
+            "复合写入、目标无法确定的操作、白名单外命令均拒绝。" +
+            "不可逆操作（刷机、格式化、分区或块设备写入、清数据、修改硬件保护设置）始终硬拒。" +
+            "用于辅助调试宿主系统。虚拟屏会话授权仅适用于其专用虚拟屏工具，不会授权任意 Root shell。"
 
     override val permissionPolicy = ToolPermissionPolicy.ASK
     override val capabilities = setOf(ToolCapability.EXECUTE_COMMANDS)
@@ -87,10 +88,15 @@ class RootTool @Inject constructor(
     ): PendingToolPermission {
         val command = args["command"]?.jsonPrimitive?.contentOrNull ?: "未知命令"
         val timeoutSeconds = resolveTimeoutMs(args) / 1000L
-        // 会改运行状态的命令（am start 之类）照常放行，但要让用户在弹窗里看见这一点。
+        val impact = when (RootCommandGuard.classify(command)) {
+            RootCommandClassification.READ_ONLY -> context.getString(R.string.tool_root_permission_impact_read_only)
+            RootCommandClassification.STATE_CHANGE -> context.getString(R.string.tool_root_permission_impact_state_change)
+            RootCommandClassification.STAGING_WRITE -> context.getString(R.string.tool_root_permission_impact_staging_write)
+            RootCommandClassification.HARD_DENY -> context.getString(R.string.tool_root_permission_impact_hard_deny)
+        }
         val details = buildString {
             append(context.getString(R.string.tool_root_permission_details, timeoutSeconds))
-            RootCommandGuard.advisory(command)?.let { append('\n').append(it) }
+            append('\n').append(impact)
         }
         return PendingToolPermission(
             id = callId,
@@ -102,7 +108,17 @@ class RootTool @Inject constructor(
         )
     }
 
-    override suspend fun execute(args: Map<String, JsonElement>): ToolResult {
+    override suspend fun execute(args: Map<String, JsonElement>): ToolResult = executeInternal(args, null)
+
+    override suspend fun executeWithContext(
+        args: Map<String, JsonElement>,
+        context: AgentContext
+    ): ToolResult = executeInternal(args, context)
+
+    private suspend fun executeInternal(
+        args: Map<String, JsonElement>,
+        agentContext: AgentContext?
+    ): ToolResult {
         val command = args["command"]?.jsonPrimitive?.contentOrNull
             ?: return ToolResult.Error("缺少必需参数：command")
 
@@ -112,9 +128,8 @@ class RootTool @Inject constructor(
             return ToolResult.Error(rejection.reason, code = "ROOT_COMMAND_BLOCKED")
         }
 
-        // 只有白名单（只读/调试类）命令能由 AI 自动执行。
-        // 这里**不提供任何解锁参数**：能不能改系统，不由 AI 决定，也不靠「拦得住」——
-        // 白名单外的需求一律回给用户，由其自行在终端执行（用户对设备负责）。
+        // 只有分类器接受的命令可以进入执行路径；只读由策略直接放行，状态改变与受控暂存写需先通过单次用户授权。
+        // 这里**不提供任何解锁参数**：不可逆操作、未知命令和无法静态判定的写法一律拒绝。
         // 首 token 虽在白名单内、但子命令越权（service call / wm size WxH / monkey 等）：给具体原因，
         // 比下面那句通用文案更能让模型换一条合法写法，而不是反复重试。
         RootCommandGuard.rejectionReason(command)?.let { reason ->
@@ -130,6 +145,19 @@ class RootTool @Inject constructor(
                     "为设备安全，AI 不会以 root 执行白名单外的命令。如需执行，请让用户在容器终端里自己跑。",
                 code = "ROOT_COMMAND_NOT_ALLOWLISTED"
             )
+        }
+
+        if (RootCommandGuard.classify(command) != RootCommandClassification.READ_ONLY) {
+            val requestId = agentContext?.toolPermissionRequestId
+            val sessionId = agentContext?.sessionId
+            if (requestId == null || sessionId == null ||
+                !toolPermissionManager.consumeRootWriteApproval(requestId, sessionId, command)
+            ) {
+                return ToolResult.Error(
+                    "Root 状态改变或受控暂存写必须由宿主用户单次确认后才能执行。",
+                    code = "ROOT_USER_APPROVAL_REQUIRED"
+                )
+            }
         }
 
         if (!rootShell.isAvailable()) {

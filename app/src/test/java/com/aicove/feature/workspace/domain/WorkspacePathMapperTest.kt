@@ -7,18 +7,15 @@ import com.aicove.feature.agent.domain.container.ContainerInstaller
 import com.aicove.feature.agent.domain.container.ContainerProfile
 import com.aicove.feature.agent.domain.container.RootfsSource
 import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicove.feature.workspace.data.repository.WorkspaceNotReadyException
 import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -30,8 +27,6 @@ import java.nio.file.Files
 /**
  * WorkspacePathMapper：容器路径 ↔ 宿主真实路径互转。
  * 固定环境：宿主工作区=/data/ws、AI 配置目录=/data/aicode、rootfs=/data/rootfs、容器 home=/root。
- * activeProfileIdFlow 用 emptyFlow()，让 init 协程的 collect 永不触发，避免真实 DataStore 调用
- * 与异步 profile 切换带来的竞态；只有额外挂载那一例显式传入 profile 并轮询等它就绪。
  * 链接解析与挂载用例跑在临时目录的真实文件系统上。
  */
 class WorkspacePathMapperTest {
@@ -49,15 +44,11 @@ class WorkspacePathMapperTest {
     private val rootfsDir = "/data/rootfs"
     private val home = "/root"
 
-    private fun newMapper(profile: ContainerProfile? = null): WorkspacePathMapper {
+    private fun newMapper(profile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE): WorkspacePathMapper {
         every { workspaceRepository.currentPathOrNull() } returns wsRoot
         every { containerInstaller.aicodeDir } returns File(aicodeDir)
         every { containerInstaller.rootfsDirFor(any()) } returns File(rootfsDir)
-        // profile 只在构造时订阅一次，所以默认桩必须在 newMapper 内完成；传入 profile 时换成会立即发射的状态流。
-        val activeProfileId: Flow<String> = if (profile == null) emptyFlow() else MutableStateFlow(profile.id)
-        val customProfiles: List<ContainerProfile> = profile?.let { listOf(it) } ?: emptyList()
-        every { containerSettingsRepository.activeProfileIdFlow } returns activeProfileId
-        every { containerSettingsRepository.customProfilesFlow } returns flowOf(customProfiles)
+        every { containerSettingsRepository.localRuntimeProfile } returns profile
         every { pathHomeResolver.home() } returns home
         // expandHome 保持真实展开语义，让 toHostFile 里的 ~ 前缀与生产行为一致
         every { pathHomeResolver.expandHome(any()) } answers {
@@ -72,7 +63,7 @@ class WorkspacePathMapperTest {
     }
 
     /** 三条根（工作区 / AI 配置 / rootfs）都放在临时目录上，链接用例才能真的落盘。 */
-    private fun filesystemMapper(profile: ContainerProfile? = null): WorkspacePathMapper {
+    private fun filesystemMapper(profile: ContainerProfile = ContainerProfile.BUILTIN_ALPINE): WorkspacePathMapper {
         val mapper = newMapper(profile)
         every { workspaceRepository.currentPathOrNull() } returns tmp.newFolder("workspace").absolutePath
         every { containerInstaller.aicodeDir } returns tmp.newFolder("aicode")
@@ -80,17 +71,17 @@ class WorkspacePathMapperTest {
         return mapper
     }
 
-    /** profile 由 init 里的协程异步生效，纯 JVM 下没有可等待的挂起点，只能轮询到它落定。 */
-    private fun awaitMount(mapper: WorkspacePathMapper, expected: File) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            if (runCatching { mapper.toHostFile("/mnt/sdcard/probe.txt") }.getOrNull() == expected) return
-            Thread.sleep(10)
-        }
-        fail("额外挂载未在 5 秒内生效")
-    }
-
     // ---------- toHostFile：容器路径 → 宿主文件 ----------
+
+    @Test
+    fun unpublishedLocalProfileDoesNotFallBackToBuiltinRootfs() {
+        val mapper = newMapper()
+        every { containerSettingsRepository.localRuntimeProfile } returns null
+        every { workspaceRepository.notReadyException() } returns WorkspaceNotReadyException("profile not ready")
+
+        assertThrows(WorkspaceNotReadyException::class.java) { mapper.toHostFile("/etc/hosts") }
+        verify(exactly = 0) { containerInstaller.rootfsDirFor(any()) }
+    }
 
     @Test
     fun toHostFile_workspaceRootTilde_mapsToHostWorkspaceRoot() {
@@ -406,7 +397,6 @@ class WorkspacePathMapperTest {
         )
         val mapper = filesystemMapper(profile)
         val expected = File(mountSrc, "probe.txt")
-        awaitMount(mapper, expected)
 
         assertEquals(expected, mapper.toHostFile("/mnt/sdcard/probe.txt"))
         assertEquals(expected, mapper.resolveFile("/mnt/sdcard/probe.txt"))

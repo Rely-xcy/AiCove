@@ -1651,7 +1651,12 @@ class StatefulAgentWorkflow @Inject constructor(
             // 工具实现在此被调用；工作流本身在主线程收集，故统一切到 IO——避免远程模式下工具里的
             // 同步文件/网络 IO 阻塞主线程。依赖主线程的工具（浏览器）在自身实现内已切回 Main。
             withContext(Dispatchers.IO) {
-                val result = tool.executeWithContext(toolCall.arguments, context)
+                val toolContext = if (tool.name == "Root") {
+                    context.copy(toolPermissionRequestId = toolCall.id)
+                } else {
+                    context
+                }
+                val result = tool.executeWithContext(toolCall.arguments, toolContext)
                 val attachments = if (name == "sendFile" || name == "generateImage") extractAttachments(result) else emptyList()
                 val images = if (result is ToolResult.Success) result.images else emptyList()
                 val transportResult = if (attachments.isNotEmpty()) stripAttachments(result) else result
@@ -2180,8 +2185,11 @@ class StatefulAgentWorkflow @Inject constructor(
                         toolName = tool.name,
                         arguments = JsonObject(arguments)
                     )
+                    if (pluginReviewMaySkipUserApproval(tool.name, review.decision)) {
+                        return PermissionCheckResult(true)
+                    }
                     when (review.decision) {
-                        PermissionReviewDecision.ALLOW -> return PermissionCheckResult(true)
+                        PermissionReviewDecision.ALLOW -> Unit
                         PermissionReviewDecision.DENY -> return PermissionCheckResult(
                             approved = false,
                             denyReason = review.reason ?: appContext.getString(R.string.plugin_review_denied),
@@ -2235,6 +2243,14 @@ internal fun autoApproveSkipsAsk(
     policy: ToolPermissionPolicy,
     eval: ToolPermissionPolicyEngine.EvalResult
 ): Boolean = policy == ToolPermissionPolicy.AUTO_APPROVE && !eval.rulesUnconfirmed
+
+/** Root 和首次建立虚拟屏会话的授权必须来自用户本人；插件只能批准普通 ASK 工具。 */
+internal fun pluginReviewMaySkipUserApproval(
+    toolName: String,
+    decision: PermissionReviewDecision
+): Boolean = decision == PermissionReviewDecision.ALLOW &&
+    toolName != ToolPermissionPolicyEngine.ROOT_TOOL &&
+    toolName != ToolPermissionPolicyEngine.VSCREEN_START_TOOL
 
 /**
  * 执行边界守卫：工具调用参数里某个大块正文字段「整串」就是上下文精简的占位说明时，返回拦截原因。

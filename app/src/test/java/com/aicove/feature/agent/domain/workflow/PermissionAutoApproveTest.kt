@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.workflow
 
+import com.aicove.core.plugin.PermissionReviewDecision
 import com.aicove.feature.agent.domain.permission.ToolPermissionPolicyEngine
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import kotlin.test.Test
@@ -38,6 +39,15 @@ class PermissionAutoApproveTest {
     fun `声明询问的工具从不短路`() {
         assertFalse(autoApproveSkipsAsk(ToolPermissionPolicy.ASK, ask()))
         assertFalse(autoApproveSkipsAsk(ToolPermissionPolicy.ASK, ask(rulesUnconfirmed = true)))
+    }
+
+    @Test
+    fun `Root 插件审核不能替代用户对 ASK 的确认`() {
+        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.ALLOW))
+        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.VSCREEN_START_TOOL, PermissionReviewDecision.ALLOW))
+        assertTrue(pluginReviewMaySkipUserApproval("Bash", PermissionReviewDecision.ALLOW))
+        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.DENY))
+        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.PASS))
     }
 
     @Test
