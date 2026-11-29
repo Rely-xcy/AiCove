@@ -36,7 +36,6 @@ import com.aicove.feature.agent.domain.schedule.WriteLease
 import com.aicove.feature.agent.domain.schedule.WriteLeaseRegistry
 import com.aicove.feature.agent.domain.subagent.InterruptedWorkRecorder
 import com.aicove.feature.agent.domain.provider.RetryErrorKind
-import com.aicove.feature.agent.domain.provider.isEmptyStream
 import com.aicove.feature.agent.domain.provider.toRetryErrorInfo
 import com.aicove.feature.agent.domain.provider.toReasoningCapability
 import com.aicove.feature.agent.domain.provider.reasoningPlanFor
@@ -901,19 +900,6 @@ class StatefulAgentWorkflow @Inject constructor(
                             // 插话留给 flushPendingNotifications 开新轮送达（那时它就是正常的新任务）。
                             if (aiResponse.toolCalls.isNotEmpty()) {
                                 state = state.copy(pendingInterjections = state.pendingInterjections + deliverInterjectionsToState(currentContext.sessionId) { send(it) })
-                            }
-                            // 空流：HTTP 200 但一个字没回、没工具调用、没图片。以前这里直接落 LlmResponse，
-                            // 本轮静默收尾——界面无回应、库里无痕迹，用户只能看到自己那句提问。
-                            // 这里当作一次失败上报，让错误文案走正常失败链路（可见、可落库）。
-                            val emptyStream = aiResponse.isEmptyStream()
-                            if (emptyStream) {
-                                actionQueue.addLast(
-                                    AgentAction.LlmError(
-                                        "LLM 未返回任何内容（服务端返回空响应，可能是上游拒绝或流被截断）"
-                                    )
-                                )
-                                callError = "empty stream"
-                                break@llmAttempt
                             }
                             actionQueue.addLast(
                                 AgentAction.LlmResponse(

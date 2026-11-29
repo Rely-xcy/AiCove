@@ -287,23 +287,6 @@ class AIAgentViewModel @Inject constructor(
 
     private fun setAgentState(sessionId: String, state: AgentUIState) = agentStateStore.set(sessionId, state)
 
-    /**
-     * 失败文案：服务端给了类型码（如拒答/上下文超限）时用本地化说明，
-     * 并附上服务端的具体理由（如果有）；无类型码时直接展示原错误文本。
-     */
-    private fun describeFailure(event: AgentEvent.Failed): String {
-        val localized = when (event.reasonCode) {
-            // Gemini 的 finishReason 全大写，这几种与 Anthropic 的 refusal 同义（内容策略拦截）。
-            "refusal", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII" ->
-                context.getString(R.string.agent_stop_refusal)
-            "model_context_window_exceeded" -> context.getString(R.string.agent_stop_context_exceeded)
-            // 服务端过载：服务商原文（含 CPU 占比）会拼在下面，这里只补一句人能看懂的结论与出路。
-            "server_overloaded" -> context.getString(R.string.agent_stop_server_overloaded)
-            else -> null
-        } ?: return event.error
-        return if (event.error.isBlank()) localized else "$localized\n${event.error}"
-    }
-
     private val messageWindow = ChatMessageWindowState()
 
     /** 聊天记录搜索：命中条数上限、输入防抖、片段上下文宽度、定位时预留的分页余量。 */
@@ -2549,7 +2532,7 @@ class AIAgentViewModel @Inject constructor(
                         setRetryState(sessionId, null)
                         setKeySwitchState(sessionId, null)
                         setCompacting(sessionId, false)
-                        val failureText = describeFailure(event)
+                        val failureText = context.agentFailureText(event.error, event.reasonCode)
                         setAgentState(sessionId, AgentUIState.Error(failureText))
                         // 失败文案同时落库：只放内存状态的话，重开会话就只剩一条孤立提问，
                         // 看起来像「问了没人答」。用无配对 toolCallId 的 TOOL 行承载，

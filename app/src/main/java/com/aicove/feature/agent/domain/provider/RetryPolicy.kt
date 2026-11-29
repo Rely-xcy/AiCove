@@ -216,7 +216,9 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
     "rate_limit_exceeded",
     "rate_limit_error",
     "invalid_image_request",
-    "response_too_large"
+    "response_too_large",
+    // 空流：上游回 200 但一个字没回。同一请求重发多少次都一样，不该白等一整条退避。
+    "empty_response"
 )
 
 /**

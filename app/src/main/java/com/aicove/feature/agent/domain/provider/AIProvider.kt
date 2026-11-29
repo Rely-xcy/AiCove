@@ -63,7 +63,18 @@ data class AIResponse(
  * 本轮静默收尾——界面无回应、库里无痕迹，用户只能看到自己那句提问。
  */
 fun AIResponse.isEmptyStream(): Boolean =
-    content.isBlank() && toolCalls.isEmpty() && images.isEmpty() {
+    content.isBlank() && toolCalls.isEmpty() && images.isEmpty()
+
+/**
+ * 空流不能当正常完成：HTTP 200 但一个字没回时，上层若照旧收尾就会「界面无回应、库里无痕迹」。
+ * 这里改成报错，让失败文案走正常失败链路；挂到 [NON_RETRYABLE_STREAM_CODES] 里，不白重试。
+ */
+internal fun AIResponse.requireContent(): AIResponse {
+    if (isEmptyStream()) {
+        throw StreamApiException("empty_response", "LLM 未返回任何内容（服务端返回空响应，可能是上游拒绝或流被截断）")
+    }
+    return this
+} {
     val isTruncated: Boolean
         get() = stopReason in TRUNCATION_STOP_REASONS
 

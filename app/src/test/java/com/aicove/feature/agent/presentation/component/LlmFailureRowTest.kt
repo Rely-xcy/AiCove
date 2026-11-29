@@ -34,13 +34,13 @@ class LlmFailureRowTest {
     fun failure_row_is_not_grouped_as_ordinary_tool() {
         // 普通工具行会被折进「N 次工具调用」分组默认收起，失败提示不能跟着藏起来。
         val row = failureRow()
-        assertFalse(row.isGroupableToolForTest())
+        assertFalse(row.isGroupableTool())
     }
 
     @Test
     fun failure_row_is_treated_as_system_card_in_turn() {
         // 系统卡片会随轮过程折叠，且不会被选为该轮的「结果」。
-        assertTrue(failureRow().isSystemCardInTurnForTest())
+        assertTrue(failureRow().isSystemCardInTurn())
     }
 
     @Test
@@ -51,7 +51,7 @@ class LlmFailureRowTest {
             content = "ok",
             toolName = "bash"
         )
-        assertTrue(row.isGroupableToolForTest())
-        assertFalse(row.isSystemCardInTurnForTest())
+        assertTrue(row.isGroupableTool())
+        assertFalse(row.isSystemCardInTurn())
     }
 }
