@@ -1,13 +1,14 @@
 name: CI
 
-# push 到 main / fork/release 或对应 PR 时触发：构建 universal debug（单 flavor 冒烟）+ 跑单元测试。
+# push 到 aicove / main / fork/release 或对应 PR 时触发：构建 universal debug（单 flavor 冒烟）+ 跑单元测试。
 # 目的是合入前的兜底门禁，避免编译错误/回归推迟到打 tag 发版当天才暴露。
 # 打 v* tag 的发版构建走 android-release.yml，不在这里。
 on:
   push:
+    # aicove 是本仓主分支，所有日常改动都落在这里，必须守。
     # main 保持对上游干净需要它守；fork/release 出包（Beta）前也需要它守。
     # [temp] root 分支：虚拟屏实验件也要跑 CI（仅 root 分支保留此行）。
-    branches: [ main, fork/release, root ]
+    branches: [ aicove, main, fork/release, root ]
     # 纯文档/资源改动不影响构建产物，跳过 CI 省时间（public 仓库虽不扣额度，但省 11 分钟等待）。
     # 注意：只要本次 push 含任一非忽略路径的改动，CI 仍会触发。
     paths-ignore:
