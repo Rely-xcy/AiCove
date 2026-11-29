@@ -54,27 +54,7 @@ data class AIResponse(
      * 元素带 base64 数据；工作流负责落盘并构造 UI 附件。其他 provider / 模型恒为空。
      */
     val images: List<AgentImage> = emptyList()
-)
-
-/**
- * 本轮模型是否真的什么都没返回：无正文、无工具调用、无图片。
- *
- * 用于区分「模型确实没话可说」与「上游回了个空响应就结束」：后者以前会被当成正常完成，
- * 本轮静默收尾——界面无回应、库里无痕迹，用户只能看到自己那句提问。
- */
-fun AIResponse.isEmptyStream(): Boolean =
-    content.isBlank() && toolCalls.isEmpty() && images.isEmpty()
-
-/**
- * 空流不能当正常完成：HTTP 200 但一个字没回时，上层若照旧收尾就会「界面无回应、库里无痕迹」。
- * 这里改成报错，让失败文案走正常失败链路；挂到 [NON_RETRYABLE_STREAM_CODES] 里，不白重试。
- */
-internal fun AIResponse.requireContent(): AIResponse {
-    if (isEmptyStream()) {
-        throw StreamApiException("empty_response", "LLM 未返回任何内容（服务端返回空响应，可能是上游拒绝或流被截断）")
-    }
-    return this
-} {
+) {
     val isTruncated: Boolean
         get() = stopReason in TRUNCATION_STOP_REASONS
 
@@ -106,6 +86,26 @@ internal fun AIResponse.requireContent(): AIResponse {
             "budget_exceeded"
         )
     }
+}
+
+/**
+ * 本轮模型是否真的什么都没返回：无正文、无工具调用、无图片。
+ *
+ * 用于区分「模型确实没话可说」与「上游回了个空响应就结束」：后者以前会被当成正常完成，
+ * 本轮静默收尾——界面无回应、库里无痕迹，用户只能看到自己那句提问。
+ */
+fun AIResponse.isEmptyStream(): Boolean =
+    content.isBlank() && toolCalls.isEmpty() && images.isEmpty()
+
+/**
+ * 空流不能当正常完成：HTTP 200 但一个字没回时，上层若照旧收尾就会「界面无回应、库里无痕迹」。
+ * 这里改成报错，让失败文案走正常失败链路；empty_response 已在不可重试码里，不白重试。
+ */
+internal fun AIResponse.requireContent(): AIResponse {
+    if (isEmptyStream()) {
+        throw StreamApiException("empty_response", "LLM 未返回任何内容（服务端返回空响应，可能是上游拒绝或流被截断）")
+    }
+    return this
 }
 
 /**
