@@ -90,9 +90,15 @@ class AIAgentViewModelCrossWorkspaceExecutionTest {
                 root.cancel()
                 val finished = withTimeoutOrNull(3_000) { root.join() }
                 if (finished == null) {
-                    // 只报超时无法定位是谁不退：把还活着的子协程名字带出来。
-                    val stuck = root.children.filter { it.isActive }.joinToString("; ") { it.toString() }
-                    throw AssertionError("viewModelScope 未在 3s 内退出，残留协程：$stuck")
+                    // isActive 对「已取消但卡在 NonCancellable 段」的协程会返回 false，
+                    // 所以要用 isCompleted 判断到底谁没结束。
+                    val all = root.children.toList()
+                    val detail = all.joinToString("; ") {
+                        "$it completed=${it.isCompleted} cancelled=${it.isCancelled}"
+                    }
+                    throw AssertionError(
+                        "viewModelScope 未在 3s 内退出：root completed=${root.isCompleted} cancelled=${root.isCancelled}，子协程(${all.size})：$detail"
+                    )
                 }
             }
         }
