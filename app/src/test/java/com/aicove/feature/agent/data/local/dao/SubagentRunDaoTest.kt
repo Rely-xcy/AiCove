@@ -189,10 +189,7 @@ class SubagentRunDaoTest {
         val queued = runs.getBySubSessionId(child.id)!!
         assertEquals(SubagentRunStatus.QUEUED.name, queued.status)
         assertEquals(
-            "follow-up already sent by parent
-
-[Additional message]
-resume from the failure point",
+            "follow-up already sent by parent\n\n[Additional message]\nresume from the failure point",
             queued.initialPrompt
         )
         assertEquals(queued.initialPrompt, runs.claimQueuedPrompt(child.id, 31L))
@@ -224,10 +221,7 @@ resume from the failure point",
         assertEquals(SubagentRunStatus.QUEUED.name, resumed)
         val queued = runs.getBySubSessionId(child.id)!!
         assertEquals(
-            "already-sent follow-up
-
-[Additional message]
-continue after fixing the provider",
+            "already-sent follow-up\n\n[Additional message]\ncontinue after fixing the provider",
             queued.initialPrompt
         )
         assertNull(queued.claimedPrompt)
@@ -306,10 +300,7 @@ continue after fixing the provider",
         assertEquals(SubagentRunStatus.QUEUED.name, continuation.status)
         assertNull("current failed prompt is not restored as runnable", continuation.claimedPrompt)
         assertEquals(
-            "actual pending follow-up
-
-[Additional message]
-new explicit continuation",
+            "actual pending follow-up\n\n[Additional message]\nnew explicit continuation",
             continuation.initialPrompt
         )
         val noPending = session("interrupted-no-pending", PARENT)
