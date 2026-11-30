@@ -43,11 +43,11 @@ class PermissionAutoApproveTest {
 
     @Test
     fun `Root 插件审核不能替代用户对 ASK 的确认`() {
-        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.ALLOW))
-        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.VSCREEN_START_TOOL, PermissionReviewDecision.ALLOW))
+        assertFalse(pluginReviewMaySkipUserApproval("Root", PermissionReviewDecision.ALLOW))
+        assertFalse(pluginReviewMaySkipUserApproval("vscreen_start", PermissionReviewDecision.ALLOW))
         assertTrue(pluginReviewMaySkipUserApproval("Bash", PermissionReviewDecision.ALLOW))
-        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.DENY))
-        assertFalse(pluginReviewMaySkipUserApproval(ToolPermissionPolicyEngine.ROOT_TOOL, PermissionReviewDecision.PASS))
+        assertFalse(pluginReviewMaySkipUserApproval("Root", PermissionReviewDecision.DENY))
+        assertFalse(pluginReviewMaySkipUserApproval("Root", PermissionReviewDecision.PASS))
     }
 
     @Test

@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
@@ -435,7 +436,7 @@ class RetryPolicyTest {
 
         val httpFailure = HttpException(httpErrorBody(503))
         assertEquals(false, isRetriableNetworkError(httpFailure))
-        assertTrue(extractRawErrorBody(httpFailure)?.contains("30000") == true)
+        assertTrue(httpFailure.extractRawErrorBody()?.contains("30000") == true)
 
         for (status in listOf(429, 503)) {
             var httpRequests = 0

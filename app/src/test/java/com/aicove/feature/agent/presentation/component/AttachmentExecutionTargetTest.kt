@@ -14,7 +14,7 @@ import org.junit.Test
 
 class AttachmentExecutionTargetTest {
     @Test
-    fun existingLocalCopyRemainsUsableWithoutRemoteLookup() {
+    fun existingLocalCopyRemainsUsableWithoutRemoteLookup() = runBlocking {
         val local = File.createTempFile("attachment-local", ".txt").apply { writeText("original copy") }
         try {
             assertEquals(LocalFileResolution.Found(local), resolveLocalFile(attachment(local.absolutePath, "target-a")))
@@ -24,7 +24,7 @@ class AttachmentExecutionTargetTest {
     }
 
     @Test
-    fun missingLocalCopyIsNeverReFetchedFromWorkspacePath() {
+    fun missingLocalCopyIsNeverReFetchedFromWorkspacePath() = runBlocking {
         assertEquals(LocalFileResolution.Missing, resolveLocalFile(attachment("/missing/old-copy", "target-a")))
         assertEquals(LocalFileResolution.Missing, resolveLocalFile(attachment("/missing/legacy-copy", null)))
     }
