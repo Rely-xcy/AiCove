@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.workflow
 
-import com.aicove.feature.agent.domain.model.ToolPermissionPolicy
-import com.aicove.feature.agent.domain.permission.PermissionReviewDecision
+import com.aicove.core.plugin.PermissionReviewDecision
+import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.permission.ToolPermissionPolicyEngine
 
 /**
@@ -18,5 +18,5 @@ internal fun pluginReviewMaySkipUserApproval(
     toolName: String,
     decision: PermissionReviewDecision
 ): Boolean = decision == PermissionReviewDecision.ALLOW &&
-    toolName != ToolPermissionPolicyEngine.ROOT_TOOL &&
-    toolName != ToolPermissionPolicyEngine.VSCREEN_START_TOOL
+    toolName != "Root" &&
+    toolName != "vscreen_start"

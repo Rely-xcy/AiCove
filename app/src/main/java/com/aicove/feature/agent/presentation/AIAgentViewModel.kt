@@ -2542,7 +2542,7 @@ class AIAgentViewModel @Inject constructor(
                         setCompacting(sessionId, false)
                         // 仅当 App 不在前台时发 agent 完成通知（避免打扰正在看对话的用户）。
                         if (!isAppInForeground() && agentSoundSettings.isEnabled()) {
-                            showAgentCompletedNotification(modelRequest)
+                            context.showAgentCompletedNotification(modelRequest)
                         }
                     }
                     is AgentEvent.ModeChanged -> {

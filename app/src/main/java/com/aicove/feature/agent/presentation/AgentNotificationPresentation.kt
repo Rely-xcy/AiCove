@@ -9,27 +9,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import com.aicove.MainActivity
 import com.aicove.R
-import com.aicove.feature.agent.domain.tool.PendingToolPermission
-import com.aicove.feature.agent.domain.tool.mode.PlanApprovalRequest
-import com.aicove.feature.agent.domain.tool.question.PendingUserQuestion
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-
-internal fun observeApprovalSessionIds(
-    awaitingPermission: StateFlow<Set<String>>,
-    pendingQuestion: StateFlow<PendingUserQuestion?>,
-    pendingPlan: StateFlow<PlanApprovalRequest?>,
-    scope: CoroutineScope
-): StateFlow<Set<String>> = combine(awaitingPermission, pendingQuestion, pendingPlan) { awaiting, question, plan ->
-    buildSet {
-        addAll(awaiting)
-        question?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-        plan?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-    }
-}.stateIn(scope, SharingStarted.Eagerly, emptySet())
+private const val AGENT_COMPLETE_CHANNEL = "agent_complete"
+private const val AGENT_COMPLETE_NOTIFICATION_ID = 100
+private val TASK_NOTIFICATION_TITLE_REGEX = Regex("<title>([^<]+)</title>")
 
 internal fun Context.agentCompleteNotificationBody(userRequest: String): String {
     if (userRequest.startsWith(BACKGROUND_NOTIFICATION_PREFIX)) {
