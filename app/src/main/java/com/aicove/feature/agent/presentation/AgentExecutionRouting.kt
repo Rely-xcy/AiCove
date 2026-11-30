@@ -9,17 +9,28 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal class AgentExecutionRouting(private val environment: ExecutionEnvironment) {
     private val jobs = mutableMapOf<Job, String?>()
+    private val streamJobs = mutableMapOf<String, Job>()
     private val leases = mutableMapOf<String, ExecutionLease>()
     private val queue = MutableStateFlow<Map<String, List<QueuedRequest>>>(emptyMap())
     val queued = queue.asStateFlow()
 
     /** A lazy job cannot reach even its preparation step until both registries know about it. */
     @Synchronized
-    fun register(job: Job, sessionId: String?, target: ActiveExecutionTarget): Boolean {
+    fun register(
+        job: Job,
+        sessionId: String?,
+        target: ActiveExecutionTarget,
+        exclusiveSession: Boolean = false
+    ): Boolean {
+        if (exclusiveSession && sessionId != null && streamJobs[sessionId]?.isCompleted == false) return false
         val lease = environment.register(target) { job.cancel() } ?: return false
         jobs[job] = sessionId
+        if (exclusiveSession && sessionId != null) streamJobs[sessionId] = job
         job.invokeOnCompletion {
-            synchronized(this) { jobs.remove(job) }
+            synchronized(this) {
+                jobs.remove(job)
+                if (sessionId != null && streamJobs[sessionId] === job) streamJobs.remove(sessionId)
+            }
             lease.close()
         }
         return true

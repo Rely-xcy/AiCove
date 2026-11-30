@@ -1,7 +1,6 @@
 package com.aicove.feature.terminal.domain
 
 import android.content.Context
-import android.content.Intent
 import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.lifecycle.ExecutionBackend
 import com.aicove.core.lifecycle.ExecutionEnvironment
@@ -105,9 +104,6 @@ class TerminalSessionManager @Inject constructor(
     fun tab(id: String): TerminalTab? = _tabs.value.firstOrNull { it.id == id }
 
     /** 是否有后台终端标签仍在运行（用于判断 KeepaliveService 能否停）。 */
-    fun hasBackgroundTabs(): Boolean =
-        _tabs.value.any { it.isBackground && it.runState is RunState.Running }
-
     /** 终端页进入时调用：没有用户标签则建一个交互 shell。幂等；不会把插件标签设为当前。 */
     suspend fun ensureInitialTab() {
         val firstUserTab = _tabs.value.firstOrNull { it.ownerPluginId == null }

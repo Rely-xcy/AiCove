@@ -186,7 +186,6 @@ class AIAgentViewModelCrossWorkspaceExecutionTest {
             generalSettingsRepository = mockk(relaxed = true) {
                 coEvery { startupSessionMode() } returns StartupSessionMode.RECENT_SESSION
             },
-            keepaliveSettings = mockk(relaxed = true),
             subAgentEventBus = SubAgentEventBus(),
             backgroundTaskLifecycleBus = BackgroundTaskLifecycleBus(),
             agentNotificationCenter = mockk(relaxed = true),

@@ -22,20 +22,20 @@
 
 ## 权限与安全
 
-- 明确的只读查询（包括读取其它应用私有目录）可直接执行；Root 写操作和会改变设备状态的命令每次都必须由用户单独确认，不支持「始终允许」。
-- 写入仅限 `/data/local/tmp` 与 Download 下的受控单文件目标；私有应用目录可读，但不是写入暂存区。
-- 项目 / 全局授权规则中的 DENY 优先；AUTO 模式或通用「禁用安全拦截」设置不能免除 Root 写入和状态变更的逐次确认。
-- PLAN（计划）模式下禁止执行 Root 写操作和状态变更。不可逆操作、刷机/分区/格式化/清数据及硬件保护设置始终硬拒。
+- 明确的只读查询（包括读取其它应用私有目录）可直接执行；少量已评估的设备状态变更每次都必须由用户单独确认，不支持「始终允许」。Root shell 文件写入一律硬拒。
+- Root shell 只允许只读诊断与已评估的设备状态变更；所有文件写入均硬拒。私有应用目录只读可查。
+- 项目 / 全局授权规则中的 DENY 优先；AUTO 模式或通用「禁用安全拦截」设置不能放行 Root 文件写或不可逆操作。
+- PLAN（计划）模式下禁止执行 Root 状态变更。文件写入、刷机/分区/格式化/清数据及硬件保护设置始终硬拒。
 
 ### 内置安全闸门（代码级，不靠劝说）
 
-**只读命令可直接执行；已评估的设备状态变更和暂存目录受控写，必须由用户逐次授权后才能执行**，而且**没有解锁参数**——能不能改系统不由 AI 决定：
+**只读命令可直接执行；少量已评估的设备状态变更需用户逐次授权；Root shell 文件写入一律硬拒**，而且**没有解锁参数**：
 
 `dumpsys`、`getprop`、`ls`、`cat`、`ps`、`pidof`、`top`、`df`、`du`、`stat`、`id`、`date`、`uptime`、`uname`、`whoami`、`logcat`、`service`、`input`、`screencap`、`wm`、`settings get`、`pm`（列表/信息类）、`am`、`ip`、`mount`、`free` 等。
 
-为了能真正查日志和报错，另放行只读过滤：`grep`、`head`、`tail`、`wc`、`sort`、`uniq`、`cut`、`tr`、`sed -n`（只认行号/范围 + `p`）、只读 `find`（拒绝 `-delete`/`-exec` 等写谓词）。例如 `logcat -d | grep -i exception`。
+为了能真正查日志和报错，另放行只读过滤：`grep`、`head`、`tail`、`wc`、`sort`（仅允许显式只读短选项；未知选项与输出文件选项会硬拒）、`uniq`、`cut`、`tr`、`sed -n`（只认行号/范围 + `p`）、只读 `find`（拒绝 `-delete`/`-exec` 等写谓词）。例如 `logcat -d | grep -i exception`。
 
-另允许进入逐次授权的受控暂存写：`mkdir`、`cp`、`mv`、`rm`、`chmod`，以及截屏写入。每次授权都只针对提示中显示的那条命令；文件写目标须是 `/data/local/tmp` 或 Download 下的直接子项，目录创建也只允许直接子项，不能写应用私有目录。`cp` 与 `mv` 必须使用 `-n` 不覆盖模式；`cp` 的源可以是普通可读文件。路径含 `..`、通配符、多写目标或歧义 shell 结构会被拒绝；输出重定向也只能写入暂存根下的单个文件或指向 `/dev/null`。
+**Root 不能通过 shell 写文件**，包括重定向、建目录、复制/移动/删除/改权限、`sort -o`、`uniq` 文件输出和 `screencap` 文件输出。原因是 shell 校验只能看到路径字符串，无法可靠确认符号链接、挂载别名最终指向哪里。需要复制、保存日志或截图时，请改用容器文件工具、专用截图能力，或由你在容器终端手动执行。
 
 白名单外的命令（包括改系统设置、装/卸/清应用、`service call`、`reboot` 等）会被直接拒绝，工具会回复原因并建议「让用户自己在终端执行」。另外，即使命令在白名单内，也会再过一道硬拦截：
 
@@ -45,12 +45,11 @@
 | 刷机、分区、格式化 | `fastboot …`、`mkfs.ext4 …`、`parted …` |
 | 直接写块设备 | `dd … of=/dev/block/…` |
 | 向系统分区写入 | `echo x > /system/…`、`cp x /system/…` |
-| 重定向到非暂存目录 | `ls > /data/system/out.txt` |
-| 暂存目录外的写 | `rm /sdcard/other/x`、`cp a /sdcard/other/b` |
+| Root shell 文件写入（任何路径都拒绝） | `ls > /data/system/out.txt`、`cp -n /data/anr/traces.txt /sdcard/Download/traces.txt`、`screencap -p /sdcard/Download/shot.png`、`logcat -d > /data/local/tmp/log.txt` |
 | 进刷机 / 恢复模式、清数据 | `reboot bootloader/edl/recovery`、`MASTER_CLEAR` |
 | 命令拼接 / 管道进 shell | `rm -rf $(echo /system)`、`… \| sh`、`eval …` |
 
-简单说：**AI 用 root 可以看、测，以及在 `/data/local/tmp` 和 `Download` 内整理/搬运文件；不能改系统分区、装/卸应用、改系统设置、刷机或清数据**。真正需要这些操作时，请你自己在终端里执行。
+简单说：**AI 用 root 可以进行只读诊断、少量已评估的状态变更和虚拟屏测试；不能通过 Root shell 写文件**。保存日志、复制或删除文件请用容器文件工具或由你在容器终端手动操作；不能改系统分区、装/卸应用、刷机或清数据。
 
 ## 使用示例
 
@@ -58,8 +57,8 @@
 
 - 「用 root 看一下现在有几块显示屏」（`dumpsys display`）
 - 「模拟按一下返回键」（`input keyevent KEYCODE_BACK`）
-- 「截一张当前屏幕」（`screencap -p /sdcard/Download/shot.png`，会弹出单次授权）
+- 「查看当前屏幕」（使用应用的专用截图能力；Root shell 保存截图已禁用）
 - 「把崩溃日志里带 Exception 的行找出来」（`logcat -d | grep -i exception`）
-- 「把 ANR 日志复制到 Download 再发我」（`cp -n /data/anr/traces.txt /sdcard/Download/traces.txt`，不覆盖已有文件并弹出单次授权）
+- 「读一下 ANR 日志」可用只读 Root 查看；要复制文件请在容器终端操作
 
 虚拟屏功能（在你看不见的屏幕上自动测试 app）也依赖这条 root 通道，见[软件权限](/guide/app-permissions)里的〈虚拟屏 root 通道〉。

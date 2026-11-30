@@ -121,6 +121,9 @@ internal val DiffRemoveText: Color
 internal const val DIFF_COLLAPSE_THRESHOLD = 20
 internal const val TOOL_SECTION_LINE_LIMIT = 200
 
+internal fun shouldReserveExpandedLiveOutputHeight(expanded: Boolean, running: Boolean): Boolean =
+    expanded && running
+
 /** 工具「指令 / 结果」展开窗口的最大高度：超出后在窗口内滚动，不再无限撑高。 */
 private val ToolSectionMaxHeight = 320.dp
 
@@ -334,10 +337,17 @@ internal fun ToolMessageBody(
                         Spacer(Modifier.height(Spacing.sm))
                         ToolSection(label = stringResource(R.string.tool_instruction), content = argsFull)
                     }
-                    if (hasLiveOutput) {
-                        val truncated = remember(liveOutput) { liveOutput.takeLastLines(TOOL_SECTION_LINE_LIMIT) }
+                    if (effectiveExpanded) {
+                        val truncated = remember(liveOutput) {
+                            liveOutput.orEmpty().takeLastLines(TOOL_SECTION_LINE_LIMIT)
+                        }
                         Spacer(Modifier.height(Spacing.sm))
-                        ToolSection(label = stringResource(R.string.tool_result), content = truncated, live = true)
+                        ToolSection(
+                            label = stringResource(R.string.tool_result),
+                            content = truncated,
+                            live = true,
+                            reserveHeight = shouldReserveExpandedLiveOutputHeight(effectiveExpanded, running)
+                        )
                     }
                 }
             }
@@ -717,7 +727,12 @@ internal fun ToolCallGroupHeader(
 
 /** 展开区的一段带小标题的内容块（如「指令」「结果」）：弱底等宽小面板，超出限高后在窗口内滚动。 */
 @Composable
-internal fun ToolSection(label: String, content: String, live: Boolean = false) {
+internal fun ToolSection(
+    label: String,
+    content: String,
+    live: Boolean = false,
+    reserveHeight: Boolean = false
+) {
     Text(
         text = label,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -749,7 +764,7 @@ internal fun ToolSection(label: String, content: String, live: Boolean = false) 
     Box {
         ChatMonoPanel(
             modifier = Modifier
-                .heightIn(max = ToolSectionMaxHeight)
+                .then(if (reserveHeight) Modifier.height(ToolSectionMaxHeight) else Modifier.heightIn(max = ToolSectionMaxHeight))
                 .nestedScroll(rememberBoundNestedScrollConnection(scrollState))
                 .verticalScroll(scrollState)
         ) {

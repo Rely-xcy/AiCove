@@ -197,21 +197,50 @@ class CheckpointManagerSessionIsolationTest {
     }
 
     @Test
-    fun restoreDeletesCreatedFileEvenIfLaterModified() = runBlocking {
-        // 已知局限的显式记录：CREATE 快照拍摄时文件还不存在，因此没记下内容指纹，
-        // 无法判断快照之后是否有人往里写过东西——当前实现一律删除。
-        // 这个用例把现状钉住：将来若补上「首次写入后记指纹」，本用例应当改成断言 skipped。
+    fun restoreKeepsCreatedFileThatHasNoSessionFingerprint() = runBlocking {
         val path = File(workspace, "created.txt").absolutePath
         val cpA = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
         manager.beforeFileModified("sessionA", path)
         fileAccess.writeFile(path, "A 新建的内容", overwrite = true)
-        fileAccess.writeFile(path, "别人又改了", overwrite = true)
+        fileAccess.writeFile(path, "后来被其他写入修改", overwrite = true)
 
         val result = manager.restoreCodeToCheckpoint("sessionA", cpA.id, target)
 
-        assertEquals("按现状：新建的文件照旧删除", 1, result.restored)
+        assertEquals(0, result.restored)
+        assertEquals(listOf(path), result.skipped)
+        assertTrue(File(path).exists())
+        assertEquals("后来被其他写入修改", File(path).readText())
+    }
+
+    @Test
+    fun restoreDeletesCreatedFileOnlyWhenCurrentSessionFingerprintMatches() = runBlocking {
+        val path = File(workspace, "created-matching.txt").absolutePath
+        val checkpoint = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        manager.beforeFileModified("sessionA", path)
+        fileAccess.writeFile(path, "A 新建的内容", overwrite = true)
+        versions.record("sessionA", path, sha256Fingerprint("A 新建的内容".toByteArray()))
+
+        val result = manager.restoreCodeToCheckpoint("sessionA", checkpoint.id, target)
+
+        assertEquals(1, result.restored)
         assertTrue(result.skipped.isEmpty())
         assertFalse(File(path).exists())
+    }
+
+    @Test
+    fun restoreKeepsModifyTargetWhenCurrentFingerprintCannotBeRead() = runBlocking {
+        val path = File(workspace, "fingerprint-fails.txt").apply { writeText("snapshot") }.absolutePath
+        val checkpoint = manager.createCheckpoint("sessionA", "msgA", "A 的请求", target)
+        manager.beforeFileModified("sessionA", path)
+        fileAccess.writeFile(path, "new content", overwrite = true)
+        versions.record("sessionA", path, sha256Fingerprint("new content".toByteArray()))
+        fileAccess.failFingerprint = true
+
+        val result = manager.restoreCodeToCheckpoint("sessionA", checkpoint.id, target)
+
+        assertEquals(0, result.restored)
+        assertEquals(listOf(path), result.skipped)
+        assertEquals("new content", File(path).readText())
     }
 
     @Test
@@ -502,6 +531,7 @@ class CheckpointManagerSessionIsolationTest {
         var fingerprintCalls = 0
         var existsCalls = 0
         var failReadBytes = false
+        var failFingerprint = false
         var writeCalls = 0
         var deleteCalls = 0
         var onAccess: () -> Unit = {}
@@ -539,6 +569,7 @@ class CheckpointManagerSessionIsolationTest {
         override fun fingerprint(path: String): String? {
             onAccess()
             fingerprintCalls++
+            if (failFingerprint) throw java.io.IOException("模拟指纹读取失败")
             val file = File(path)
             if (!file.isFile) return null
             return sha256Fingerprint(file.readBytes())

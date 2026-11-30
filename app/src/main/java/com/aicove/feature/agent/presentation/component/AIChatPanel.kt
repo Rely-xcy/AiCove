@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -112,15 +113,11 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import java.io.File
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 
 /**
@@ -853,6 +850,8 @@ fun AIChatPanel(
     val subAgentCards by viewModel.subAgentCards.collectAsStateWithLifecycle()
 
     val currentSessionId by viewModel.currentSessionId.collectAsStateWithLifecycle()
+    val activeTargetState = workspaceViewModel?.activeExecutionTarget?.collectAsStateWithLifecycle()
+    val activeTarget = activeTargetState?.value
     val interruptedTurn by viewModel.currentSessionInterruptedTurn.collectAsStateWithLifecycle()
     val showInterruptedTurn = interruptedTurn?.let {
         it.sessionId == currentSessionId && it.status == "INTERRUPTED"
@@ -955,13 +954,9 @@ fun AIChatPanel(
     LaunchedEffect(inputText) {
         if (inputText == "/") viewModel.refreshSlashCommands()
     }
-    var pendingAttachments by remember { mutableStateOf<List<PendingUploadAttachment>>(emptyList()) }
-    var uploadingCount by remember { mutableStateOf(0) }
-    // 进行中的上传任务：供「取消上传」入口取消。取消会经 runInterruptible 打断阻塞的 SFTP 写循环。
-    var uploadJob by remember { mutableStateOf<Job?>(null) }
-    // 附件上传串行化：连续两次选取时两次上传会并发跑，槽位判断与 pendingAttachments 的读-改-写
-    // 必须同处一个临界区，否则按同一份旧计数各自放行（超发）并在写回时互相覆盖（先选附件预览丢失）。
-    val attachmentUploadMutex = remember { Mutex() }
+    val attachmentOwnerKey = remember(currentSessionId, activeTarget?.identity?.key) {
+        AttachmentOwnerKey(currentSessionId, activeTarget?.identity?.key)
+    }
     var messageForMenu by remember { mutableStateOf<AgentUIMessage?>(null) }
     var editingMessage by remember { mutableStateOf<AgentUIMessage?>(null) }
     var queuedEditing by remember { mutableStateOf<QueuedRequest?>(null) }
@@ -1017,6 +1012,16 @@ fun AIChatPanel(
     val liveToolOutputs = remember(runningTool) { runningTool.associate { it.messageId to it.text } }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val attachmentController = remember(context, scope, viewModel.fileAccess, workspaceViewModel) {
+        PendingAttachmentController(context, scope, { uri, images -> copyUriToWorkspace(context, uri, viewModel.fileAccess, includeImageData = images) }) { target, block ->
+            checkNotNull(workspaceViewModel).withExecutionTarget(target, block)
+        }
+    }
+    val pendingAttachments = attachmentController.attachments(attachmentOwnerKey)
+    val uploadingCount = attachmentController.uploadingCount(attachmentOwnerKey)
+    DisposableEffect(attachmentOwnerKey, attachmentController) {
+        onDispose { attachmentController.cancelOwner(attachmentOwnerKey) }
+    }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     val isBusy = agentState.isBusy
@@ -1037,23 +1042,21 @@ fun AIChatPanel(
         }
     }
     SideEffect { turnKeyHistory.putAll(stableTurnKeys) }
-    val activeTurnKey = if (agentState !is AgentUIState.Streaming) {
-        null
+    // Preparing 和 Streaming 都是忙碌态；若只检查 Streaming，准备请求期间尾部有忙碌提示，
+    // 但本轮折叠头会误显示「已完成」。展开旧轮时列表增长会把尾部提示推离视口。
+    val fallbackRunningUserMessageId = if (agentState is AgentUIState.Streaming) {
+        messages.lastOrNull {
+            it.role == MessageRole.USER && !it.isBackgroundNotification && !it.isCompactionMarker
+        }?.id
     } else {
-        // 定位用运行时真值：本轮轮首用户行 id（VM 在本轮用户行落库时登记，见 AIAgentViewModel 的
-        // currentSessionRunningTurnAnchorId）。不能按「最后一条用户消息」定位；插话不渲染
-        //（splitChatTurns 已剔除），本就不参与候选。
-        val anchorId = runningTurnAnchorId
-        if (anchorId != null) {
-            // 锚点行不在已加载窗口内（分页把它翻出去了）时也要认出「正在跑的那轮」：直接按 id
-            // 构造轮 key，否则该轮被当成已完成轮，折叠头 running=false，用户看到永不变化的死行。
-            stableTurnKeys[anchorId] ?: turnKeyOf(anchorId)
-        } else {
-            // 没有锚点（自动触发轮次、后台通知轮次）时退回旧判据：最后一条普通用户消息。
-            messages.lastOrNull { it.role == MessageRole.USER && !it.isBackgroundNotification && !it.isCompactionMarker }
-                ?.let { message -> stableTurnKeys[message.id] ?: turnKeyOf(message.id) }
-        }
+        null
     }
+    val activeTurnKey = activeTurnKeyForState(
+        isBusy = agentState.isBusy,
+        runningTurnAnchorId = runningTurnAnchorId,
+        fallbackUserMessageId = fallbackRunningUserMessageId,
+        stableTurnKeys = stableTurnKeys
+    )
     // 运行中的那一轮默认展开，收工后默认收起——收起会一次性移除几十个顶层 item。
     // 用户正翻历史时这么干，LazyColumn 只能按索引保位，视口就跟着跳走；因此离开底部期间
     // 把刚跑完的那一轮按「手动展开」挂住，回到底部再恢复默认收起。
@@ -1333,69 +1336,21 @@ fun AIChatPanel(
     }
 
     fun removePendingAttachment(index: Int) {
-        pendingAttachments = pendingAttachments.filterIndexed { i, _ -> i != index }
+        attachmentController.remove(attachmentOwnerKey, index)
     }
 
     fun handlePickedAttachments(uris: List<Uri>, images: Boolean) {
         if (uris.isEmpty()) return
-        if (projectRoot.isBlank()) {
+        val target = activeTarget
+        if (target == null || projectRoot.isBlank() || target.identity.workspacePath != projectRoot) {
             Toast.makeText(context, emptyWorkspaceMessage(context), Toast.LENGTH_SHORT).show()
             return
         }
-        uploadJob = scope.launch {
-            var successCount = 0
-            var skipped = 0
-            val failures = mutableListOf<String>()
-            // 槽位判断、截断与写回在同一临界区：锁外判断会让两次选取读到同一份旧计数各自放行，
-            // 上传结果又都是「读 pendingAttachments → 追加 → 写回」，并发时互相覆盖。
-            val started = attachmentUploadMutex.withLock {
-                if (!hasAttachmentSlots(pendingAttachments.size)) {
-                    false
-                } else {
-                    val selected = selectedAttachments(uris, pendingAttachments.size)
-                    skipped = uris.size - selected.size
-                    uploadingCount = selected.size
-                    try {
-                        selected.forEach { uri ->
-                            runCatching {
-                                copyUriToWorkspace(context, uri, viewModel.fileAccess, includeImageData = images)
-                            }.onSuccess { uploaded ->
-                                pendingAttachments = pendingAttachments + uploaded.toPendingAttachment()
-                                successCount += 1
-                            }.onFailure { error ->
-                                // 取消不是失败：原样上抛，否则会被计成失败项并继续后续文件，取消等于没生效。
-                                if (error is CancellationException) throw error
-                                failures += (error.message ?: uploadFallbackError(context))
-                            }
-                        }
-                    } finally {
-                        uploadingCount = 0
-                    }
-                    true
-                }
-            }
-            // Toast 放在锁外，避免持锁期间做与临界区无关的事。
-            if (!started) {
-                Toast.makeText(context, maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS), Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            // 结果提示：全失败展示首个错误；有文件被上限截断或上传失败时用 partial 文案；全成功用 success 文案。
-            when {
-                successCount == 0 && failures.isNotEmpty() ->
-                    Toast.makeText(context, failures.first(), Toast.LENGTH_LONG).show()
-                skipped > 0 || failures.isNotEmpty() ->
-                    Toast.makeText(context, partialUploadMessage(context, successCount), Toast.LENGTH_LONG).show()
-                else ->
-                    Toast.makeText(context, uploadSuccessMessage(context, successCount), Toast.LENGTH_SHORT).show()
-            }
-        }
+        attachmentController.upload(attachmentOwnerKey, target, uris, images)
     }
 
     fun cancelUpload() {
-        // 只有确实有上传在跑时才提示：横条的退场动画期间按钮仍可点，重复点不该再弹一次。
-        val job = uploadJob
-        if (job != null && job.isActive) {
-            job.cancel()
+        if (attachmentController.cancel(attachmentOwnerKey)) {
             Toast.makeText(
                 context,
                 context.getString(R.string.chat_attachment_upload_cancelled),
@@ -1809,8 +1764,17 @@ fun AIChatPanel(
         }.collect { calibrateToAnchor() }
     }
 
-    val sendMessage: () -> Unit = {
+    val sendMessage: () -> Unit = sendMessage@{
         val text = inputText.trim()
+        val sendTarget = activeTarget
+        if (pendingAttachments.isNotEmpty() && (
+                sendTarget == null || attachmentOwnerKey.executionTargetKey != sendTarget.identity.key ||
+                    pendingAttachments.any { it.executionTargetKey != sendTarget.identity.key }
+            )
+        ) {
+            Toast.makeText(context, R.string.chat_attachment_target_changed, Toast.LENGTH_SHORT).show()
+            return@sendMessage
+        }
         if (text.isNotEmpty() || pendingAttachments.isNotEmpty()) {
             val attachments = pendingAttachments
             val modelSupportsVision = activeModelMetadata?.supportsVision == true
@@ -1823,7 +1787,7 @@ fun AIChatPanel(
             val clientMessageId = UUID.randomUUID().toString()
             // 统一走队列：AI 忙时入队（等本轮结束后自动发送下一条），空闲时直接发送。
             // 斜杠命令在 ViewModel 内（agent workflow 之前）分流执行，无需在此区分。
-            viewModel.enqueueAgentRequest(
+            val accepted = viewModel.enqueueAgentRequest(
                 request = text,
                 modelRequest = modelRequest,
                 currentFile = currentFile,
@@ -1831,10 +1795,13 @@ fun AIChatPanel(
                 projectRoot = projectRoot,
                 inputImages = images,
                 inputAttachments = agentAttachments,
+                targetSessionId = currentSessionId,
+                executionTarget = sendTarget,
                 clientMessageId = clientMessageId
             )
+            if (!accepted) return@sendMessage
             viewModel.clearInputDraft()
-            pendingAttachments = emptyList()
+            attachmentController.clear(attachmentOwnerKey)
             followBottom = true
             scope.launch {
                 kotlinx.coroutines.delay(0)
@@ -1871,15 +1838,12 @@ fun AIChatPanel(
         }
     }
 
-    // 展开/收起一条 item（工具卡片、工具分组头）之后**不做任何主动滚动**：就地展开、就地收起，
-    // 视口一动不动；只暂停贴底跟随（用户滚回底部时由 isAtBottom 监测自动恢复）。
-    //
-    // 从前这里会按「让 item 底部露出安全区」重定位视口，还带一条「item 完全不可见就 scrollToItem」
-    // 的兜底；卡片比一屏高时前者算出的目标被夹到 0，后者干脆把 item 顶到视口顶——两条路径都会让
-    // 被点的那一行整条跳到顶部（概率性出现，取决于点的那一刻布局稳定到哪一帧）。这个跳动比
-    // 「展开后底部被输入框挡一点」难接受得多，整段重定位逻辑去掉。
-    // 记忆化：这个 lambda 会作为 item 渲染依赖传下去，每次重组新建会让整表依赖失效。
-    val onToolItemToggled: () -> Unit = remember { { followBottom = false } }
+    val restoreExpansionAnchor = rememberExpansionAnchorRestorer(
+        listState, chatItems, isBuildingAsyncChatItems, pointerDown, userScrollGesture
+    )
+    val onToolItemToggled: () -> Unit = remember(restoreExpansionAnchor) {
+        { restoreExpansionAnchor(); followBottom = false }
+    }
 
     // 顶部快到头时加载更多历史。绝不能把 firstVisibleItemIndex 作为组合期读取的 effect key：
     // fling 中 index 每跨一个 item 就变一次，会让整个 AIChatPanel 大函数随之重组、连带全部可见
@@ -1946,14 +1910,14 @@ fun AIChatPanel(
     }
     val imageViewerState = rememberImageViewerState()
     val viewerDecodeSpec = rememberViewerDecodeSpec()
-    val chatImageLoad = remember(viewModel.fileAccess, viewerDecodeSpec) {
-        chatImageLoader(viewModel.fileAccess, viewerDecodeSpec.maxEdge, viewerDecodeSpec.maxPixels)
+    val chatImageLoad = remember(viewerDecodeSpec) {
+        chatImageLoader(viewerDecodeSpec.maxEdge, viewerDecodeSpec.maxPixels)
     }
 
     // 文件卡片点击用系统 app 打开：重取/拷贝需要在 IO 线程跑（远程模式要下载），故由这里注入协程。
     val attachmentOpener = remember(viewModel.fileAccess, context) {
         AttachmentOpener { attachment ->
-            scope.launch { openSentAttachment(context, attachment, viewModel.fileAccess) }
+            scope.launch { openSentAttachment(context, attachment) }
         }
     }
 
@@ -2184,7 +2148,7 @@ fun AIChatPanel(
                             }
                         }
                     }
-                    if (isBuildingAsyncChatItems) {
+                    if (shouldShowChatItemsBuildIndicator(isBuildingAsyncChatItems, chatItems.size)) {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.Center).size(24.dp),
                             strokeWidth = 2.dp,
@@ -2497,7 +2461,7 @@ fun AIChatPanel(
                 val targetMsg = messages.find { it.id == targetId } ?: return@let
                 RewindOptionsBottomSheet(viewModel, currentSessionId ?: return@let, targetId, targetMsg.content) { text, attachments ->
                     viewModel.updateInputDraft(text)
-                    pendingAttachments = attachments.map { it.toPendingAttachment() }
+                    attachmentController.replace(attachmentOwnerKey, attachments.map { it.toPendingAttachment() })
                 }
             }
 

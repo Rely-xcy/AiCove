@@ -29,7 +29,13 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.Runs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,6 +45,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -103,9 +110,13 @@ class TaskToolModelBindingTest {
     /** 最近一次交给 newSubSessionEntity 的绑定，断言点。 */
     private var boundProviderId: String? = null
     private var boundModel: String? = null
+    private var eventConsumerScope: CoroutineScope? = null
 
     @Before
     fun stubStrings() {
+        eventConsumerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { scope ->
+            scope.launch { bus.events.collect { } }
+        }
         every { appContext.getString(any()) } answers { labelOf(firstArg()) }
         every { appContext.getString(any(), *anyVararg()) } answers {
             val template = labelOf(firstArg())
@@ -114,6 +125,12 @@ class TaskToolModelBindingTest {
             }
             String.format(Locale.ROOT, template, *values.toTypedArray())
         }
+    }
+
+    @After
+    fun stopEventConsumer() {
+        eventConsumerScope?.cancel()
+        eventConsumerScope = null
     }
 
     // ------------------------------------------------------------ 同名模型

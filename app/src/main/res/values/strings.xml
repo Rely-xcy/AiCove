@@ -129,7 +129,6 @@
     <string name="tool_root_permission_details">将以设备 root（uid 0）身份执行上方命令。\n超时：%1$d 秒</string>
     <string name="tool_root_permission_impact_read_only">影响：只读取信息，不修改设备状态或文件。</string>
     <string name="tool_root_permission_impact_state_change">影响：会改变设备运行状态；本次需单独确认。</string>
-    <string name="tool_root_permission_impact_staging_write">影响：会写入暂存目标；本次需单独确认，不会记忆授权。</string>
     <string name="tool_root_permission_impact_hard_deny">影响：安全闸门将拒绝此命令。</string>
     <string name="permission_vscreen_start_title">确认创建虚拟屏</string>
     <string name="permission_vscreen_start_summary">在虚拟屏上启动 %1$s</string>
@@ -340,8 +339,8 @@
     <string name="agent_complete_notification_background_multi_body">%1$d 个后台任务已完成</string>
     <string name="notification_channel_terminal_service">终端服务</string>
     <string name="notification_channel_terminal_service_desc">后台终端任务通知</string>
-    <string name="notification_keepalive_persistent_sessions">后台保活 · 终端任务: %1$d</string>
-    <string name="notification_keepalive_running_sessions">运行中的终端任务: %1$d</string>
+    <string name="notification_keepalive_persistent_sessions">后台保活 · 活动任务（含 AI、终端和 SSH）: %1$d</string>
+    <string name="notification_keepalive_running_sessions">活动任务（含 AI、终端和 SSH）: %1$d</string>
     <string name="notification_keepalive_enabled">后台保活已开启</string>
     <string name="notification_channel_agent_complete">Agent 完成通知</string>
     <string name="notification_channel_agent_complete_desc">Agent 在后台完成任务时弹出的通知</string>
@@ -354,7 +353,7 @@
     <string name="notification_approval_multi_title">%1$d 个任务等待确认</string>
     <string name="notification_approval_needed">需要审批</string>
     <string name="notification_approval_label_permission">需要授权</string>
-    <string name="notification_approval_plugin_root_request">插件 Root 请求</string>
+    <string name="notification_approval_plugin_device_request">插件设备操作请求</string>
     <string name="notification_approval_label_question">需要回答</string>
     <string name="notification_approval_label_plan">等待计划审批</string>
     <string name="notification_approval_action_allow">允许</string>
@@ -852,7 +851,7 @@
     <string name="chat_perm_deny">拒绝</string>
     <string name="chat_perm_always_allow">始终允许</string>
     <string name="chat_perm_session_label">会话「%1$s」</string>
-    <string name="permission_plugin_root_operation">插件请求的 Root 操作</string>
+    <string name="permission_plugin_device_operation">插件请求的设备操作</string>
     <string name="chat_perm_remember_failed">未能记住这次授权：项目级授权规则没有写入磁盘（工作区未就绪或写入失败）。本次调用已放行，但下次仍会重新询问。工具：%1$s</string>
     <!-- 授权弹窗：某一层授权规则读不到时的标题与单次放行说明（见 ToolPermissionPolicyEngine.unconfirmedRulesAsk） -->
     <string name="permission_rules_unconfirmed_project_title">项目授权规则暂不可用</string>

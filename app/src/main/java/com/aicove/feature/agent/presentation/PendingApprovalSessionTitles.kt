@@ -24,7 +24,7 @@ internal fun observePendingToolPermissionSessionTitle(
         ?: childSessions.values.asSequence().flatten().firstOrNull { it.id == sessionId }?.title
     title?.takeIf { it.isNotBlank() }
         ?: if (request?.origin == PendingToolPermission.ORIGIN_HOST_APPROVAL) {
-            context.getString(R.string.permission_plugin_root_operation)
+            context.getString(R.string.permission_plugin_device_operation)
         } else {
             ""
         }

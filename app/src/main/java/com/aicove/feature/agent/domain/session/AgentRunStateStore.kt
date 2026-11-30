@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 会话当前或最近一轮 AI 运行的快照；[running] 为 false 时 [status] 是终态。 */
@@ -48,11 +49,26 @@ sealed interface AgentRunEvent {
 @Singleton
 class AgentRunStateStore @Inject constructor() {
 
+    private val coldStartRecoveryMutex = Mutex()
+    private var coldStartRecoveryComplete = false
+
     private val _states = MutableStateFlow<Map<String, AgentRunSnapshot>>(emptyMap())
     val states: StateFlow<Map<String, AgentRunSnapshot>> = _states.asStateFlow()
 
     private val _events = MutableSharedFlow<AgentRunEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<AgentRunEvent> = _events.asSharedFlow()
+
+    /** ViewModel may be recreated while this process still owns live jobs; recover persisted runs only once per process. */
+    suspend fun recoverColdStartOnce(recovery: suspend () -> Unit) {
+        coldStartRecoveryMutex.lock()
+        try {
+            if (coldStartRecoveryComplete) return
+            recovery()
+            coldStartRecoveryComplete = true
+        } finally {
+            coldStartRecoveryMutex.unlock()
+        }
+    }
 
     fun started(sessionId: String) {
         val now = System.currentTimeMillis()

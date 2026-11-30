@@ -1,12 +1,12 @@
 package com.aicove.feature.agent.presentation.component
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.ui.ImageSource
 import com.aicove.core.ui.ImageViewerRequest
 import com.aicove.core.ui.decodeSampledBitmap
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.presentation.AgentAttachment
-import com.aicove.feature.workspace.domain.FileAccessProvider
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +20,29 @@ private const val TAG = "ChatImageLoader"
  * [ImageSource.ContainerPath] 经 [FileAccessProvider.copyToLocal] 落到宿主文件 —— 本地 PRoot 模式
  * 只是路径映射、不产生拷贝；远程 SSH 模式会把文件 base64 拉回来写进临时文件。
  */
+internal suspend fun copyTargetBoundImageSource(
+    source: ImageSource.ContainerPath,
+    activeTarget: ActiveExecutionTarget?,
+    copyToLocal: suspend (ActiveExecutionTarget, String) -> File?
+): File? {
+    val expected = source.expectedTargetKey ?: return null
+    val target = activeTarget?.takeIf { it.identity.key == expected } ?: return null
+    return copyToLocal(target, source.path)
+}
+
+internal fun isMarkdownContainerImageAllowed(): Boolean = false
+
+internal fun imageSourceLogLabel(source: ImageSource): String = when (source) {
+    is ImageSource.LocalFile -> "local-file"
+    is ImageSource.ContainerPath -> "container-path"
+    is ImageSource.Base64 -> "base64"
+}
+
 internal fun chatImageLoader(
-    fileAccess: FileAccessProvider,
     maxEdge: Int,
-    maxPixels: Long
+    maxPixels: Long,
+    activeTarget: () -> ActiveExecutionTarget? = { null },
+    copyToLocal: suspend (ActiveExecutionTarget, String) -> File? = { _, _ -> null }
 ): suspend (ImageSource) -> ImageBitmap? = { source ->
     withContext(Dispatchers.IO) {
         try {
@@ -32,13 +51,14 @@ internal fun chatImageLoader(
                     decodeExistingFile(File(source.path), maxEdge, maxPixels)
 
                 is ImageSource.ContainerPath ->
-                    decodeExistingFile(fileAccess.copyToLocal(source.path), maxEdge, maxPixels)
+                    copyTargetBoundImageSource(source, activeTarget(), copyToLocal)
+                        ?.let { decodeExistingFile(it, maxEdge, maxPixels) }
 
                 is ImageSource.Base64 ->
                     decodeSampledBitmap(Base64.getDecoder().decode(source.data), maxEdge, maxPixels)
             }
         } catch (e: Exception) {
-            FileLogger.w(TAG, "图片加载失败: $source", e)
+            FileLogger.w(TAG, "图片加载失败 source=${imageSourceLogLabel(source)}", e)
             null
         }
     }
@@ -64,15 +84,11 @@ internal fun PendingUploadAttachment.toViewerRequest(): ImageViewerRequest = Ima
 )
 
 /**
- * 已发送附件的查看请求。
- *
- * 带上 `containerPath` 兜底：远程模式下 `sendFile` 记的 `localPath` 来自 `createTempFile` +
- * `deleteOnExit`，进程重启或缓存被清掉后文件就没了，这时得能退回容器路径重新拉一次。
+ * 已发送附件的查看请求。历史附件没有本地副本时不从当前工作区按容器路径重新解析。
  */
 internal fun AgentAttachment.toViewerRequest(): ImageViewerRequest = ImageViewerRequest(
     sources = listOfNotNull(
-        localPath.takeIf { it.isNotBlank() }?.let { ImageSource.LocalFile(it) },
-        containerPath.takeIf { it.isNotBlank() }?.let { ImageSource.ContainerPath(it) }
+        localPath.takeIf { it.isNotBlank() }?.let { ImageSource.LocalFile(it) }
     ),
     title = fileName
 )
@@ -84,6 +100,6 @@ internal fun AgentAttachment.toViewerRequest(): ImageViewerRequest = ImageViewer
  * 退而取路径末段的文件名当标题。
  */
 internal fun markdownViewerRequest(link: String): ImageViewerRequest = ImageViewerRequest(
-    sources = listOf(ImageSource.ContainerPath(link)),
+    sources = emptyList(),
     title = link.trimEnd('/').substringAfterLast('/')
 )

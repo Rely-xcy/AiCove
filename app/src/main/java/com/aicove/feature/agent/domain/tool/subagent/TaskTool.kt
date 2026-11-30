@@ -472,7 +472,8 @@ class TaskTool @Inject constructor(
                     )
                 )
 
-                eventBus.emitReserved(
+                pendingReserve--
+                eventBus.emitReservedDurably(
                     SubAgentEvent(
                         subSessionId = subSessionId,
                         parentSessionId = parentSessionId,
@@ -480,7 +481,6 @@ class TaskTool @Inject constructor(
                         executionTarget = target
                     )
                 )
-                pendingReserve--
                 FileLogger.i(TAG, "子代理已创建: session=$subSessionId parent=$parentSessionId agent=${definition?.name ?: "-"}")
 
                 // 与 capabilitySummary 同口径：定义钉死 mode: plan 时即便父会话是 BUILD，
@@ -681,7 +681,7 @@ class TaskTool @Inject constructor(
             now = System.currentTimeMillis()
         ) ?: return targetUnavailable()
         if (nextState == SubagentRunStatus.QUEUED.name) {
-            eventBus.emitWake(
+            eventBus.emitWakeDurably(
                 SubAgentEvent(
                     subSessionId = subSessionId,
                     parentSessionId = parentSessionId,
@@ -750,7 +750,7 @@ class TaskTool @Inject constructor(
 
         if (subagentRunDao.getBySubSessionId(subSessionId)?.acceptsCommandFrom(target) != true) return targetUnavailable()
         subagentRunDao.markCancelled(subSessionId)
-        eventBus.emit(
+        eventBus.emitDurably(
             SubAgentEvent(
                 subSessionId = subSessionId,
                 parentSessionId = context.sessionId!!,
@@ -782,7 +782,7 @@ class TaskTool @Inject constructor(
         if (eventBus.activeSubSessionIds.value.contains(subSessionId)) {
             // 用 DELETED 而非 STOPPED：会话马上被删库，收集方须清运行时状态而不是走停止收尾，
             // 否则取消中的 job 会对着已删除的会话补送通知（白烧一轮 LLM、落孤儿消息）。
-            eventBus.emit(
+            eventBus.emitDurably(
                 SubAgentEvent(
                     subSessionId = subSessionId,
                     parentSessionId = context.sessionId!!,

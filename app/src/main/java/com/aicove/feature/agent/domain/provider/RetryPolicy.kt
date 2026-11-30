@@ -215,6 +215,7 @@ private val NON_RETRYABLE_STREAM_CODES = setOf(
     "insufficient_quota",
     "rate_limit_exceeded",
     "rate_limit_error",
+    "30000",
     "invalid_image_request",
     "response_too_large",
     // 空流：上游回 200 但一个字没回。同一请求重发多少次都一样，不该白等一整条退避。
@@ -230,6 +231,31 @@ private val NON_RETRYABLE_MESSAGES = listOf(
     "could not be verified",
     "encrypted content could not be decrypted"
 )
+
+private val NON_RETRYABLE_ERROR_CODE_PATTERN = Regex(
+    """\bcode\b\s*['"]?\s*[:=]\s*['"]?30000\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun Throwable.matchesNonRetryableProviderCode(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < MAX_CAUSE_DEPTH) {
+        if (current is StreamApiException && current.code?.trim()?.equals("30000", ignoreCase = true) == true) return true
+        if (current.message?.let(NON_RETRYABLE_ERROR_CODE_PATTERN::containsMatchIn) == true) return true
+        if (current is HttpException) {
+            val body = runCatching {
+                current.response()?.raw()?.peekBody(MAX_ERROR_CODE_BODY_BYTES)?.string()
+            }.getOrNull()
+            if (body?.let(NON_RETRYABLE_ERROR_CODE_PATTERN::containsMatchIn) == true) return true
+        }
+        current = current.cause
+        depth++
+    }
+    return false
+}
+
+private const val MAX_ERROR_CODE_BODY_BYTES = 64L * 1024L
 
 private fun Throwable.matchesNonRetryableMessage(): Boolean {
     var current: Throwable? = this
@@ -253,6 +279,7 @@ private fun Throwable.matchesNonRetryableMessage(): Boolean {
  */
 fun isRetriableNetworkError(t: Throwable): Boolean {
     if (t is CancellationException) return false
+    if (t.matchesNonRetryableProviderCode()) return false
     if (isRateLimitError(t)) return false
     if (t.matchesNonRetryableMessage()) return false
 
@@ -503,12 +530,12 @@ suspend fun <T> retryStaircase(
         } catch (e: Throwable) {
             coroutineContext.ensureActive()
             if (!isRetriableNetworkError(e)) {
-                if (onKeyFailure?.invoke(e, true) == true) {
+                if (!e.matchesNonRetryableProviderCode() && onKeyFailure?.invoke(e, true) == true) {
                     attempt = 0
                     continue
                 }
-                // 无 Key 可切（单 Key）时的限流退避重试：429 是瞬时限流，等待后重试优于直接失败
-                if (!isRateLimitError(e)) throw e
+                // 仅对真正的瞬时限流做退避；确定性 provider code 即使伴随 HTTP 429 也不重发。
+                if (!isRateLimitError(e) || e.matchesNonRetryableProviderCode()) throw e
             }
             if (attempt >= maxRetries) throw e
             val wait = retryDelayMillis(attempt, e)
@@ -551,12 +578,12 @@ suspend fun streamWithStaircaseRetry(
         } catch (e: Throwable) {
             coroutineContext.ensureActive()
             if (!isRetriableNetworkError(e)) {
-                if (onKeyFailure?.invoke(e, !receivedContent) == true) {
+                if (!e.matchesNonRetryableProviderCode() && onKeyFailure?.invoke(e, !receivedContent) == true) {
                     attempt = 0
                     continue
                 }
-                // 限流且尚未吐字、又无 Key 可切（单 Key）→ 退避重试；已吐字不重发，保持原行为
-                if (!(isRateLimitError(e) && !receivedContent)) throw e
+                // 仅对真正的瞬时限流重试；确定性 provider code 不因 HTTP 429 而重发。
+                if (!(isRateLimitError(e) && !receivedContent && !e.matchesNonRetryableProviderCode())) throw e
             }
             if (attempt >= maxRetries) throw e
             val wait = retryDelayMillis(attempt, e)

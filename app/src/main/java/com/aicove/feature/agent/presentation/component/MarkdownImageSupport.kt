@@ -54,7 +54,7 @@ internal class MarkdownImageTransformer(
 
     @Composable
     override fun transform(link: String): ImageData? {
-        if (!isLocalPath(link)) return null
+        if (!isLocalPath(link) || !isMarkdownContainerImageAllowed()) return null
         val painter by produceState<Painter?>(initialValue = null, key1 = link) {
             value = withContext(Dispatchers.IO) { decode(link) }
         }

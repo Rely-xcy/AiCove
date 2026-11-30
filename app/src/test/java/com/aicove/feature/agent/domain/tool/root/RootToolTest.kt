@@ -24,7 +24,6 @@ class RootToolTest {
         every { getString(R.string.tool_root_permission_details, *anyVararg()) } returns "超时：30 秒"
         every { getString(R.string.tool_root_permission_impact_read_only) } returns "只读"
         every { getString(R.string.tool_root_permission_impact_state_change) } returns "改变设备运行状态"
-        every { getString(R.string.tool_root_permission_impact_staging_write) } returns "受控暂存写"
         every { getString(R.string.tool_root_permission_impact_hard_deny) } returns "硬拒绝"
     }
 

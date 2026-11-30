@@ -2,7 +2,10 @@ package com.aicove.feature.agent.domain.provider
 
 import com.aicove.feature.agent.domain.model.AgentImage
 import com.aicove.feature.agent.domain.tool.ToolCall
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +42,24 @@ class EmptyStreamTest {
     fun generated_images_make_it_non_empty() {
         val image = AgentImage(mimeType = "image/png", base64Data = "AAAA")
         assertFalse(AIResponse(content = "", images = listOf(image)).isEmptyStream())
+    }
+
+    @Test
+    fun requireContent_rejects_empty_response_with_non_retryable_code() {
+        val error = assertThrows(StreamApiException::class.java) {
+            AIResponse(content = "  ").requireContent()
+        }
+
+        assertEquals("empty_response", error.code)
+        assertFalse(isRetriableNetworkError(error))
+    }
+
+    @Test
+    fun requireContent_preserves_empty_refusal_and_truncation_responses() {
+        val refusal = AIResponse(content = "", stopReason = "refusal")
+        val truncated = AIResponse(content = "", stopReason = "length")
+
+        assertSame(refusal, refusal.requireContent())
+        assertSame(truncated, truncated.requireContent())
     }
 }

@@ -1,6 +1,7 @@
 package com.aicove.feature.agent.presentation.component
 
 import com.aicove.feature.agent.presentation.AgentUIMessage
+import com.aicove.feature.agent.presentation.AgentUIState
 import com.aicove.feature.agent.presentation.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +72,54 @@ class ChatScrollFollowPolicyTest {
             },
         )
         assertTrue("非异步列表必须即时采用最新构建结果", synchronousBuildCalled)
+    }
+
+    @Test
+    fun `准备态和流式态都标记活跃轮次`() {
+        val keys = mapOf("user-current" to "turn:user-current")
+        assertEquals(
+            "turn:user-current",
+            activeTurnKeyForState(AgentUIState.Preparing().isBusy, "user-current", null, keys)
+        )
+        assertEquals(
+            "turn:user-current",
+            activeTurnKeyForState(AgentUIState.Streaming.isBusy, "user-current", null, keys)
+        )
+        assertEquals(null, activeTurnKeyForState(AgentUIState.Result.isBusy, "user-current", null, keys))
+        assertEquals(null, activeTurnKeyForState(AgentUIState.Preparing().isBusy, null, null, keys))
+        assertEquals(
+            "turn:user-current",
+            activeTurnKeyForState(AgentUIState.Streaming.isBusy, null, "user-current", keys)
+        )
+    }
+
+    @Test
+    fun `工具展开后按可见 item key 和像素偏移恢复锚点`() {
+        val collapsedKeys = listOf("toolgroup:t1", "answer", "__active__")
+        val expandedKeys = listOf("toolgroup:t1", "tool-1", "tool-2", "answer", "__active__")
+
+        assertEquals(3, resolveExpansionAnchorIndex(expandedKeys, "answer"))
+        assertEquals(null, resolveExpansionAnchorIndex(expandedKeys, "removed"))
+        assertEquals(-24, expansionAnchorScrollOffset(24))
+        assertTrue(canRestoreExpansionAnchor(4, 3, setOf("answer"), "answer"))
+        assertFalse(canRestoreExpansionAnchor(4, 4, setOf("answer"), "answer"))
+        assertFalse(canRestoreExpansionAnchor(4, 3, setOf("toolgroup:t1"), "answer"))
+        assertEquals(1, resolveExpansionAnchorIndex(collapsedKeys, "answer"))
+    }
+
+    @Test
+    fun `工具输出内层惯性可交给聊天列表继续滚动`() {
+        assertEquals(
+            androidx.compose.ui.unit.Velocity.Zero,
+            flingVelocityConsumedAtInnerBoundary()
+        )
+    }
+
+    @Test
+    fun `已有列表重建期间不覆盖聊天内容`() {
+        assertTrue(shouldShowChatItemsBuildIndicator(isBuilding = true, visibleItemCount = 0))
+        assertFalse(shouldShowChatItemsBuildIndicator(isBuilding = true, visibleItemCount = 1))
+        assertFalse(shouldShowChatItemsBuildIndicator(isBuilding = false, visibleItemCount = 0))
     }
 
     @Test

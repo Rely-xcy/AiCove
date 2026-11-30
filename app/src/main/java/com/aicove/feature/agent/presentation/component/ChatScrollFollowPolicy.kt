@@ -6,8 +6,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -89,6 +93,91 @@ internal data class ChatItemsScrollState(
     val items: List<ChatRenderItem>,
     val isBuilding: Boolean,
 )
+
+internal fun shouldShowChatItemsBuildIndicator(isBuilding: Boolean, visibleItemCount: Int): Boolean =
+    isBuilding && visibleItemCount == 0
+
+internal fun isCurrentChatItemsLayout(layoutItemCount: Int, chatItemCount: Int): Boolean =
+    layoutItemCount == chatItemCount + 1
+
+internal fun resolveExpansionAnchorIndex(keys: List<String>, anchorKey: String): Int? =
+    keys.indexOf(anchorKey).takeIf { it >= 0 }
+
+internal fun expansionAnchorScrollOffset(itemOffset: Int): Int = -itemOffset
+
+internal fun canRestoreExpansionAnchor(
+    layoutItemCount: Int,
+    chatItemCount: Int,
+    currentKeys: Set<String>,
+    anchorKey: String
+): Boolean = isCurrentChatItemsLayout(layoutItemCount, chatItemCount) && anchorKey in currentKeys
+
+private data class ChatExpansionAnchor(val visibleItems: List<Pair<String, Int>>)
+
+@Composable
+internal fun rememberExpansionAnchorRestorer(
+    listState: LazyListState,
+    chatItems: List<ChatRenderItem>,
+    isBuilding: Boolean,
+    pointerDown: Boolean,
+    userScrollGesture: Boolean,
+): () -> Unit {
+    var anchor by remember(listState) { mutableStateOf<ChatExpansionAnchor?>(null) }
+    var request by remember(listState) { mutableStateOf(0) }
+    LaunchedEffect(listState, chatItems, anchor, request, isBuilding, pointerDown, userScrollGesture) {
+        val pending = anchor ?: return@LaunchedEffect
+        val keys = (chatItems.map { it.key } + ACTIVE_CHAT_TAIL_KEY)
+        val currentKeys = keys.toSet()
+        val target = pending.visibleItems.firstNotNullOfOrNull { (key, offset) ->
+            resolveExpansionAnchorIndex(keys, key)?.let { index -> index to offset }
+        } ?: run {
+            anchor = null
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            !pointerDown && !isBuilding && canRestoreExpansionAnchor(
+                layoutItemCount = listState.layoutInfo.totalItemsCount,
+                chatItemCount = chatItems.size,
+                currentKeys = currentKeys,
+                anchorKey = target.first.let(keys::get)
+            )
+        }.first { it }
+        if (userScrollGesture || listState.isScrollInProgress) {
+            anchor = null
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        if (pointerDown || userScrollGesture || listState.isScrollInProgress) {
+            anchor = null
+            return@LaunchedEffect
+        }
+        listState.scrollToItem(target.first, expansionAnchorScrollOffset(target.second))
+        if (anchor == pending) anchor = null
+    }
+    return remember(listState) {
+        {
+            val visible = listState.layoutInfo.visibleItemsInfo
+                .map { it.key.toString() to it.offset }
+            if (visible.isNotEmpty()) {
+                anchor = ChatExpansionAnchor(visible)
+                request++
+            }
+        }
+    }
+}
+
+private const val ACTIVE_CHAT_TAIL_KEY = "__active__"
+
+internal fun activeTurnKeyForState(
+    isBusy: Boolean,
+    runningTurnAnchorId: String?,
+    fallbackUserMessageId: String?,
+    stableTurnKeys: Map<String, String>
+): String? {
+    if (!isBusy) return null
+    val anchorId = runningTurnAnchorId ?: fallbackUserMessageId ?: return null
+    return stableTurnKeys[anchorId] ?: turnKeyOf(anchorId)
+}
 
 private class ChatItemsScrollSnapshot(
     val sessionId: String?,

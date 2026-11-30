@@ -280,8 +280,10 @@ internal fun ChatMonoPanel(
     }
 }
 
+internal fun flingVelocityConsumedAtInnerBoundary(): Velocity = Velocity.Zero
+
 /**
- * 手指拖动允许在边界接力外层；松手后的惯性不得越过内层窗口。
+ * 内层滚动到边界后把拖动与松手惯性都交给外层 LazyColumn，避免工具输出展开后每次滑动都被内层截停。
  * 内层为 LazyColumn（如思考展开窗口）时用无参重载——该行为不依赖具体滚动状态。
  */
 @Composable
@@ -312,7 +314,7 @@ internal fun rememberBoundNestedScrollConnection(scrollState: ScrollState): Nest
             ): Offset = if (source == NestedScrollSource.SideEffect) Offset(0f, available.y) else Offset.Zero
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                Velocity(0f, available.y)
+                flingVelocityConsumedAtInnerBoundary()
         }
     }
 }

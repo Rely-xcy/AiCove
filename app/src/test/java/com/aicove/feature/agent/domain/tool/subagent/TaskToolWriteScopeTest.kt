@@ -25,7 +25,10 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.Runs
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -120,6 +123,7 @@ class TaskToolWriteScopeTest {
 
     @Test
     fun create_singleTaskReadsWriteScopeFromArgs() = runBlocking {
+        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { bus.events.collect { } }
         stubHappyDeps(listOf("sub-1"))
 
         val result = tool.executeWithContext(
@@ -148,10 +152,12 @@ class TaskToolWriteScopeTest {
                 }
             )
         }
+        eventCollector.cancel()
     }
 
     @Test
     fun create_batchTasksReadWriteScopePerElement() = runBlocking {
+        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { bus.events.collect { } }
         stubHappyDeps(listOf("sub-1", "sub-2"))
 
         val tasks = JsonArray(
@@ -176,6 +182,7 @@ class TaskToolWriteScopeTest {
         assertEquals(2, data["count"]!!.jsonPrimitive.content.toInt())
         assertEquals(listOf("app/src/a"), registry.leasesOf("sub-1").map { it.pattern })
         assertEquals(listOf("app/src/b"), registry.leasesOf("sub-2").map { it.pattern })
+        eventCollector.cancel()
     }
 
     // ------------------------------------------------------------ 冲突
@@ -249,6 +256,7 @@ class TaskToolWriteScopeTest {
 
     @Test
     fun create_handsOverOverlappingParentScopeToChild() = runBlocking {
+        val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) { bus.events.collect { } }
         stubHappyDeps(listOf("sub-1"))
         assertTrue(
             "父会话预置租约不应冲突",
@@ -267,6 +275,7 @@ class TaskToolWriteScopeTest {
         assertTrue("父会话自己的范围应放行子代理，实际：$result", result is ToolResult.Success)
         assertTrue("重叠部分应从父会话转交给子代理", registry.leasesOf(PARENT).isEmpty())
         assertEquals(listOf("app/src/main/A.kt"), registry.leasesOf("sub-1").map { it.pattern })
+        eventCollector.cancel()
     }
 
     // ------------------------------------------------------------ 辅助

@@ -9,8 +9,15 @@ import com.aicove.feature.agent.domain.session.SessionUseCase
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.tool.subagent.MessageParentTool
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -22,6 +29,7 @@ import org.junit.Test
  * 活跃子代理集合的维护语义：并发槽位靠它计数，只要有一条路径忘了交回槽位，
  * 用户就会在没有任何子代理运行时被告知「已达上限」，直到进程重启。
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SubAgentEventBusTest {
 
     private val target = ActiveExecutionTarget(ExecutionTargetIdentity("local-a", "/ws/a", ExecutionBackend.LOCAL), 1L)
@@ -116,6 +124,7 @@ class SubAgentEventBusTest {
             id = "sub-1", title = "child", createdAt = 1L, updatedAt = 1L, parentId = "parent"
         )
         val bus = mockk<SubAgentEventBus>(relaxed = true)
+        coEvery { bus.emitDurably(any()) } returns true
         val tool = MessageParentTool(sessions, bus)
         val args = mapOf("message" to JsonPrimitive("progress"))
         val context = AgentContext(null, null, target.identity.workspacePath, null, sessionId = "sub-1")
@@ -126,8 +135,8 @@ class SubAgentEventBusTest {
 
         val sent = tool.executeWithContext(args, context.copy(executionTarget = target))
         assertTrue(sent is ToolResult.Success)
-        verify(exactly = 1) {
-            bus.emit(SubAgentEvent("sub-1", "parent", SubAgentEventType.MESSAGE_FROM_SUB, "progress", target))
+        coVerify(exactly = 1) {
+            bus.emitDurably(SubAgentEvent("sub-1", "parent", SubAgentEventType.MESSAGE_FROM_SUB, "progress", target))
         }
     }
 
@@ -202,6 +211,56 @@ class SubAgentEventBusTest {
             SubAgentEvent("sub-0", "parent", SubAgentEventType.SPAWNED, executionTarget = target)
         ))
         assertEquals(SubAgentEventBus.MAX_RUNNING, bus.activeCount)
+    }
+
+    @Test
+    fun droppedBestEffortSpawnReleasesItsSlot() {
+        val bus = SubAgentEventBus()
+        repeat(65) { index ->
+            bus.emit(SubAgentEvent("message-$index", "parent", SubAgentEventType.MESSAGE_FROM_SUB, "payload"))
+        }
+        assertFalse(bus.emitWake(SubAgentEvent("child", "parent", SubAgentEventType.SPAWNED, executionTarget = target)))
+        assertFalse("A dropped spawn must not reserve capacity", "child" in bus.activeSubSessionIds.value)
+        assertEquals(0, bus.activeCount)
+    }
+
+    @Test
+    fun durableReservedSpawnWaitsForBufferSpaceInsteadOfDroppingWake() = runTest {
+        val bus = SubAgentEventBus()
+        val releaseConsumer = CompletableDeferred<Unit>()
+        val received = mutableListOf<SubAgentEvent>()
+        val collector = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            bus.events.collect { event ->
+                received += event
+                if (received.size == 1) releaseConsumer.await()
+            }
+        }
+        repeat(65) { index ->
+            bus.emit(
+                SubAgentEvent(
+                    subSessionId = "message-$index",
+                    parentSessionId = "parent",
+                    type = SubAgentEventType.MESSAGE_FROM_PARENT,
+                    executionTarget = target
+                )
+            )
+        }
+        assertTrue(bus.tryReserveSlots(1))
+
+        val wake = SubAgentEvent("durable-child", "parent", SubAgentEventType.SPAWNED, executionTarget = target)
+        val emission = async { bus.emitReservedDurably(wake) }
+        runCurrent()
+
+        assertTrue("The persisted child slot is registered while its wake waits for backpressure", "durable-child" in bus.activeSubSessionIds.value)
+        assertTrue("The reliable wake must wait rather than be dropped", emission.isActive)
+
+        releaseConsumer.complete(Unit)
+        emission.await()
+        runCurrent()
+
+        assertTrue(received.any { it == wake })
+        assertEquals(1, bus.activeCount)
+        collector.cancel()
     }
 
     @Test

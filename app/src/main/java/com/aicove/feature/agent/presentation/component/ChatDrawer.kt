@@ -157,7 +157,7 @@ fun ChatDrawerContent(
     clipboard: BrowseClipboard? = null,
     pasteConflict: Pair<String, String>? = null,
     onToggleExpand: (String) -> Unit,
-    onOpenFile: (String) -> Unit,
+    onOpenFile: (String, String?) -> Unit,
     onRefreshBrowse: () -> Unit,
     onCreateFile: (String, String) -> Unit,
     onCreateFolder: (String, String) -> Unit,
@@ -920,7 +920,7 @@ private fun FileBrowserTab(
     fileOpPaths: Set<String>,
     clipboard: BrowseClipboard?,
     onToggleExpand: (String) -> Unit,
-    onOpenFile: (String) -> Unit,
+    onOpenFile: (String, String?) -> Unit,
     onRefresh: () -> Unit,
     onCreateFile: (String, String) -> Unit,
     onCreateFolder: (String, String) -> Unit,
@@ -1008,7 +1008,7 @@ private fun FileBrowserTab(
                                 busy = node.path in fileOpPaths,
                                 onClick = {
                                     if (node.entry.isDirectory) onToggleExpand(node.path)
-                                    else onOpenFile(node.path)
+                                    else onOpenFile(node.path, state.targetKey)
                                 },
                                 onLongClick = { menuNode = node },
                                 modifier = Modifier.animateItem(

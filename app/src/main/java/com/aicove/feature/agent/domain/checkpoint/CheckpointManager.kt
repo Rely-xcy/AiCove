@@ -273,10 +273,14 @@ class CheckpointManager @Inject constructor(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        FileLogger.w(TAG, "无法计算当前指纹，按未知版本放行: $displayPath", e)
+                        FileLogger.w(TAG, "无法计算当前指纹，保留当前文件: $displayPath", e)
                         null
                     }
                     val knownFp = versions.get(sessionId, displayPath)
+                    if (currentFp == null && fileAccess.exists(snapshot.filePath)) {
+                        skipped += displayPath
+                        continue
+                    }
                     if (currentFp != null && knownFp != null && currentFp != knownFp) {
                         FileLogger.w(TAG, "还原跳过（存在本会话未见过的改动）: $displayPath")
                         skipped += displayPath
@@ -293,12 +297,21 @@ class CheckpointManager @Inject constructor(
                     restoredFileCount++
                     FileLogger.i(TAG, "还原覆盖: cp=${cp.id} path=$displayPath")
                 } else if (snapshot.changeType == "CREATE") {
-                    // 创建快照意味着「这个文件是本会话新建的」，因此常规回滚就是把它删掉。
-                    //
-                    // 已知局限：CREATE 快照的 [CheckpointFileSnapshotEntity.fingerprint] 必然是 null
-                    // （拍摄时文件还不存在），所以**无法**判断快照之后是否有人往这个文件里写过东西，
-                    // 这里一律删除。要覆盖该场景需要在文件首次写入后补记一次指纹，属后续工作。
                     if (fileAccess.exists(snapshot.filePath)) {
+                        val currentFp = try {
+                            fileAccess.fingerprint(snapshot.filePath)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            FileLogger.w(TAG, "无法计算新建文件的当前指纹，保留文件: $displayPath", e)
+                            null
+                        }
+                        val knownFp = versions.get(sessionId, displayPath)
+                        if (currentFp == null || knownFp == null || currentFp != knownFp) {
+                            skipped += displayPath
+                            FileLogger.w(TAG, "还原跳过（新建文件内容未被本会话确认）: $displayPath")
+                            continue
+                        }
                         fileLock.withLock(displayPath) {
                             fileAccess.delete(snapshot.filePath)
                         }

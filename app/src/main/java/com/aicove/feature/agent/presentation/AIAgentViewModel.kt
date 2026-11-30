@@ -1,24 +1,17 @@
 package com.aicove.feature.agent.presentation
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.PowerManager
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.aicove.MainActivity
 import com.aicove.R
-import com.aicove.core.util.FileLogger
 import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.core.lifecycle.ExecutionTargetUnavailableException
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleBus
 import com.aicove.core.lifecycle.BackgroundTaskLifecycleEvent
+import com.aicove.core.util.FileLogger
 import com.aicove.core.util.toUserMessage
 import com.aicove.core.util.formatCostUsd
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
@@ -45,7 +38,6 @@ import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
 import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.aicove.feature.settings.data.repository.ExecutionMode
 import com.aicove.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicove.feature.settings.data.repository.KeepaliveSettingsRepository
 import com.aicove.feature.settings.data.repository.LiveNotificationSettingsRepository
 import com.aicove.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import com.aicove.feature.settings.data.repository.ModelReasoningEffortRepository
@@ -91,6 +83,7 @@ import com.aicove.feature.agent.domain.workflow.CompactionProgress
 import java.io.File
 import com.aicove.feature.agent.domain.workflow.ContextUsage
 import com.aicove.feature.agent.domain.workflow.ContextUsageHolder
+import com.aicove.feature.agent.domain.tool.HostDeviceApprovalPolicy
 import com.aicove.feature.agent.domain.tool.PendingToolPermission
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.ToolRegistry
@@ -129,6 +122,7 @@ import com.aicove.feature.agent.presentation.component.toolRunningLabelRes
 import com.aicove.feature.agent.presentation.component.formatTokenCount
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -199,7 +193,6 @@ class AIAgentViewModel @Inject constructor(
     private val containerSettingsRepository: ContainerSettingsRepository,
     private val containerOsDetector: ContainerOsDetector,
     private val generalSettingsRepository: GeneralSettingsRepository,
-    private val keepaliveSettings: KeepaliveSettingsRepository,
     private val liveNotificationSettings: LiveNotificationSettingsRepository,
     private val agentLiveNotificationManager: AgentLiveNotificationManager,
     private val approvalNotificationSettings: ApprovalNotificationSettingsRepository,
@@ -240,6 +233,7 @@ class AIAgentViewModel @Inject constructor(
     private val rewind = ChatRewindCoordinator(agentDatabase, agentMessageDao, chatSessionDao, checkpointDao, checkpointManager, executionEnvironment)
     private var rewindingSession: String? = null
     private val stopAllMutex = Mutex()
+    private val coldStartRecovery = CompletableDeferred<Unit>()
     @Volatile private var stopAllGeneration = 0L
     private val subagentRunCoordinator = SubagentRunCoordinator(
         lazy(agentDatabase::subagentRunDao), chatSessionDao, subAgentEventBus, executionEnvironment
@@ -587,14 +581,13 @@ class AIAgentViewModel @Inject constructor(
      * 当前容器根节点的显示名与图标来源：名称取当前 profile，系统类型取已检测缓存，[FileTreeRoot.Container.remote] 看其执行模式。
      */
     private val browseScope = combine(
-        _currentWorkspace,
-        containerSettingsRepository.activeProfileFlow,
-        containerOsDetector.osMap
-    ) { workspace, profile, osMap ->
-        Triple(workspace, profile.id, profile.mode) to FileTreeRoot.Container(
-            label = profile.name,
-            osId = osMap[profile.id],
-            remote = profile.mode == ExecutionMode.REMOTE_SSH
+        _currentWorkspace, containerSettingsRepository.activeProfileFlow, containerOsDetector.osMap,
+        executionEnvironment.activeTarget
+    ) { workspace, profile, osMap, target ->
+        Triple(
+            Triple(workspace, profile.id, profile.mode),
+            FileTreeRoot.Container(profile.name, osMap[profile.id], profile.mode == ExecutionMode.REMOTE_SSH),
+            target?.identity?.key
         )
     }
 
@@ -605,7 +598,7 @@ class AIAgentViewModel @Inject constructor(
      * 监听工作区根与所有已展开目录：任一发生变动（不限 AI，终端与其它 App 同样算）或手动刷新都会重建树。
      * 只监听展开中的目录、不递归整棵树，避免大仓库开出大量 inotify 句柄。
      */
-    val browseState: StateFlow<FileBrowseState> = browseScope.flatMapLatest { (_, root) ->
+    val browseState: StateFlow<FileBrowseState> = browseScope.flatMapLatest { (_, root, targetKey) ->
         val loader = BrowseTreeLoader(
             WorkspacePathMapper.CONTAINER_ROOT, fileAccess::listFiles, fileAccess::exists, fileAccess::readFile
         )
@@ -624,7 +617,7 @@ class AIAgentViewModel @Inject constructor(
             flow {
                 // 首次产出前由 stateIn 初值 Loading 占位；后续展开/折叠/刷新不再回到 Loading，
                 // StateFlow 保留上一份 Success 直到新树就绪，避免闪加载动画与滚动位置丢失。
-                var previous: FileBrowseState = loader.build(expanded, root)
+                var previous: FileBrowseState = loader.build(expanded, root, targetKey)
                 emit(previous)
                 triggers.collect { reload ->
                     val last = previous
@@ -634,7 +627,7 @@ class AIAgentViewModel @Inject constructor(
                         emit(last.copy(refreshing = true))
                     }
                     loader.invalidate(reload.path)
-                    previous = loader.build(expanded, root)
+                    previous = loader.build(expanded, root, targetKey)
                     emit(previous)
                 }
             }.flowOn(Dispatchers.IO)
@@ -881,7 +874,6 @@ class AIAgentViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ChatMessagesState(null, emptyList(), loaded = false))
 
-
     private val _runningTools = MutableStateFlow<Map<String, Map<String, RunningToolOutput>>>(emptyMap())
     val runningTool: StateFlow<List<RunningToolOutput>> = _currentSessionId
         .flatMapLatest { id ->
@@ -1040,36 +1032,21 @@ class AIAgentViewModel @Inject constructor(
 
     val pendingToolPermission = toolPermissionManager.pendingRequest
 
-    /** 当前展示的授权弹窗所属会话标题（多会话并行时供弹窗标注归属）。 */
-    val pendingToolPermissionSessionTitle: StateFlow<String> = combine(
+    val pendingToolPermissionSessionTitle: StateFlow<String> = observePendingToolPermissionSessionTitle(
         toolPermissionManager.pendingRequest,
         sessions,
-        subSessionsByParent
-    ) { req, roots, subs ->
-        val sid = req?.sessionId.orEmpty()
-        if (sid.isBlank()) return@combine ""
-        val title = roots.firstOrNull { it.id == sid }?.title
-            ?: subs.values.asSequence().flatten().firstOrNull { it.id == sid }?.title
-        title?.takeIf { it.isNotBlank() }
-            ?: if (req?.origin == PendingToolPermission.ORIGIN_HOST_APPROVAL) {
-                context.getString(R.string.permission_plugin_root_operation)
-            } else {
-                ""
-            }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+        subSessionsByParent,
+        context,
+        viewModelScope
+    )
 
     /** 当前展示的计划审批面板所属会话标题（多会话并行时供面板标注归属，避免批错会话）。 */
-    val pendingPlanApprovalSessionTitle: StateFlow<String> = combine(
+    val pendingPlanApprovalSessionTitle: StateFlow<String> = observePendingPlanApprovalSessionTitle(
         planApprovalManager.pendingApproval,
         sessions,
-        subSessionsByParent
-    ) { req, roots, subs ->
-        val sid = req?.sessionId.orEmpty()
-        if (sid.isBlank()) return@combine ""
-        val title = roots.firstOrNull { it.id == sid }?.title
-            ?: subs.values.asSequence().flatten().firstOrNull { it.id == sid }?.title
-        title.orEmpty()
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+        subSessionsByParent,
+        viewModelScope
+    )
 
     /** 正在等待用户授权的会话 id 集合，供侧边栏会话行点亮橙色指示灯。 */
     val awaitingPermissionSessionIds: StateFlow<Set<String>> = toolPermissionManager.awaitingSessionIds
@@ -1110,11 +1087,8 @@ class AIAgentViewModel @Inject constructor(
     private val _triggeredSkills = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     val triggeredSkills: StateFlow<Map<String, List<String>>> = _triggeredSkills.asStateFlow()
 
-    val currentSessionRunningTurnAnchorId: StateFlow<String?> = _currentSessionId
-        .flatMapLatest { id ->
-            if (id == null) flowOf<String?>(null) else _runningTurnAnchorIds.map { it[id] }
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val currentSessionRunningTurnAnchorId: StateFlow<String?> =
+        sessionScopedState(_currentSessionId, _runningTurnAnchorIds, viewModelScope)
 
     /**
      * 最近一次「承载可见正文或有思考」的助手行（每会话一条）在库里的主键；该会话尚无此类行时为无条目。
@@ -1133,28 +1107,19 @@ class AIAgentViewModel @Inject constructor(
      * 仅在「停止全部」与「删除会话」时随 [currentSessionRunningTurnAnchorId] 一并清理该会话条目。
      */
     private val _pendingAssistantRowIds = MutableStateFlow<Map<String, String>>(emptyMap())
-    val currentSessionPendingAssistantRowId: StateFlow<String?> = _currentSessionId
-        .flatMapLatest { id ->
-            if (id == null) flowOf<String?>(null) else _pendingAssistantRowIds.map { it[id] }
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val currentSessionPendingAssistantRowId: StateFlow<String?> =
+        sessionScopedState(_currentSessionId, _pendingAssistantRowIds, viewModelScope)
 
     internal val pendingUserMessages = PendingUserMessageStore()
 
     val pendingPlanApproval: StateFlow<PlanApprovalRequest?> = planApprovalManager.pendingApproval
 
-    /** 当前正阻塞等待用户审批的会话 id 集合（工具授权 / 提问 / 退出计划审批）。 */
-    val approvalSessionIds: StateFlow<Set<String>> = combine(
+    val approvalSessionIds: StateFlow<Set<String>> = observeApprovalSessionIds(
         awaitingPermissionSessionIds,
         askUserQuestionManager.pendingQuestion,
-        planApprovalManager.pendingApproval
-    ) { awaiting, question, plan ->
-        buildSet {
-            addAll(awaiting)
-            question?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-            plan?.sessionId?.takeIf { it.isNotBlank() }?.let { add(it) }
-        }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+        planApprovalManager.pendingApproval,
+        viewModelScope
+    )
 
     // 工具调用传入参数（argsPreview）按落库消息 id 暂存：ToolCallStarted 落库后，
     // ToolCallFinished / 用户停止会用同 id REPLACE 整行，需在此把参数带到后续落库。
@@ -1179,7 +1144,6 @@ class AIAgentViewModel @Inject constructor(
             if (!stopAllMutex.isLocked && rewindingSession != sessionId && routing.register(job, sessionId, target)) job.start() else job.cancel()
         }
 
-    /** 任务开始：用稳定会话令牌登记前台保活，并拿 CPU 唤醒锁。 */
     private val keepaliveJobs = mutableSetOf<Job>()
 
     private fun acquireKeepalive(job: Job): Unit = synchronized(keepaliveJobs) {
@@ -1203,73 +1167,11 @@ class AIAgentViewModel @Inject constructor(
         TerminalKeepaliveService.stopSession(context, AGENT_KEEPALIVE_TOKEN)
     }
 
-    /** App 退到后台时 Agent 完成，弹一条可点击的系统通知（标题=任务完成，正文=用户消息）。 */
-    private fun showAgentCompletedNotification(userRequest: String) {
-        val openAppIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, AGENT_COMPLETE_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle(context.getString(R.string.agent_complete_notification_title))
-            .setContentText(agentCompleteNotificationBody(userRequest))
-            .setContentIntent(openAppIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(AGENT_COMPLETE_NOTIFICATION_ID, notification)
-        }.onFailure { FileLogger.e(TAG, "发送 agent 完成通知失败", it) }
-    }
-
-    /**
-     * 系统通知正文：普通用户消息直接展示；后台回调触发的轮次不裸露
-     * 「[系统通知 - 非用户输入]…」内部构造文本，改为展示任务标题。
-     */
-    private fun agentCompleteNotificationBody(userRequest: String): String {
-        if (userRequest.startsWith(BACKGROUND_NOTIFICATION_PREFIX)) {
-            val titles = TASK_NOTIFICATION_TITLE_REGEX.findAll(userRequest)
-                .map { it.groupValues[1] }
-                .filter { it.isNotBlank() }
-                .toList()
-            return when {
-                titles.isEmpty() -> context.getString(R.string.agent_complete_notification_body)
-                titles.size == 1 -> context.getString(
-                    R.string.agent_complete_notification_background_body, titles.first()
-                )
-                else -> context.getString(
-                    R.string.agent_complete_notification_background_multi_body, titles.size
-                )
-            }
-        }
-        return userRequest.ifBlank { context.getString(R.string.agent_complete_notification_body) }
-    }
-
     private companion object {
         const val TAG = "AIAgentViewModel"
-        const val AGENT_COMPLETE_CHANNEL = "agent_complete"
-        const val AGENT_COMPLETE_NOTIFICATION_ID = 100
-
-        /** 子代理卡片状态保留条数：只服务当前展示，超出按开始时间淘汰最早的一批。 */
         const val MAX_SUBAGENT_CARDS = 50
-        /** wakeLock 超时保险：构建、装依赖类工具动辄十几分钟，给足 60 分钟；任务正常结束会主动释放。 */
         const val KEEPALIVE_TIMEOUT_MS = 60 * 60 * 1000L
         private const val AGENT_KEEPALIVE_TOKEN = "agent-workflows"
-        /** 从后台任务通知文本中提取 <title> 内容，供系统通知正文展示。 */
-        val TASK_NOTIFICATION_TITLE_REGEX = Regex("<title>([^<]+)</title>")
-        /** 写文件会连珠触发多个 inotify 事件，合并后再重读目录。 */
-        const val BROWSE_DEBOUNCE_MS = 300L
-
-        /** 会话目标文本长度上限，避免 system 提示词过长。 */
-        const val MAX_GOAL_CHARS = 2000
-
-        /** goal 自主循环连续空回合阈值：达到即置 BLOCKED（借鉴 Codex 的空响应熔断）。 */
-        const val MAX_GOAL_EMPTY_TURNS = 3
-
         /** 插件会话请求的轮询间隔：让消费循环可被取消，不在单测里永久挂起。 */
         const val POLL_TIMEOUT_MS = 500L
     }
@@ -1297,11 +1199,17 @@ class AIAgentViewModel @Inject constructor(
                 agentChatRequestBus.detach(chatRequestConsumerId)
             }
         }
-
-        // 冷启动将上次进程被回收时未结束的根轮次标为中断；工具占位也只标记，不自动重放。
         viewModelScope.launch(Dispatchers.IO) {
-            turnRecovery.interruptStaleRuns()
-            sessionUseCase.initColdStartCleanup()
+            try {
+                agentRunStateStore.recoverColdStartOnce {
+                    turnRecovery.interruptStaleRuns()
+                    sessionUseCase.initColdStartCleanup()
+                }
+                coldStartRecovery.complete(Unit)
+            } catch (failure: Throwable) {
+                coldStartRecovery.completeExceptionally(failure)
+                throw failure
+            }
         }
         viewModelScope.launch {
             backgroundTaskLifecycleBus.events.collect { event ->
@@ -1382,7 +1290,7 @@ class AIAgentViewModel @Inject constructor(
                         ?: allPermissions.firstOrNull {
                             it.sessionId == sessionId &&
                                 it.origin == PendingToolPermission.ORIGIN_HOST_APPROVAL &&
-                                it.toolName == "Root"
+                                HostDeviceApprovalPolicy.requiresUserApproval(it.toolName)
                         }
                     labels[sessionId] = Triple(
                         R.string.notification_approval_label_permission,
@@ -1400,20 +1308,20 @@ class AIAgentViewModel @Inject constructor(
             }.collect { (labels, allPermissions) ->
                 val pending = labels.mapNotNull { (sid, info) ->
                     val session = sessionUseCase.getSessionById(sid)
-                    val isPluginRootApproval = info.third?.let { requestId ->
+                    val isPluginDeviceApproval = info.third?.let { requestId ->
                         info.second == ApprovalKind.PERMISSION && allPermissions.any { request ->
                             request.id == requestId &&
                                 request.origin == PendingToolPermission.ORIGIN_HOST_APPROVAL &&
-                                request.toolName == "Root"
+                                HostDeviceApprovalPolicy.requiresUserApproval(request.toolName)
                         }
                     } == true
-                    if (session == null && !isPluginRootApproval) return@mapNotNull null
+                    if (session == null && !isPluginDeviceApproval) return@mapNotNull null
                     AgentApprovalNotificationManager.PendingApproval(
                         sessionId = sid,
                         sessionTitle = if (session != null) {
                             session.title.ifBlank { context.getString(R.string.chat_new_session_btn) }
                         } else {
-                            context.getString(R.string.notification_approval_plugin_root_request)
+                            context.getString(R.string.notification_approval_plugin_device_request)
                         },
                         label = context.getString(info.first),
                         kind = info.second,
@@ -1879,25 +1787,21 @@ class AIAgentViewModel @Inject constructor(
         targetSessionId: String? = null,
         /** 调用方（UI）预生成的用户消息行 id：无论本条走直发还是先入队，落库行的主键都用它。 */
         clientMessageId: String? = null,
-        /**
-         * 非 null 表示本条请求投递的是系统通知（[PendingNotification] 原文，而非用户消息）：
-         * 会话忙碌时回投 [agentNotificationCenter]，不进「待发送」面板——那个面板只承载用户消息。
-         * 为空表示用户消息，忙碌时照旧入队等待。
-         */
+        /** 非 null 表示系统通知；忙碌时回投通知中心，用户消息则保留在待发送队列。 */
         systemNotifications: List<PendingNotification>? = null,
         executionTarget: ActiveExecutionTarget? = if (isAutoTrigger || systemNotifications != null) null else executionEnvironment.current()
-    ) {
+    ): Boolean {
         val sid = targetSessionId ?: _currentSessionId.value
         val target = executionTarget
-        if (stopAllMutex.isLocked || sid != null && rewindingSession == sid) return
+        if (stopAllMutex.isLocked || sid != null && rewindingSession == sid) return false
         if (target == null || target != executionEnvironment.current() || projectRoot != target.identity.workspacePath) {
             rejectTarget(sid, clientMessageId)
-            return
+            return false
         }
         if (sid != null && sessionJobs[sid]?.isCompleted == false) {
             if (sessionTargets[sid] != target) {
                 rejectTarget(sid, clientMessageId)
-                return
+                return false
             }
             if (systemNotifications != null) {
                 systemNotifications.forEach { agentNotificationCenter.enqueue(sid, it) }
@@ -1906,7 +1810,7 @@ class AIAgentViewModel @Inject constructor(
                     "enqueueAgentRequest: sid=$sid 系统通知回投通知中心 count=${systemNotifications.size} " +
                         "pending=${agentNotificationCenter.pendingCount(sid)}"
                 )
-                return
+                return true
             }
             val req = QueuedRequest(
                 id = UUID.randomUUID().toString(),
@@ -1921,23 +1825,27 @@ class AIAgentViewModel @Inject constructor(
                 clientMessageId = clientMessageId,
                 persistUserMessage = persistUserMessage
             )
-            if (!routing.enqueue(sid, req)) rejectTarget(sid, clientMessageId)
-        } else {
-            executeAgentRequestStream(
-                request = request,
-                modelRequest = modelRequest,
-                currentFile = currentFile,
-                selectedCode = selectedCode,
-                projectRoot = target.identity.workspacePath,
-                executionTarget = target,
-                inputImages = inputImages,
-                inputAttachments = inputAttachments,
-                targetSessionId = sid,
-                isAutoTrigger = isAutoTrigger,
-                clientMessageId = clientMessageId,
-                persistUserMessage = persistUserMessage
-            )
+            if (!routing.enqueue(sid, req)) {
+                rejectTarget(sid, clientMessageId)
+                return false
+            }
+            return true
         }
+        executeAgentRequestStream(
+            request = request,
+            modelRequest = modelRequest,
+            currentFile = currentFile,
+            selectedCode = selectedCode,
+            projectRoot = target.identity.workspacePath,
+            executionTarget = target,
+            inputImages = inputImages,
+            inputAttachments = inputAttachments,
+            targetSessionId = sid,
+            isAutoTrigger = isAutoTrigger,
+            clientMessageId = clientMessageId,
+            persistUserMessage = persistUserMessage
+        )
+        return true
     }
 
     /** 从当前会话队列移除指定条目（队列面板删除按钮）。 */
@@ -2235,6 +2143,8 @@ class AIAgentViewModel @Inject constructor(
         }
         val isGoalTurn = !persistUserMessage && trackedRunMessageId == null
         try {
+            // 先完成旧进程轮次清扫，再允许新请求写 RUNNING；否则启动清扫可能把刚创建的新轮误标为中断。
+            coldStartRecovery.await()
             if (trackedRunMessageId != null) {
                 if (!turnRecovery.claimInterrupted(sessionId, trackedRunMessageId, executionTarget)) {
                     rejectTarget(sessionId)
@@ -2631,9 +2541,7 @@ class AIAgentViewModel @Inject constructor(
                         setKeySwitchState(sessionId, null)
                         setCompacting(sessionId, false)
                         // 仅当 App 不在前台时发 agent 完成通知（避免打扰正在看对话的用户）。
-                        val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState
-                            .isAtLeast(Lifecycle.State.STARTED)
-                        if (!inForeground && agentSoundSettings.isEnabled()) {
+                        if (!isAppInForeground() && agentSoundSettings.isEnabled()) {
                             showAgentCompletedNotification(modelRequest)
                         }
                     }
@@ -2766,7 +2674,7 @@ class AIAgentViewModel @Inject constructor(
             }
         }
         }.also { job ->
-            if (routing.register(job, sid, executionTarget)) {
+            if (routing.register(job, sid, executionTarget, exclusiveSession = sid != null)) {
                 if (sid != null) {
                     if (sessionTargets.put(sid, executionTarget) != executionTarget) agentNotificationCenter.clear(sid)
                     sessionJobs[sid] = job
@@ -2862,6 +2770,7 @@ class AIAgentViewModel @Inject constructor(
             executeAgentRequestStream(
                 request = resume.request,
                 modelRequest = resume.modelRequest,
+                inputImages = messagePersistenceUseCase.recoverInputImages(resume.attachments),
                 inputAttachments = resume.attachments,
                 projectRoot = target.identity.workspacePath,
                 executionTarget = target,

@@ -102,7 +102,9 @@ internal class SubagentRunCoordinator(
             if (observed != lease && !(recover && runDao.recoverQueuedLease(run.subSessionId, expected, observed))) continue
             if (environment.current() != expected) return
             if (slotsAvailable) {
-                slotsAvailable = eventBus.emitWake(SubAgentEvent(run.subSessionId, run.parentSessionId, SubAgentEventType.SPAWNED, executionTarget = expected))
+                slotsAvailable = eventBus.emitWakeDurably(
+                    SubAgentEvent(run.subSessionId, run.parentSessionId, SubAgentEventType.SPAWNED, executionTarget = expected)
+                )
                 if (!slotsAvailable && !recover) return
             }
         }
@@ -115,14 +117,16 @@ internal class SubagentRunCoordinator(
     suspend fun finishRun(subSessionId: String, target: ActiveExecutionTarget) {
         if (runDao.finishRun(target, subSessionId) != SubagentRunStatus.COMPLETED.name) return
         val parentId = chatSessionDao.getById(subSessionId)?.parentId ?: return
-        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.COMPLETED, executionTarget = target))
+        eventBus.emitDurably(SubAgentEvent(subSessionId, parentId, SubAgentEventType.COMPLETED, executionTarget = target))
+        drainQueued(target, recover = false)
     }
 
     suspend fun failRun(subSessionId: String, target: ActiveExecutionTarget, reason: () -> String) {
         val detail = reason()
         if (runDao.markFailedPreservingFollowup(target.identity.key, SubagentExecutionLease.of(target), subSessionId, detail) != 1) return
         val parentId = chatSessionDao.getById(subSessionId)?.parentId ?: return
-        eventBus.emit(SubAgentEvent(subSessionId, parentId, SubAgentEventType.FAILED, detail, target))
+        eventBus.emitDurably(SubAgentEvent(subSessionId, parentId, SubAgentEventType.FAILED, detail, target))
+        drainQueued(target, recover = false)
     }
 
     suspend fun markCancelled(subSessionId: String, target: ActiveExecutionTarget) {

@@ -251,6 +251,11 @@ class RetryPolicyTest {
     private fun httpError(code: Int): HttpException =
         HttpException(Response.error<Any>(code, "{}".toResponseBody(null)))
 
+    private fun httpErrorBody(status: Int) = Response.error<Any>(
+        status,
+        """{"error":{"code":30000,"message":"opaque"}}""".toResponseBody(null)
+    )
+
     /**
      * 带 Retry-After 头的 429。Retrofit 只有 `error(int, ResponseBody)`（不带响应头）与
      * `error(ResponseBody, okhttp3.Response)`（响应头取自 rawResponse）两个重载，带头的那个要自己造 raw response。
@@ -346,16 +351,104 @@ class RetryPolicyTest {
     }
 
     @Test
+    fun concurrency_limit_before_content_is_retried_and_reported_as_rate_limit() = runTest {
+        var requests = 0
+        val retries = mutableListOf<RetryErrorKind>()
+        streamWithStaircaseRetry(
+            maxRetries = 1,
+            attemptOnce = { onContent ->
+                requests++
+                if (requests == 1) {
+                    throw StreamApiException(
+                        "concurrency_limited",
+                        "Concurrency limit exceeded for user, please retry later"
+                    )
+                }
+                onContent()
+            },
+            onRetry = { _, _, error -> retries += error.kind }
+        )
+
+        assertEquals(2, requests)
+        assertEquals(listOf(RetryErrorKind.RATE_LIMIT), retries)
+    }
+
+    @Test
     fun encrypted_content_verification_failure_is_not_retriable() {
         // 中转站对历史加密思考块验签失败：同一份历史重发多少次都一样，重试只会让用户白等。
         val verifyFailure = IOException(
             "a2 The encrypted content gAAA could not be verified. Reason: Encrypted content could not be decrypted or parsed. [code=30000]"
         )
         assertEquals(false, isRetriableNetworkError(verifyFailure))
+        val streamFailure = StreamApiException(
+            "30000",
+            "Encrypted content could not be verified; encrypted content could not be decrypted or parsed"
+        )
+        assertEquals(false, isRetriableNetworkError(streamFailure))
+        assertEquals(false, isRetriableNetworkError(StreamApiException("30000", "opaque provider error")))
         // 包在外层异常里也要能识别（cause 链）。
         assertEquals(false, isRetriableNetworkError(IllegalStateException("wrap", verifyFailure)))
+        assertEquals(false, isRetriableNetworkError(IllegalStateException("wrap", streamFailure)))
         // 普通网络异常不受影响。
         assertEquals(true, isRetriableNetworkError(IOException("connection reset by peer")))
+    }
+
+    @Test
+    fun numeric_provider_code_30000_is_not_retried_from_opaque_errors_or_http_body() = runTest {
+        val opaqueFailure = IOException("opaque upstream failure [code=30000]")
+        assertEquals(false, isRetriableNetworkError(opaqueFailure))
+        assertEquals(false, isRetriableNetworkError(IllegalStateException("wrapped", opaqueFailure)))
+        assertEquals(true, isRetriableNetworkError(IOException("opaque upstream failure [code=30001]")))
+
+        var requests = 0
+        var keySwitchCalls = 0
+        try {
+            retryStaircase(
+                maxRetries = 6,
+                onKeyFailure = { _, _ -> keySwitchCalls++; false }
+            ) {
+                requests++
+                throw opaqueFailure
+            }
+            org.junit.Assert.fail("code=30000 must not be retried")
+        } catch (e: IOException) {
+            assertEquals(1, requests)
+            assertEquals(0, keySwitchCalls)
+        }
+
+        var streamAttempts = 0
+        var streamKeySwitchCalls = 0
+        try {
+            streamWithStaircaseRetry(
+                maxRetries = 6,
+                onKeyFailure = { _, _ -> streamKeySwitchCalls++; false },
+                attemptOnce = { _ ->
+                    streamAttempts++
+                    throw StreamApiException("30000", "opaque provider error")
+                }
+            )
+            org.junit.Assert.fail("stream code=30000 must not be retried")
+        } catch (e: StreamApiException) {
+            assertEquals(1, streamAttempts)
+            assertEquals(0, streamKeySwitchCalls)
+        }
+
+        val httpFailure = HttpException(httpErrorBody(503))
+        assertEquals(false, isRetriableNetworkError(httpFailure))
+        assertTrue(extractRawErrorBody(httpFailure)?.contains("30000") == true)
+
+        for (status in listOf(429, 503)) {
+            var httpRequests = 0
+            try {
+                retryStaircase(maxRetries = 6) {
+                    httpRequests++
+                    throw HttpException(httpErrorBody(status))
+                }
+                org.junit.Assert.fail("HTTP $status with provider code=30000 must not be retried")
+            } catch (e: HttpException) {
+                assertEquals("HTTP $status", 1, httpRequests)
+            }
+        }
     }
 
     @Test

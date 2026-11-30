@@ -43,7 +43,7 @@ import javax.inject.Singleton
  *
  * [SHIZUKU_TOOL]（Shizuku）按高危处理：无论内置白名单或已记忆规则，一律 ASK 且不可记忆；
  * AUTO 模式也不自动放行（除非已开启「禁用安全拦截」）。Root 命令则由 [RootCommandGuard] 分类，
- * 只读查询放行，状态变更与受控暂存写逐次确认，硬拒绝命令直接拒绝。
+ * 只读查询放行，已评估的设备状态变更逐次确认，文件写入与不可逆命令直接拒绝。
  */
 @Singleton
 class ToolPermissionPolicyEngine @Inject constructor(
@@ -61,7 +61,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
         /** Shizuku 工具：以 adb shell 身份直接操作宿主 Android 系统，按高危处理（一律弹窗、不可记忆）。 */
         const val SHIZUKU_TOOL = "Shizuku"
 
-        /** Root 工具：只读按分类放行；设备状态变更与受控暂存写逐次确认且不可记忆，不可逆命令硬拒。 */
+        /** Root 工具：只读按分类放行；设备状态变更逐次确认且不可记忆，文件写入与不可逆命令硬拒。 */
         const val ROOT_TOOL = "Root"
         const val VSCREEN_START_TOOL = "vscreen_start"
 
@@ -308,6 +308,16 @@ class ToolPermissionPolicyEngine @Inject constructor(
             )
         }
 
+        if (RootCommandGuard.check(command) != null || !RootCommandGuard.isAllowlisted(command)) {
+            return EvalResult(
+                Verdict.DENY,
+                emptyList(),
+                denyReason = RootCommandGuard.check(command)?.reason
+                    ?: RootCommandGuard.rejectionReason(command)
+                    ?: context.getString(R.string.tool_root_permission_impact_hard_deny)
+            )
+        }
+
         val classification = RootCommandGuard.classify(command)
         if (mode == com.aicove.feature.agent.domain.model.AgentMode.PLAN &&
             classification != RootCommandClassification.READ_ONLY
@@ -321,8 +331,7 @@ class ToolPermissionPolicyEngine @Inject constructor(
 
         return when (classification) {
             RootCommandClassification.READ_ONLY -> EvalResult(Verdict.ALLOW, emptyList())
-            RootCommandClassification.STATE_CHANGE,
-            RootCommandClassification.STAGING_WRITE ->
+            RootCommandClassification.STATE_CHANGE ->
                 if (unconfirmedLayer != null) unconfirmedRulesAsk(unconfirmedLayer)
                 else EvalResult(
                     Verdict.ASK,

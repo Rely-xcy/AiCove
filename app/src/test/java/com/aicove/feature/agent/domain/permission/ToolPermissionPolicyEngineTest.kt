@@ -41,6 +41,7 @@ class ToolPermissionPolicyEngineTest {
         every { getString(R.string.permission_rules_unconfirmed_global_title) } returns "全局授权规则暂不可用（测试）"
         every { getString(R.string.permission_rules_unconfirmed_global_reason) } returns "全局级规则读不到，仅单次放行（测试）"
         every { getString(R.string.permission_plan_mode_deny) } returns planModeDenyReason
+        every { getString(R.string.tool_root_permission_impact_hard_deny) } returns "安全闸门拒绝此命令"
         every { getString(R.string.permission_shizuku_not_rememberable) } returns
             "Shizuku 直接以 adb shell 身份操作宿主 Android 系统，权限高危，仅支持单次放行，不可记忆"
         every { getString(R.string.permission_vscreen_start_not_rememberable) } returns
@@ -712,24 +713,15 @@ class ToolPermissionPolicyEngineTest {
     }
 
     @Test
-    fun rootStagingWriteAsksOnlyOnceAndPlanDenies() = runBlocking {
+    fun rootFileWriteIsDeniedEvenWhenSafetyOverrideIsEnabled() = runBlocking {
         for (mode in listOf(AgentMode.BUILD, AgentMode.PLAN, AgentMode.AUTO)) {
-            val r = engine(safetyDisabled = true).evaluate(
+            val result = engine(safetyDisabled = true).evaluate(
                 tool(ToolCapability.EXECUTE_COMMANDS),
                 "Root",
                 root("mkdir -p /data/local/tmp/agent-test"),
                 mode
             )
-            val expected = if (mode == AgentMode.PLAN) {
-                ToolPermissionPolicyEngine.Verdict.DENY
-            } else {
-                ToolPermissionPolicyEngine.Verdict.ASK
-            }
-            assertEquals("mode=$mode", expected, r.verdict)
-            if (expected == ToolPermissionPolicyEngine.Verdict.ASK) {
-                assertTrue(r.rememberablePatterns.isEmpty())
-                assertNotNull(r.rememberDisabledReason)
-            }
+            assertEquals("mode=$mode", ToolPermissionPolicyEngine.Verdict.DENY, result.verdict)
         }
     }
 

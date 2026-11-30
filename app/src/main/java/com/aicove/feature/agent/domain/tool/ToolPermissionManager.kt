@@ -8,6 +8,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+internal object HostDeviceApprovalPolicy {
+    const val ROOT_TOOL_NAME = "Root"
+    const val VSCREEN_START_TOOL_NAME = "vscreen_start"
+
+    fun requiresUserApproval(toolName: String): Boolean =
+        toolName == ROOT_TOOL_NAME || toolName == VSCREEN_START_TOOL_NAME
+}
+
 @Singleton
 class ToolPermissionManager @Inject constructor() {
     /**
@@ -50,15 +58,15 @@ class ToolPermissionManager @Inject constructor() {
     }
 
     /**
-     * 用户本人回传选择。只有聊天 UI 与宿主审批来源可使用；Root 仅能拒绝或单次放行。
+     * 用户本人回传选择。只有聊天 UI 与宿主审批来源可使用；Root 与虚拟屏启动仅能拒绝或单次放行。
      * Root 的单次放行同时签发短时凭证，按请求 id、会话 id、原始命令精确绑定。
      */
     fun resolveByUser(id: String, choice: PermissionChoice): Boolean = synchronized(lock) {
         val entry = pending[id] ?: return@synchronized false
         val request = entry.request
         if (!isUserVisibleOrigin(request.origin)) return@synchronized false
-        val isRoot = request.toolName == ROOT_TOOL_NAME
-        if (isRoot && choice != PermissionChoice.ONCE && choice != PermissionChoice.REJECT) {
+        val requiresUser = requestRequiresUserApproval(entry.request)
+        if (requiresUser && choice != PermissionChoice.ONCE && choice != PermissionChoice.REJECT) {
             return@synchronized false
         }
         if (entry.decision.isCompleted) return@synchronized false
@@ -66,7 +74,7 @@ class ToolPermissionManager @Inject constructor() {
         val now = System.nanoTime()
         rootWriteApprovals.entries.removeAll { !it.value.isValidAt(now) }
         rootWriteApprovals.remove(id)
-        if (isRoot && choice == PermissionChoice.ONCE) {
+        if (request.toolName == HostDeviceApprovalPolicy.ROOT_TOOL_NAME && choice == PermissionChoice.ONCE) {
             rootWriteApprovals[id] = RootWriteApproval(
                 sessionId = request.sessionId,
                 command = request.summary,
@@ -80,13 +88,13 @@ class ToolPermissionManager @Inject constructor() {
         true
     }
 
-    /** 插件回传选择：只接受 PLUGIN 来源，且插件永远不能批准 Root。 */
+    /** 插件回传选择：只接受 PLUGIN 来源，且插件永远不能批准 Root 或启动虚拟屏。 */
     fun resolveByPlugin(id: String, choice: PermissionChoice): Boolean =
-        resolveFromActor(id, choice, PendingToolPermission.ORIGIN_PLUGIN, rejectRoot = true)
+        resolveFromActor(id, choice, PendingToolPermission.ORIGIN_PLUGIN)
 
-    /** 插件聊天 UI 回传选择：只接受 CHAT 来源，且插件聊天永远不能批准 Root。 */
+    /** 插件聊天 UI 回传选择：只接受 CHAT 来源，且插件聊天永远不能批准 Root 或启动虚拟屏。 */
     fun resolveByPluginChat(id: String, choice: PermissionChoice): Boolean =
-        resolveFromActor(id, choice, PendingToolPermission.ORIGIN_CHAT, rejectRoot = true)
+        resolveFromActor(id, choice, PendingToolPermission.ORIGIN_CHAT)
 
     /**
      * 原子消费 Root 写授权。任何失配或过期尝试都会烧毁该 request id 的凭证，避免改命令/改会话后重试；
@@ -107,12 +115,11 @@ class ToolPermissionManager @Inject constructor() {
     private fun resolveFromActor(
         id: String,
         choice: PermissionChoice,
-        expectedOrigin: String,
-        rejectRoot: Boolean
+        expectedOrigin: String
     ): Boolean = synchronized(lock) {
         val entry = pending[id] ?: return@synchronized false
         if (entry.request.origin != expectedOrigin) return@synchronized false
-        if (rejectRoot && entry.request.toolName == ROOT_TOOL_NAME) return@synchronized false
+        if (requestRequiresUserApproval(entry.request)) return@synchronized false
         entry.decision.complete(choice)
     }
 
@@ -140,6 +147,9 @@ class ToolPermissionManager @Inject constructor() {
         _awaitingSessionIds.value = userVisible.mapNotNull { it.sessionId.ifBlank { null } }.toSet()
     }
 
+    private fun requestRequiresUserApproval(request: PendingToolPermission): Boolean =
+        HostDeviceApprovalPolicy.requiresUserApproval(request.toolName)
+
     private fun isUserVisibleOrigin(origin: String): Boolean =
         origin == PendingToolPermission.ORIGIN_CHAT ||
             origin == PendingToolPermission.ORIGIN_HOST_APPROVAL
@@ -161,8 +171,7 @@ class ToolPermissionManager @Inject constructor() {
     }
 
     private companion object {
-        const val ROOT_TOOL_NAME = "Root"
-        /** Root 一次性凭证只在审批后短时有效，避免延迟/遗留调用造成授权扩散。 */
+        /** Root/虚拟屏一次性凭证只在审批后短时有效，避免延迟/遗留调用造成授权扩散。 */
         const val ROOT_WRITE_APPROVAL_TTL_NANOS = 2L * 60L * 1_000_000_000L
     }
 }

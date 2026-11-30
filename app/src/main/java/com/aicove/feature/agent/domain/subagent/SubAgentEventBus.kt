@@ -2,11 +2,11 @@ package com.aicove.feature.agent.domain.subagent
 
 import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.util.FileLogger
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
@@ -61,8 +61,8 @@ data class SubAgentEvent(
 @Singleton
 class SubAgentEventBus @Inject constructor() {
 
-    private val _events = MutableSharedFlow<SubAgentEvent>(extraBufferCapacity = 64)
-    val events: SharedFlow<SubAgentEvent> = _events.asSharedFlow()
+    private val _events = Channel<SubAgentEvent>(capacity = 64)
+    val events: Flow<SubAgentEvent> = _events.receiveAsFlow()
 
     private val slotLock = Any()
     private val activeTargets = mutableMapOf<String, ActiveExecutionTarget>()
@@ -134,6 +134,56 @@ class SubAgentEventBus @Inject constructor() {
         emitInternal(event, consumesReservation = true)
     }
 
+    /** Lifecycle changes and parent messages wait for an active consumer instead of dropping on backpressure. */
+    suspend fun emitDurably(event: SubAgentEvent): Boolean {
+        if (!registerEvent(event, consumesReservation = false)) return false
+        emitRegistered(event)
+        return true
+    }
+
+    /** Register a durable queued child; active consumers receive the event without dropping on backpressure. */
+    suspend fun emitReservedDurably(event: SubAgentEvent): Boolean {
+        var reservationConsumed = false
+        try {
+            if (!registerEvent(event, consumesReservation = true)) return false
+            reservationConsumed = true
+            emitRegistered(event)
+            return true
+        } finally {
+            if (!reservationConsumed) releaseSlots(1)
+        }
+    }
+
+    /** A durable queued child must not be stranded when the bounded in-memory event buffer is full. */
+    suspend fun emitWakeDurably(event: SubAgentEvent): Boolean {
+        require(event.type == SubAgentEventType.SPAWNED)
+        val target = event.executionTarget ?: return false
+        if (synchronized(slotLock) {
+                activeTargets[event.subSessionId] != target &&
+                    _activeSubSessionIds.value.size + reservedSlots >= MAX_RUNNING
+            }
+        ) return false
+        val shouldEmit = synchronized(slotLock) {
+            val alreadyActive = activeTargets[event.subSessionId] == target
+            if (!alreadyActive && _activeSubSessionIds.value.size + reservedSlots >= MAX_RUNNING) return@synchronized false
+            registerEvent(event, consumesReservation = false)
+        }
+        if (!shouldEmit) return false
+        emitRegistered(event)
+        return true
+    }
+
+    private suspend fun emitRegistered(event: SubAgentEvent) {
+        try {
+            _events.send(event)
+        } catch (failure: Throwable) {
+            if (event.type == SubAgentEventType.SPAWNED) {
+                event.executionTarget?.let { release(event.subSessionId, it) }
+            }
+            throw failure
+        }
+    }
+
     /** Atomically emit a wake event if already active or a slot can be acquired. */
     fun emitWake(event: SubAgentEvent): Boolean {
         require(event.type == SubAgentEventType.SPAWNED)
@@ -150,33 +200,34 @@ class SubAgentEventBus @Inject constructor() {
         }
     }
 
-    private fun emitInternal(event: SubAgentEvent, consumesReservation: Boolean): Boolean {
-        synchronized(slotLock) {
-            if (consumesReservation) reservedSlots = (reservedSlots - 1).coerceAtLeast(0)
-            val target = event.executionTarget ?: return false
-            val owner = activeTargets[event.subSessionId]
-            if (owner != null && owner != target) return false
-            when (event.type) {
-                SubAgentEventType.SPAWNED -> {
-                    activeTargets[event.subSessionId] = target
-                    _activeSubSessionIds.update { it + event.subSessionId }
-                }
-                SubAgentEventType.COMPLETED, SubAgentEventType.FAILED,
-                SubAgentEventType.STOPPED, SubAgentEventType.DELETED -> {
-                    release(event.subSessionId, target)
-                }
-                SubAgentEventType.MESSAGE_FROM_PARENT, SubAgentEventType.MESSAGE_FROM_SUB -> {
-                    // 收发消息不改变运行状态，活跃集合保持不变。
-                }
+    private fun emitInternal(event: SubAgentEvent, consumesReservation: Boolean): Boolean = synchronized(slotLock) {
+        val wasActive = event.type == SubAgentEventType.SPAWNED && activeTargets[event.subSessionId] == event.executionTarget
+        if (!registerEvent(event, consumesReservation)) return@synchronized false
+        // Best-effort path for synchronous notifications. Durable SPAWNED creation/wakes use the
+        // suspending variants below so a full buffer cannot strand the persisted queue row.
+        val emitted = _events.trySend(event).isSuccess
+        if (!emitted && event.type == SubAgentEventType.SPAWNED && !wasActive) {
+            event.executionTarget?.let { release(event.subSessionId, it) }
+        }
+        if (!emitted) FileLogger.e(TAG, "事件缓冲已满，事件被丢弃: ${event.type} sub=${event.subSessionId}")
+        emitted
+    }
+
+    private fun registerEvent(event: SubAgentEvent, consumesReservation: Boolean): Boolean = synchronized(slotLock) {
+        val target = event.executionTarget ?: return@synchronized false
+        val owner = activeTargets[event.subSessionId]
+        if (owner != null && owner != target) return@synchronized false
+        if (consumesReservation) reservedSlots = (reservedSlots - 1).coerceAtLeast(0)
+        when (event.type) {
+            SubAgentEventType.SPAWNED -> {
+                activeTargets[event.subSessionId] = target
+                _activeSubSessionIds.update { it + event.subSessionId }
             }
+            SubAgentEventType.COMPLETED, SubAgentEventType.FAILED,
+            SubAgentEventType.STOPPED, SubAgentEventType.DELETED -> release(event.subSessionId, target)
+            SubAgentEventType.MESSAGE_FROM_PARENT, SubAgentEventType.MESSAGE_FROM_SUB -> Unit
         }
-        // 缓冲满时丢弃事件会造成「子会话已建但永不启动」「父代理等不到完成通知」，
-        // 必须留痕便于排查（正常 5 个并发远够 64 的缓冲，出现即异常）。
-        val emitted = _events.tryEmit(event)
-        if (!emitted) {
-            FileLogger.e(TAG, "事件缓冲已满，事件被丢弃: ${event.type} sub=${event.subSessionId}")
-        }
-        return emitted
+        true
     }
 
     companion object {

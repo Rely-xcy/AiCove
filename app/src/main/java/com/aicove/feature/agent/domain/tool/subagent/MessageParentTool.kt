@@ -60,15 +60,16 @@ class MessageParentTool @Inject constructor(
             return ToolResult.Error("消息过长（上限 $MESSAGE_MAX 字）", "INVALID_ARGS")
         }
 
-        eventBus.emit(
-            SubAgentEvent(
-                subSessionId = sessionId,
-                parentSessionId = parentSessionId,
-                type = SubAgentEventType.MESSAGE_FROM_SUB,
-                detail = message,
-                executionTarget = target
+        if (!eventBus.emitDurably(
+                SubAgentEvent(
+                    subSessionId = sessionId,
+                    parentSessionId = parentSessionId,
+                    type = SubAgentEventType.MESSAGE_FROM_SUB,
+                    detail = message,
+                    executionTarget = target
+                )
             )
-        )
+        ) return ToolResult.Error("Execution target unavailable", "EXECUTION_TARGET_UNAVAILABLE")
         FileLogger.i(TAG, "子代理向主会话发消息: session=$sessionId parent=$parentSessionId")
         return ToolResult.Success(
             buildJsonObject {

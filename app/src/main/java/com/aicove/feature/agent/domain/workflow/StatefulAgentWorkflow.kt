@@ -82,12 +82,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import java.util.UUID
 import javax.inject.Inject
 
@@ -873,7 +871,9 @@ class StatefulAgentWorkflow @Inject constructor(
                             // 先把 base64 落盘到 ~/.aicode/generated-images/ 并构造 UI 附件（只存路径不存 base64），
                             // 再随 LlmResponse 把带 path 的 images 交 reduce 挂上 AssistantMessage 供下一回放。
                             val (persistedImages, attachments) =
-                                if (aiResponse.images.isNotEmpty()) persistModelImages(aiResponse.images) else emptyList<AgentImage>() to emptyList()
+                                if (aiResponse.images.isNotEmpty()) {
+                                    persistModelImages(aiResponse.images, currentContext.executionTarget?.identity?.key)
+                                } else emptyList<AgentImage>() to emptyList()
                             callCompleted = true
                             // 将本轮 reasoning 附加到 AIResponse，以便 reduce 时存入 AssistantMessage 并在下一轮回传
                             val responseWithReasoning = if (stream.reasoning.isNotEmpty()) {
@@ -1657,7 +1657,9 @@ class StatefulAgentWorkflow @Inject constructor(
                     context
                 }
                 val result = tool.executeWithContext(toolCall.arguments, toolContext)
-                val attachments = if (name == "sendFile" || name == "generateImage") extractAttachments(result) else emptyList()
+                val attachments = if (name == "sendFile" || name == "generateImage") {
+                    extractAttachments(result, context.executionTarget?.identity?.key)
+                } else emptyList()
                 val images = if (result is ToolResult.Success) result.images else emptyList()
                 val transportResult = if (attachments.isNotEmpty()) stripAttachments(result) else result
                 val processed = toolOutputStore.process(name, toolCall.id, transportResult)
@@ -1976,7 +1978,10 @@ class StatefulAgentWorkflow @Inject constructor(
      * 把模型直出的图片（base64）落盘到 `~/.aicode/generated-images/`，返回带容器路径的 images
      * 与一一对应的 UI 附件（附件只带路径不含 base64，落库不撑爆数据库行）。
      */
-    private suspend fun persistModelImages(images: List<AgentImage>): Pair<List<AgentImage>, List<AgentAttachment>> =
+    private suspend fun persistModelImages(
+        images: List<AgentImage>,
+        executionTargetKey: String?
+    ): Pair<List<AgentImage>, List<AgentAttachment>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val persisted = mutableListOf<AgentImage>()
             val attachments = mutableListOf<AgentAttachment>()
@@ -1999,7 +2004,8 @@ class StatefulAgentWorkflow @Inject constructor(
                             localPath = localFile.absolutePath,
                             mimeType = image.mimeType,
                             sizeBytes = bytes.size.toLong(),
-                            isImage = true
+                            isImage = true,
+                            executionTargetKey = executionTargetKey
                         )
                     )
                 }
@@ -2074,31 +2080,6 @@ class StatefulAgentWorkflow @Inject constructor(
             .trim()
         AgentMode.BUILD -> "【模式切换】" + appContext.getString(R.string.plan_mode_external_build)
         AgentMode.AUTO -> "【模式切换】" + appContext.getString(R.string.plan_mode_external_auto)
-    }
-
-    /**
-     * 从 sendFile 工具结果的 `files` 数组提取文件卡片元数据（含宿主本地路径，供 UI 打开文件用）。
-     * 任一文件缺关键字段则整体返回空（与 sendFile 的原子语义一致）。
-     */
-    private fun extractAttachments(result: ToolResult): List<AgentAttachment> {
-        val data = (result as? ToolResult.Success)?.data as? JsonObject ?: return emptyList()
-        val files = data["files"] as? JsonArray ?: return emptyList()
-        val attachments = files.mapNotNull { elem ->
-            val obj = elem as? JsonObject ?: return@mapNotNull null
-            val path = obj["path"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val localPath = obj["local_path"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: path.substringAfterLast('/')
-            val mimeType = obj["mime_type"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream"
-            AgentAttachment(
-                fileName = name,
-                containerPath = path,
-                localPath = localPath,
-                mimeType = mimeType,
-                sizeBytes = obj["size_bytes"]?.jsonPrimitive?.longOrNull ?: 0L,
-                isImage = obj["is_image"]?.jsonPrimitive?.booleanOrNull ?: mimeType.startsWith("image/")
-            )
-        }
-        return if (attachments.size == files.size) attachments else emptyList()
     }
 
     /** 从回传给模型的 sendFile 结果中剥离宿主本地路径（模型只应看到容器路径）。 */
@@ -2231,26 +2212,6 @@ class StatefulAgentWorkflow @Inject constructor(
  * 取一个可识别的常量：子代理/调用方据此判断「不是偶发错误」，不必把失败当成工具本身报错。
  */
 internal const val ARG_OMITTED_BY_COMPACTION = "ARG_OMITTED_BY_COMPACTION"
-
-/**
- * 工具自己声明的「自动批准」（[ToolPermissionPolicy.AUTO_APPROVE]）能否跳过引擎给出的这一次 ASK。
- *
- * 能，除非这次 ASK 是「项目级规则读不到」的兜底（[ToolPermissionPolicyEngine.EvalResult.rulesUnconfirmed]）：
- * 那时合并结果里可能缺一条项目级 DENY，直接跑等于把项目级规则整体旁路。AUTO 模式下这个标记恒为 false
- * （引擎在读规则之前就已经放行），所以 AUTO 语义不受影响。
- */
-internal fun autoApproveSkipsAsk(
-    policy: ToolPermissionPolicy,
-    eval: ToolPermissionPolicyEngine.EvalResult
-): Boolean = policy == ToolPermissionPolicy.AUTO_APPROVE && !eval.rulesUnconfirmed
-
-/** Root 和首次建立虚拟屏会话的授权必须来自用户本人；插件只能批准普通 ASK 工具。 */
-internal fun pluginReviewMaySkipUserApproval(
-    toolName: String,
-    decision: PermissionReviewDecision
-): Boolean = decision == PermissionReviewDecision.ALLOW &&
-    toolName != ToolPermissionPolicyEngine.ROOT_TOOL &&
-    toolName != ToolPermissionPolicyEngine.VSCREEN_START_TOOL
 
 /**
  * 执行边界守卫：工具调用参数里某个大块正文字段「整串」就是上下文精简的占位说明时，返回拦截原因。

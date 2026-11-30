@@ -57,10 +57,10 @@ internal class AgentTurnRecovery(
         } else {
             buildString {
                 append(userMessage.content)
-                if (userMessage.content.isNotBlank()) append("\\n\\n")
+                if (userMessage.content.isNotBlank()) append("\n\n")
                 append(context.getString(R.string.chat_attachment_prefix))
                 attachments.forEach { attachment ->
-                    append("\\n- ")
+                    append("\n- ")
                     append(attachment.fileName)
                     append("：")
                     append(attachment.containerPath)
@@ -70,11 +70,12 @@ internal class AgentTurnRecovery(
         return ResumeRequest(run.userMessageId, userMessage.content, modelRequest, attachments)
     }
 
-    suspend fun claimInterrupted(sessionId: String, messageId: String, target: ActiveExecutionTarget): Boolean = database.withTransaction {
-        val dao = database.agentTurnRunDao()
-        val run = dao.getInterrupted(sessionId) ?: return@withTransaction false
-        run.userMessageId == messageId && run.executionTargetKey == target.identity.key && environment.current() == target &&
-            dao.claimInterrupted(sessionId, messageId, System.currentTimeMillis()) == 1
+    suspend fun claimInterrupted(sessionId: String, messageId: String, target: ActiveExecutionTarget): Boolean = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val run = database.agentTurnRunDao().getInterrupted(sessionId) ?: return@withTransaction false
+            run.userMessageId == messageId && run.executionTargetKey == target.identity.key && environment.current() == target &&
+                database.agentTurnRunDao().claimInterrupted(sessionId, messageId, System.currentTimeMillis()) == 1
+        }
     }
 
     suspend fun persistUserMessage(
@@ -85,20 +86,22 @@ internal class AgentTurnRecovery(
         startsRootRun: Boolean,
         target: ActiveExecutionTarget
     ) {
-        database.withTransaction {
-            messages.persist(sessionId, MessageRole.USER, request, id = userMessageId, attachments = attachments)
-            if (startsRootRun) {
-                val now = System.currentTimeMillis()
-                database.agentTurnRunDao().upsert(
-                    AgentTurnRunEntity(
-                        sessionId = sessionId,
-                        userMessageId = userMessageId,
-                        status = AgentTurnRunEntity.RUNNING,
-                        startedAt = now,
-                        updatedAt = now,
-                        executionTargetKey = target.identity.key
+        withContext(Dispatchers.IO) {
+            database.withTransaction {
+                messages.persist(sessionId, MessageRole.USER, request, id = userMessageId, attachments = attachments)
+                if (startsRootRun) {
+                    val now = System.currentTimeMillis()
+                    database.agentTurnRunDao().upsert(
+                        AgentTurnRunEntity(
+                            sessionId = sessionId,
+                            userMessageId = userMessageId,
+                            status = AgentTurnRunEntity.RUNNING,
+                            startedAt = now,
+                            updatedAt = now,
+                            executionTargetKey = target.identity.key
+                        )
                     )
-                )
+                }
             }
         }
     }

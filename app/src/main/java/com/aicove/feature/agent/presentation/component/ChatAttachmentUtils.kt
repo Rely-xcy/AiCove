@@ -25,6 +25,8 @@ internal data class UploadedWorkspaceFile(
     val image: AgentImage? = null
 )
 
+internal data class AttachmentOwnerKey(val sessionId: String?, val executionTargetKey: String?)
+
 internal data class PendingUploadAttachment(
     val fileName: String,
     val containerPath: String,
@@ -32,6 +34,7 @@ internal data class PendingUploadAttachment(
     val mimeType: String,
     val sizeBytes: Long,
     val image: AgentImage? = null,
+    val executionTargetKey: String? = null
 )
 
 internal val PendingUploadAttachment.isImage: Boolean
@@ -62,14 +65,15 @@ internal fun appendAttachmentsToRequest(
     return request.trimEnd() + "\n\n" + attachmentText
 }
 
-internal fun UploadedWorkspaceFile.toPendingAttachment(): PendingUploadAttachment =
+internal fun UploadedWorkspaceFile.toPendingAttachment(executionTargetKey: String): PendingUploadAttachment =
     PendingUploadAttachment(
         fileName = fileName,
         containerPath = containerPath,
         localPath = localPath,
         mimeType = mimeType,
         sizeBytes = sizeBytes,
-        image = image
+        image = image,
+        executionTargetKey = executionTargetKey
     )
 
 internal fun AgentAttachment.toPendingAttachment(): PendingUploadAttachment {
@@ -97,7 +101,8 @@ internal fun AgentAttachment.toPendingAttachment(): PendingUploadAttachment {
         localPath = localPath,
         mimeType = mimeType,
         sizeBytes = sizeBytes,
-        image = image
+        image = image,
+        executionTargetKey = executionTargetKey
     )
 }
 
@@ -108,7 +113,8 @@ private fun PendingUploadAttachment.toAgentAttachment(): AgentAttachment =
         localPath = localPath,
         mimeType = mimeType,
         sizeBytes = sizeBytes,
-        isImage = isImage
+        isImage = isImage,
+        executionTargetKey = executionTargetKey
     )
 
 internal fun List<PendingUploadAttachment>.toAgentAttachments(): List<AgentAttachment> =

@@ -1,5 +1,7 @@
 package com.aicove.feature.agent.domain.tool.root
 
+import com.aicove.feature.agent.domain.permission.ShellCommandParser
+
 /**
  * Root 命令安全闸门：以 uid 0 在**设备**上执行前的最后一道硬拦截。
  *
@@ -8,18 +10,17 @@ package com.aicove.feature.agent.domain.tool.root
  * 不依赖提示词劝说，也不受 AUTO 模式影响。
  *
  * 设计原则（按优先级）：
- * 1. **白名单**：AI 只能执行首 token 在 [ALLOWED_COMMANDS] 内的命令（只读调试、只读过滤、受控暂存写）；
+ * 1. **白名单**：AI 只能执行首 token 在 [ALLOWED_COMMANDS] 内的命令（只读调试、只读过滤）；
  * 2. **黑名单**：即使白名单内，仍逐条检查不可逆动作（删系统/刷机/写块设备/进刷机模式/清数据）；
  * 3. **拼接拦截**：命令替换、eval、管道进 shell 一律拒——它们能让上面的静态判定失效；普通管道按段审核；
- * 4. **受控暂存写**：`mkdir`/`cp`/`mv`/`rm`/`chmod` 只允许 `/data/local/tmp` 与 `Download`，其余路径仍拒；
- * 5. **无解锁口**：不存在 allowUnsafe 之类的参数；能改系统的操作不由 AI 决定，一律回给用户。
+ * 4. **Root 文件写硬拒**：暂不允许通过 shell 写任何文件，避免符号链接或挂载别名让词面暂存路径越界；
+ * 5. **无解锁口**：不存在 allowUnsafe 之类的参数；文件写入与不可逆设备操作交由用户在容器终端手动完成。
  *
  * 纯字符串逻辑、无 IO，便于单测与逐条 review。
  */
 internal enum class RootCommandClassification {
     READ_ONLY,
     STATE_CHANGE,
-    STAGING_WRITE,
     HARD_DENY
 }
 
@@ -51,12 +52,11 @@ object RootCommandGuard {
     private val REBOOT_TARGETS = listOf("bootloader", "fastboot", "edl", "recovery", "recovery-mode")
 
     /**
-     * 默认放行的命令**首 token**（只读调试、只读过滤与受控暂存写）。
+     * 默认放行的命令**首 token**（只读调试与只读过滤）。
      *
-     * 不在名单里的命令默认拒绝且**无解锁口**（不存在 allowUnsafe 之类参数）——这是「可控范围」的
-     * 主要手段：AI 默认只能做只读/调试类的事与暂存目录内的整理；能改系统的操作必须由用户自己在终端执行。
+     * 不在名单里的命令默认拒绝且**无解锁口**（不存在 allowUnsafe 之类参数）——AI 默认只能做只读/调试类的事；能写文件的操作必须由用户在容器终端手动完成。
      *
-     * 维护注意：新增条目必须是「只读、只读过滤或受控暂存写」的命令首 token；有写能力但不在暂存目录的
+     * 维护注意：新增条目必须是「只读或只读过滤」的命令首 token；任何写能力都必须有独立且可验证的安全 API，不能靠路径白名单放行。
      * （改系统设置、装应用、service call 等）一律不进名单。首 token 进名单**不**等于整条放行：`settings`/`cmd`/`pm`
      * 只放只读子命令，`service`/`wm`/`am`/`logcat`/`mount` 另有子命令判定，见 [decideSegment]。
      */
@@ -76,9 +76,7 @@ object RootCommandGuard {
         "readlink", "realpath", "file", "which", "type", "env", "printenv",
         "hostname", "groups", "echo", "printf", "expr", "seq", "basename", "dirname",
         "xxd", "od", "strings", "nl", "tac", "paste", "join", "comm",
-        "diff", "cmp", "cksum", "sum", "factor", "zcat",
-        // 暂存写：逐命令核验单目标路径，见 decideStagingWrite
-        "mkdir", "cp", "mv", "rm", "chmod"
+        "diff", "cmp", "cksum", "sum", "factor", "zcat"
     )
 
     /** 只允许读的 `settings` 子命令；写子命令一律不在默认白名单。 */
@@ -98,7 +96,7 @@ object RootCommandGuard {
      */
     private val CMD_READ_ONLY = listOf(
         "cmd package list", "cmd package path", "cmd package dump", "cmd package query-",
-        "cmd activity get-", "cmd activity dump", "cmd activity lastanr",
+        "cmd activity get-", "cmd activity dump ", "cmd activity lastanr",
         "cmd activity stack list", "cmd activity task list", "cmd activity package",
         "cmd overlay list",
         "cmd wifi status", "cmd wifi list-", "cmd notification list", "cmd notification get-",
@@ -184,20 +182,7 @@ object RootCommandGuard {
 
     /** sed 只放行「行号/范围 + p」的静默打印脚本，堵住 w/e/r/s 等写分支。 */
     private val SED_SAFE_SCRIPT = Regex("^[0-9,$;!~* ]*p$")
-
-    private val CHMOD_MODE = Regex("^[0-7]{3,4}$")
-
-    /** 重定向目标：分类时只接受 /dev/null 或暂存目录下的单个文件。 */
-    private val REDIRECT_TARGET = Regex("(?:^|\\s)(\\d?)(>>?)[ \\t]*([^\\s;&|]+)")
-
-    private val STAGING_OUTPUT_ROOTS = listOf(
-        "/data/local/tmp",
-        "/sdcard/Download",
-        "/storage/emulated/0/Download",
-        "/storage/self/primary/Download"
-    )
-
-    private val OUTPUT_FILE_NAME = Regex("^[A-Za-z0-9._-]+$")
+    private val SORT_STDOUT_FLAGS = Regex("-[bdfghinrsu]+")
 
     data class Rejection(val reason: String)
 
@@ -205,10 +190,9 @@ object RootCommandGuard {
     private class Decision(val allowed: Boolean, val reason: String? = null)
 
     /** 段分隔符：`;`、`&&`、`||`、`|`、换行。 */
-    private val SEGMENT_SEPARATORS = Regex("(?:&&|\\|\\||[;|\\n])")
 
     /**
-     * 命令是否**整条**都在默认白名单内：先按 [SEGMENT_SEPARATORS] 拆段，再逐段判定。
+     * 命令是否**整条**都在默认白名单内：按 shell 引号语义拆分顶层命令，再逐段判定。
      *
      * 只看首个 token 是不够的：`ls ;pm clear com.foo`、`ls &&rm -rf /data/system` 会以 `ls`
      * 混过闸门，而后半段仍以 uid 0 执行。
@@ -217,7 +201,7 @@ object RootCommandGuard {
         classify(command) != RootCommandClassification.HARD_DENY
 
     /**
-     * 把命令归为只读、已审状态变更、单目标暂存输出或硬拒绝。
+     * 把命令归为只读、已审状态变更或硬拒绝。
      *
      * 先经过同一安全检查和子命令白名单，再做分类，避免分类结果把执行闸门拒绝的命令标成可执行。
      * 复合写入、混合类别命令和无法完整判定的写法一律硬拒绝。
@@ -225,38 +209,23 @@ object RootCommandGuard {
     internal fun classify(command: String): RootCommandClassification {
         if (check(command) != null) return RootCommandClassification.HARD_DENY
 
-        val redirectMatches = REDIRECT_TARGET.findAll(command).toList()
-        val redirectsToStaging = redirectMatches.any { match ->
-            match.groupValues[1].isEmpty() && match.groupValues[2] == ">" &&
-                isDirectStagingOutputPath(match.groupValues[3].trim('"'))
-        }
-        val segments = splitSegmentsWithoutRedirect(command, redirectMatches.singleOrNull())
+        val segments = splitSegments(command)
         if (segments.isEmpty() || segments.any { !isSegmentAllowlisted(it) }) {
             return RootCommandClassification.HARD_DENY
         }
 
-        if (redirectMatches.size > 1 || (redirectMatches.isNotEmpty() && segments.size != 1)) {
-            return RootCommandClassification.HARD_DENY
-        }
         val kinds = segments.map { classifySegment(it) }.distinct()
         if (kinds.size != 1) return RootCommandClassification.HARD_DENY
         val kind = kinds.single()
         if (segments.size > 1 && kind != RootCommandClassification.READ_ONLY) {
             return RootCommandClassification.HARD_DENY
         }
-        if (redirectMatches.isNotEmpty() && !redirectsToStaging &&
-            redirectMatches.any { it.groupValues[3].trim('"') != "/dev/null" }
-        ) {
-            return RootCommandClassification.HARD_DENY
-        }
-        if (redirectsToStaging && kind != RootCommandClassification.READ_ONLY) {
-            return RootCommandClassification.HARD_DENY
-        }
-        return if (redirectsToStaging) RootCommandClassification.STAGING_WRITE else kind
+        return kind
     }
 
     private fun classifySegment(segment: String): RootCommandClassification {
-        val tokens = segment.split(' ').filter { it.isNotEmpty() }.map { it.lowercase() }
+        val tokens = ShellCommandParser.analyze(segment).segments.singleOrNull()?.map { it.lowercase() }
+            ?: return RootCommandClassification.HARD_DENY
         val head = tokens.firstOrNull() ?: return RootCommandClassification.HARD_DENY
         if (head == "input" ||
             (head == "am" && tokens.getOrNull(1)?.let { it in AM_STATE_CHANGING } == true) ||
@@ -264,13 +233,6 @@ object RootCommandGuard {
             (head == "ifconfig" && tokens.drop(1).size > 1)
         ) {
             return RootCommandClassification.STATE_CHANGE
-        }
-        if (head in setOf("mkdir", "cp", "mv", "rm", "chmod") ||
-            (head == "screencap" && screencapHasFileOutput(tokens.drop(1))) ||
-            (head == "sort" && tokens.any { it == "-o" || it.startsWith("-o") || it.startsWith("--output") }) ||
-            (head == "uniq" && tokens.drop(1).count { !it.startsWith("-") } > 1)
-        ) {
-            return RootCommandClassification.STAGING_WRITE
         }
         return RootCommandClassification.READ_ONLY
     }
@@ -288,7 +250,7 @@ object RootCommandGuard {
             decideSegment(segment).reason?.let { return it }
         }
         return if (classify(command) == RootCommandClassification.HARD_DENY) {
-            "拒绝执行：该命令无法通过只读、状态变更或单目标暂存写规则的静态审核。"
+            "拒绝执行：该命令无法通过只读或已评估状态变更规则的静态审核。"
         } else {
             null
         }
@@ -303,41 +265,65 @@ object RootCommandGuard {
         RootCommandClassification.READ_ONLY, RootCommandClassification.HARD_DENY -> null
         RootCommandClassification.STATE_CHANGE ->
             "注意：该命令会改变设备运行状态或应用运行状态，执行前需要本次确认。"
-        RootCommandClassification.STAGING_WRITE ->
-            "注意：该命令会在暂存目录内创建、替换或删除文件，执行前需要本次确认。"
     }
 
-    /** 按 [SEGMENT_SEPARATORS] 拆段并归一化（单空格、去空段）。 */
-    private fun splitSegments(command: String): List<String> =
-        command.split(SEGMENT_SEPARATORS)
-            .map { it.replace(Regex("\\s+"), " ").trim() }
-            .filter { it.isNotEmpty() }
-
-    private fun splitSegmentsWithoutRedirect(command: String, redirect: MatchResult?): List<String> =
-        splitSegments(if (redirect == null) command else command.removeRange(redirect.range))
-
-    /**
-     * `find`/`sort` 仍按空格识别选项。只保留不会在 shell 中变成选项的整词引号字面值
-     * （例如 `-name '*.log'`）；引号拼接、转义和可能生成选项的展开都拒绝。
-     */
-    private fun isStableFindSortArg(arg: String): Boolean {
-        val first = arg.firstOrNull() ?: return false
-        val literal = if (first == '\'' || first == '"') {
-            if (arg.length < 2 || arg.last() != first) return false
-            val value = arg.substring(1, arg.lastIndex)
-            if (value.startsWith('-')) return false
-            value
-        } else {
-            if (first == '#' || arg.any { it in "&(){}<>" }) return false
-            // 绝对路径或 ./ 开头的 glob 展开后仍不是选项。
-            if (!arg.startsWith("/") && !arg.startsWith("./") && arg.any { it in "*?[" }) return false
-            arg
+    private fun splitSegments(command: String): List<String> {
+        val segments = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        var index = 0
+        while (index < command.length) {
+            val char = command[index]
+            when (quote) {
+                '\'' -> {
+                    current.append(char)
+                    if (char == '\'') quote = null
+                    index++
+                }
+                '"' -> {
+                    current.append(char)
+                    when {
+                        char == '\\' && index + 1 < command.length -> {
+                            current.append(command[index + 1])
+                            index += 2
+                        }
+                        char == '"' -> { quote = null; index++ }
+                        else -> index++
+                    }
+                }
+                else -> when {
+                    char == '\\' && index + 1 < command.length -> {
+                        current.append(char).append(command[index + 1])
+                        index += 2
+                    }
+                    char == '\'' || char == '"' -> {
+                        quote = char
+                        current.append(char)
+                        index++
+                    }
+                    char == ';' || char == '|' || char == '&' || char == '\n' -> {
+                        current.toString().trim().takeIf { it.isNotEmpty() }?.let(segments::add)
+                        current.setLength(0)
+                        index++
+                    }
+                    else -> {
+                        current.append(char)
+                        index++
+                    }
+                }
+            }
         }
-        return literal.none { it == '\'' || it == '"' || it == '\\' || it == '$' || it == '`' }
+        current.toString().trim().takeIf { it.isNotEmpty() }?.let(segments::add)
+        return segments
     }
 
     /** 单段判定：首 token 在名单内，且该命令的子命令（有约束的）也在放行面内。 */
     private fun isSegmentAllowlisted(segment: String): Boolean = decideSegment(segment).allowed
+
+    private fun matchesPrefix(tokens: List<String>, prefix: String): Boolean {
+        val command = tokens.joinToString(" ")
+        return if (prefix.endsWith('-')) command.startsWith(prefix) else command == prefix || command.startsWith("$prefix ")
+    }
 
     /**
      * 一行（已拆段、已归一化的）命令的放行判定。
@@ -347,31 +333,41 @@ object RootCommandGuard {
      * 逐个子命令判定，拒绝时带上可读原因（[Decision.reason]）。
      */
     private fun decideSegment(segment: String): Decision {
-        val rawTokens = segment.split(' ').filter { it.isNotEmpty() }
-        val tokens = rawTokens.map { it.lowercase() }
+        val parsed = ShellCommandParser.analyze(segment)
+        if (!parsed.analyzable) return Decision(false, "拒绝执行：命令参数无法可靠静态解析。")
+        val tokens = parsed.segments.singleOrNull()?.map { it.lowercase() } ?: return Decision(false)
         val first = tokens.firstOrNull() ?: return Decision(false)
         if (first !in ALLOWED_COMMANDS) return Decision(false)
+        if (first in setOf("find", "logcat", "sed", "sort", "uniq") && hasUnquotedShellExpansion(segment, rejectGlob = true)) {
+            return Decision(false, "拒绝执行：`$first` 不允许 shell 通配符参数，以免路径展开改变只读解析。")
+        }
+        if (first == "hostname") {
+            return if (tokens.size == 1) Decision(true) else Decision(false, "拒绝执行：`hostname` 只允许无参数查询，设置主机名不可执行。")
+        }
         return when (first) {
-            "settings" -> Decision(SETTINGS_READ_ONLY.any { segment.startsWith(it) })
-            "cmd" -> decideCmd(tokens)
-            "pm" -> Decision(PM_READ_ONLY.any { segment.startsWith(it) })
+            "settings" -> Decision(SETTINGS_READ_ONLY.any { matchesPrefix(tokens, it) })
+            "cmd" -> decideCmd(segment)
+            "pm" -> Decision(PM_READ_ONLY.any { matchesPrefix(tokens, it) })
             "wm" -> decideWindow("wm", tokens.drop(1))
             "service" -> decideService(tokens)
-            "logcat" -> decideLogcat(tokens)
+            "logcat" -> {
+                if (hasUnquotedShellExpansion(segment, rejectGlob = true)) {
+                    return Decision(false, "拒绝执行：`logcat` 不允许 shell 展开参数。")
+                }
+                decideLogcat(tokens)
+            }
+            "sed" -> decideSed(tokens)
             "mount" -> decideMount(tokens)
             "am" -> decideAm(tokens)
             "dumpsys" -> Decision(tokens.size <= 2)
-            "screencap" -> decideScreencap(rawTokens)
+            "screencap" -> decideScreencap(tokens)
             "date" -> Decision(tokens.size == 1)
             "ip" -> decideIp(tokens)
             "ifconfig" -> decideIfconfig(tokens)
             "xxd" -> decideXxd(tokens)
             "env", "printenv" -> Decision(false)
-            "mkdir", "cp", "mv", "rm", "chmod" -> decideStagingWrite(rawTokens)
-            "grep" -> decideFilter(tokens, rawTokens)
-            "head", "tail", "wc", "sort", "cut", "tr" -> decideFilter(tokens, rawTokens)
-            "uniq" -> decideUniq(rawTokens)
-            "sed" -> decideSed(tokens)
+            "grep", "head", "tail", "wc", "sort", "cut", "tr" -> decideFilter(tokens)
+            "uniq" -> decideUniq(tokens)
             "find" -> decideFind(tokens)
             "monkey" -> Decision(
                 false,
@@ -386,8 +382,13 @@ object RootCommandGuard {
      * `cmd` 逐个子命令判定：`cmd window` 交给 [decideWindow]（与 `wm` 是同一批窗口管理命令），
      * 其余按 [CMD_READ_ONLY] 的只读前缀放行。
      */
-    private fun decideCmd(tokens: List<String>): Decision {
+    private fun decideCmd(segment: String): Decision {
+        val tokens = ShellCommandParser.analyze(segment).segments.singleOrNull()?.map { it.lowercase() }
+            ?: return Decision(false)
         if (tokens.getOrNull(1) == "window") return decideWindow("cmd window", tokens.drop(2))
+        if (tokens.getOrNull(1) == "activity" && tokens.getOrNull(2) == "dumpheap") {
+            return Decision(false, "拒绝执行：`cmd activity dumpheap` 会 attach 到目标进程并写出堆转储文件，已拦截。")
+        }
         val segment = tokens.joinToString(" ")
         if (segment in CMD_QUERY_EXACT) return Decision(true)
         val service = tokens.getOrNull(1)
@@ -459,15 +460,14 @@ object RootCommandGuard {
     }
 
     /**
-     * 只读过滤命令：允许从 stdin 读（管道场景），带绝对路径的参数只允许落在暂存目录。
+     * 只读过滤命令：允许从 stdin 读（管道场景），绝对路径参数只允许读取非受保护路径。
      *
      * 这条是「查日志/查报错」的关键：没有它，`logcat -d` 的大输出只能整套回传，
      * 再被 BoundedOutput 截成头尾，真正的异常常常正好被截掉。
      */
-    private fun decideFilter(tokens: List<String>, rawTokens: List<String>): Decision {
+    private fun decideFilter(tokens: List<String>): Decision {
         val head = tokens.first()
         val args = tokens.drop(1)
-        val rawArgs = rawTokens.drop(1)
         if (head == "tail" && args.any { it == "-f" || it == "-F" || it.startsWith("--follow") }) {
             return Decision(
                 false,
@@ -477,10 +477,7 @@ object RootCommandGuard {
         if (args.any { it.contains("..") }) {
             return Decision(false, "拒绝执行：路径不允许包含 `..`，请使用明确路径。")
         }
-        // 只读命令可以读取现有私有数据路径；文件内容读取本身不写入设备。
-        // 之前这里限定「只能读暂存目录」，结果 `cat /data/data/.../log.txt` 能读、
-        // `grep ... /data/data/.../log.txt` 却被拒——同一份文件换个工具就不可读，
-        // 逼着 AI 绕道。写操作才需要限定在暂存目录（见 decideStagingWrite）。
+        // 只读命令可以读取现有私有数据路径；文件内容读取本身不写入设备。Root shell 文件写入当前整体关闭。
         val absolute = args.filter { it.startsWith("/") }
         val bad = absolute.firstOrNull { !isReadableSource(it) }
         if (bad != null) {
@@ -490,38 +487,19 @@ object RootCommandGuard {
                     "普通路径（应用数据、日志、用户文件）可以读。"
             )
         }
-        if (head == "sort") {
-            val outputIndexes = args.indices.filter {
-                args[it] == "-o" || args[it] == "--output" || args[it].startsWith("--output=") || args[it].startsWith("-o")
-            }
-            if (outputIndexes.isNotEmpty()) {
-                if (outputIndexes.size != 1) return Decision(false, "拒绝执行：`sort` 只允许一个暂存输出目标。")
-                val index = outputIndexes.single()
-                val target = when {
-                    args[index] == "-o" || args[index] == "--output" -> rawArgs.getOrNull(index + 1)
-                    args[index].startsWith("--output=") -> rawArgs[index].substringAfter('=')
-                    else -> rawArgs[index].removePrefix("-o")
-                }
-                if (target.isNullOrBlank() || !isDirectStagingOutputPath(target)) {
-                    return Decision(false, "拒绝执行：`sort` 输出必须是暂存目录下的单个文件。")
-                }
-                val writeWords = args.filterNot { it.startsWith("-") }
-                if (args[index] == "-o" || args[index] == "--output") {
-                    if (writeWords.size < 2) return Decision(false)
-                }
-            }
+        if (head == "sort" && args.any { it.startsWith('-') && it != "-" && it != "--" && !SORT_STDOUT_FLAGS.matches(it) }) {
+            return Decision(false, "拒绝执行：`sort` 只允许输出到 stdout 的简单选项（如 `-n`、`-r`、`-u`）。")
         }
         return Decision(true)
     }
 
-    /** `uniq` 的输出文件只允许落在单一暂存文件目标；其它过滤形式只输出到 stdout。 */
+    /** `uniq` 只读单个输入文件到 stdout；其它形式都视为写入尝试并拒绝。 */
     private fun decideUniq(tokens: List<String>): Decision {
         val args = tokens.drop(1)
         val allowedFlags = setOf("-c", "-d", "-u")
         if (args.any { it.startsWith("-") && it !in allowedFlags }) return Decision(false)
         val paths = args.filterNot { it.startsWith("-") }
-        if (paths.size > 2) return Decision(false)
-        if (paths.size == 2 && !isDirectStagingOutputPath(paths.last())) return Decision(false)
+        if (paths.size > 1) return Decision(false, "拒绝执行：Root shell 文件写入已关闭；`uniq` 输出文件不可用。")
         return Decision(true)
     }
 
@@ -536,7 +514,11 @@ object RootCommandGuard {
         if (!SED_SAFE_SCRIPT.matches(script)) {
             return Decision(false, "拒绝执行：`sed` 只放行行号/范围加 `p` 的打印脚本，避免 `s///w`、`e`、`r` 等写分支。")
         }
-        val files = args.drop(2).filterNot { it.startsWith("-") }
+        val remaining = args.drop(2)
+        if (remaining.any { it.startsWith("-") }) {
+            return Decision(false, "拒绝执行：`sed` 参数包含未允许的选项，避免原地写入或命令扩展。")
+        }
+        val files = remaining
         if (files.any { it.contains("..") }) {
             return Decision(false, "拒绝执行：`sed` 的文件路径不允许包含 `..`。")
         }
@@ -573,56 +555,10 @@ object RootCommandGuard {
         return Decision(true)
     }
 
-    private fun decideStagingWrite(tokens: List<String>): Decision {
-        val command = tokens.first()
-        val args = tokens.drop(1)
-        val paths = when (command) {
-            "mkdir" -> {
-                if (args.any { it.startsWith("-") && it != "-p" }) return Decision(false)
-                args.filterNot { it.startsWith("-") }
-            }
-            "cp" -> {
-                if (args.size != 3 || args.first() != "-n" || !isReadableSource(args[1])) return Decision(false)
-                listOf(args[2])
-            }
-            "mv" -> {
-                if (args.size != 3 || args.first() != "-n" || args.drop(1).any { !isDirectStagingOutputPath(it) }) return Decision(false)
-                args.drop(1)
-            }
-            "rm" -> {
-                if (args.any { it.startsWith("-") && it != "-f" }) return Decision(false)
-                args.filterNot { it == "-f" }
-            }
-            "chmod" -> {
-                if (args.size != 2 || !CHMOD_MODE.matches(args.first())) return Decision(false)
-                args.drop(1)
-            }
-            else -> return Decision(false)
-        }
-        if (paths.size != 1 || paths.any { !isDirectStagingOutputPath(it) }) return Decision(false)
-        return Decision(true)
-    }
-
-    private fun isDirectStagingOutputPath(raw: String): Boolean {
-        val path = raw.trim().trim('"', '\'').lowercase()
-        if (!path.startsWith("/") || path.contains("//") || path.endsWith("/") ||
-            path.contains("..") || path.contains('*') || path.contains('?')
-        ) return false
-        val parts = path.split('/').filter { it.isNotEmpty() }
-        if (parts.size < 2) return false
-        val parent = parts.dropLast(1)
-        val name = parts.last()
-        if (name == "." || !OUTPUT_FILE_NAME.matches(name)) return false
-        return STAGING_OUTPUT_ROOTS.any { root -> root.split('/').filter { it.isNotEmpty() } == parent }
-    }
-
     /**
      * 可读路径判定：非根目录、不含 `..`、不碰受保护系统路径。
      *
-     * 不禁通配符（`*` / `?`）：shell 会在执行前把它们展开，静态判定看不到真实路径，
-     * 拒掉只会让 `ls` 加通配目录这种常用写法被无理由拦下。
-     * 通配符本身也不能用来绕过——它展开后的路径仍会落在真实目录上，
-     * 暂存写目标由 [isDirectStagingOutputPath] 单独核验。
+     * 不禁通配符（`*` / `?`）：shell 会在执行前把它们展开，静态判定看不到真实路径；这里只允许读取非受保护路径。
      */
     private fun isReadableSource(raw: String): Boolean {
         val path = raw.trim().trim('"', '\'').lowercase()
@@ -630,19 +566,7 @@ object RootCommandGuard {
         return PROTECTED_PATHS.none { path == it || path.startsWith("$it/") }
     }
 
-    private fun screencapHasFileOutput(args: List<String>): Boolean {
-        var index = 0
-        while (index < args.size) {
-            when (args[index]) {
-                "-p" -> index++
-                "-d" -> index += 2
-                else -> return true
-            }
-        }
-        return false
-    }
-
-    /** `screencap` 的 stdout 不改文件；文件输出仅接受暂存根下的单个文件目标。 */
+    /** `screencap` 只能输出到 stdout；出现文件目标时硬拒。 */
     private fun decideScreencap(tokens: List<String>): Decision {
         val args = tokens.drop(1)
         var index = 0
@@ -667,10 +591,7 @@ object RootCommandGuard {
             }
         }
         if (target == null) return Decision(true)
-        return if (isDirectStagingOutputPath(target)) Decision(true) else Decision(
-            false,
-            "拒绝执行：`screencap` 输出目标必须是暂存目录下的单个文件。"
-        )
+        return Decision(false, "拒绝执行：Root shell 文件写入已关闭；请改用容器截屏或文件工具。")
     }
 
     /** `ip` 只允许已知的查询和单条状态变更子命令。 */
@@ -740,16 +661,30 @@ object RootCommandGuard {
      */
     private fun decideLogcat(tokens: List<String>): Decision {
         val args = tokens.drop(1)
-        if (args.any {
-                it == "-c" || it == "-g" || it == "-G" || it == "-f" || it == "-r" ||
-                    it == "-n" || it == "--file" || it.startsWith("--file=") || it.startsWith("--rotate")
-            }) {
-            return Decision(
-                false,
-                "拒绝执行：`logcat` 的 `-c`（清空缓冲）与 `-g`/`-G`（读写缓冲大小）属于写操作，已拦截。"
-            )
+        var hasBoundedOutput = false
+        var index = 0
+        while (index < args.size) {
+            when {
+                args[index] == "-d" -> {
+                    hasBoundedOutput = true
+                    index++
+                }
+                args[index] == "-t" -> {
+                    val count = args.getOrNull(index + 1)
+                    if (count == null || count.toIntOrNull()?.let { it > 0 } != true) {
+                        return Decision(false, "拒绝执行：`logcat -t` 需要正整数行数。")
+                    }
+                    hasBoundedOutput = true
+                    index += 2
+                }
+                args[index].startsWith("--pid=") && args[index].removePrefix("--pid=").toIntOrNull() != null -> index++
+                else -> return Decision(
+                    false,
+                    "拒绝执行：`logcat` 只放行 `-d`、`-t <行数>` 与 `--pid=<pid>` 查询参数。"
+                )
+            }
         }
-        if (args.any { it == "-d" || it == "-t" }) return Decision(true)
+        if (hasBoundedOutput) return Decision(true)
         return Decision(
             false,
             "拒绝执行：`logcat` 必须带 `-d` 或 `-t <行数>`（取完即退出），否则会持续输出到超时、日志无界；" +
@@ -808,11 +743,52 @@ object RootCommandGuard {
     }
 
     /**
-     * 检查 shell 控制符 `&`：只允许明确的 `&&` 复合命令，拒绝裸 `&` 与 `&>`。
-     *
-     * 按引号与转义状态扫描，而不是拆分/替换字符串：单/双引号内的 `&` 是普通字面值；
-     * 未引用的单个 `&` 可能后台执行或参与重定向，无法安全分类时一律 fail-closed。
+     * 拒绝会改变 shell 参数向量的未引用展开、通配符、转义和注释构造；敏感解析器可额外拒绝通配符。
      */
+    private fun hasUnquotedShellExpansion(command: String, rejectGlob: Boolean = false): Boolean {
+        var quote: Char? = null
+        var index = 0
+        while (index < command.length) {
+            val char = command[index]
+            when (quote) {
+                '\'' -> {
+                    if (char == '\'') quote = null
+                    index++
+                }
+                '"' -> {
+                    when (char) {
+                        '\\' -> index = (index + 2).coerceAtMost(command.length)
+                        '"' -> { quote = null; index++ }
+                        '$' -> {
+                            val next = command.getOrNull(index + 1)
+                            if (next == null || next == '(' || next == '{' || next.isLetterOrDigit() || next in "?_@*#!-\$") return true
+                            index++
+                        }
+                        else -> index++
+                    }
+                }
+                else -> {
+                    when (char) {
+                        '\\' -> return true
+                        '\'', '"' -> { quote = char; index++ }
+                        '$' -> {
+                            val next = command.getOrNull(index + 1)
+                            if (next == null || next == '(' || next == '{' || next == '\'' || next == '"' || next.isLetterOrDigit() || next in "?_@*#!-\$") return true
+                            index++
+                        }
+                        '{', '}' -> return true
+                        '*', '?', '[' -> {
+                            if (rejectGlob) return true
+                            index++
+                        }
+                        else -> index++
+                    }
+                }
+            }
+        }
+        return false
+    }
+
     private fun hasUnquotedSingleAmpersand(command: String): Boolean {
         var quote: Char? = null
         var index = 0
@@ -830,6 +806,7 @@ object RootCommandGuard {
                             quote = null
                             index++
                         }
+                        '$' -> return true
                         else -> index++
                     }
                 }
@@ -868,9 +845,12 @@ object RootCommandGuard {
      * 3. 重定向、`cp`/`mv`/`chmod`/`chown`/`rm` 触碰受保护路径；
      * 4. 进 bootloader / EDL / recovery，或清数据（`MASTER_CLEAR` 等）；
      * 5. 命令替换 / eval / 管道进 shell——静态判定失效，一律拒；
-     * 6. `find` 写谓词、`sort` 非暂存输出，以及二者无法可靠识别选项的写法。
+     * 6. 文件写入、`find` 写谓词、`sort` 文件输出，以及无法可靠识别选项的写法。
      */
     fun check(command: String): Rejection? {
+        if (command.isNotBlank() && hasUnquotedShellExpansion(command)) {
+            return Rejection("拒绝执行：Root 命令包含 shell 变量展开，无法确认实际参数，已拦截。")
+        }
         if (command.isNotBlank() && hasUnquotedSingleAmpersand(command)) {
             return Rejection("拒绝执行：未引用的单独 `&` 可能触发后台执行或重定向，无法静态判定，已拦截。")
         }
@@ -932,11 +912,15 @@ object RootCommandGuard {
         if (Regex("(^|[\\s;&|])reboot\\s+(${REBOOT_TARGETS.joinToString("|")})").containsMatchIn(lower)) {
             return Rejection("拒绝执行：`reboot bootloader/fastboot/edl/recovery` 会进入刷机/恢复模式，已拦截（普通重启请让用户手动操作）。")
         }
-        if (lower.contains("fastboot") || DESTRUCTIVE_KEYWORDS.any { lower.contains(it.lowercase()) }) {
+        val shellResolvedDestructiveKeyword = ShellCommandParser.analyze(normalized).segments
+            .flatten()
+            .any { token -> DESTRUCTIVE_KEYWORDS.any { token.contains(it, ignoreCase = true) } }
+        if (lower.contains("fastboot") || DESTRUCTIVE_KEYWORDS.any { lower.contains(it.lowercase()) } ||
+            shellResolvedDestructiveKeyword
+        ) {
             return Rejection("拒绝执行：该命令涉及刷机模式或清除设备数据，风险不可逆，已拦截。")
         }
-        // `am`/`cmd` 等白名单首 token 也可能承载清数据广播（如 am broadcast -a MASTER_CLEAR）——
-        // 关键字已在上面的 DESTRUCTIVE_KEYWORDS 检查里兜住；这里不再单独列。
+        // 解析引号拼接后的 token 再查危险词，防止 MASTER_CLEAR 被拆成多个 shell 片段后绕过硬拒。
 
         // 5) 命令拼接/替换/管道进 shell：静态拦不了里面藏什么，一律拒绝
         //    （否则 `rm -rf $(echo /system)` 这类写法能绕过上面的路径判定）。
@@ -950,35 +934,9 @@ object RootCommandGuard {
             )
         }
 
-        // 6) 只允许不写输出的普通只读命令，或者由 classify 单独识别的单目标暂存重定向。
-        val redirects = REDIRECT_TARGET.findAll(normalized).toList()
-        val operatorCount = normalized.count { it == '>' }
-        val parsedOperatorCount = redirects.sumOf { it.groupValues[2].length }
-        if (operatorCount != parsedOperatorCount || normalized.contains('<')) {
-            return Rejection("拒绝执行：重定向写法无法完整静态判定，已拦截。")
-        }
-        for (match in redirects) {
-            val fd = match.groupValues[1]
-            val operator = match.groupValues[2]
-            val target = match.groupValues[3].trim('"', '\'')
-            if (operator == ">" && target == "/dev/null") continue
-            if (fd.isNotEmpty() || operator != ">" || !isDirectStagingOutputPath(target)) {
-                return Rejection("拒绝执行：输出写入只允许暂存目录内单目标、非追加的输出路径。")
-            }
-        }
-
-        // 7) 不能让 shell 去引号/展开后才出现写选项。先检查词形，再复用分类器的单段规则。
-        val segments = splitSegmentsWithoutRedirect(command, REDIRECT_TARGET.findAll(command).singleOrNull())
-        for (segment in segments) {
-            val head = segment.substringBefore(' ').lowercase()
-            if (head != "find" && head != "sort") continue
-            if (segment.split(' ').drop(1).any { !isStableFindSortArg(it) }) {
-                return Rejection("拒绝执行：`$head` 含带引号的选项或无法静态判定的参数写法。")
-            }
-            val decision = decideSegment(segment)
-            if (!decision.allowed) {
-                return Rejection(decision.reason ?: "拒绝执行：`$head` 参数未通过安全检查。")
-            }
+        // 6) 所有 shell 重定向都拒绝：Shell 写入目标无法靠词面验证约束到安全目录。
+        if (normalized.contains('>') || normalized.contains('<')) {
+            return Rejection("拒绝执行：Root shell 重定向已关闭，避免符号链接或挂载别名绕过路径边界。")
         }
 
         return null

@@ -385,7 +385,6 @@ class AIAgentViewModelSystemNotificationQueueTest {
         mcpManager = mockk(relaxed = true),
         agentSoundSettings = mockk(relaxed = true),
         generalSettingsRepository = mockk(relaxed = true),
-        keepaliveSettings = mockk(relaxed = true),
         subAgentEventBus = SubAgentEventBus(),
         backgroundTaskLifecycleBus = lifecycleBus,
         agentNotificationCenter = notificationCenter,

@@ -90,16 +90,15 @@ import com.aicove.core.ui.pageEnter
 import com.aicove.core.ui.pageExit
 import com.aicove.core.ui.rememberImageViewerState
 import com.aicove.core.ui.rememberViewerDecodeSpec
-import com.aicove.core.util.ApkInstaller
 import com.aicove.feature.agent.domain.permission.PermissionChoice
+import com.aicove.feature.agent.domain.tool.HostDeviceApprovalPolicy
 import com.aicove.feature.agent.presentation.AIAgentViewModel
-import com.aicove.feature.agent.presentation.AgentAttachment
 import com.aicove.feature.agent.presentation.component.AIChatPanel
 import com.aicove.feature.agent.presentation.component.ToolPermissionPanel
 import com.aicove.feature.agent.presentation.component.ChatDrawerContent
 import com.aicove.feature.agent.presentation.component.MarkdownContent
 import com.aicove.feature.agent.presentation.component.chatImageLoader
-import com.aicove.feature.agent.presentation.component.openSentAttachment
+import com.aicove.feature.agent.presentation.component.openWorkspaceAttachment
 import com.aicove.feature.agreement.presentation.AgreementGate
 import com.aicove.feature.editor.presentation.CodeEditorScreen
 import com.aicove.feature.editor.presentation.EditorLeaveGuard
@@ -618,29 +617,32 @@ fun AppNavigation(
     // 文件树里点文件：图片进内置全屏查看器、APK 走系统安装器，其余仍进编辑器。
     val drawerImageViewerState = rememberImageViewerState()
     val drawerDecodeSpec = rememberViewerDecodeSpec()
-    val drawerImageLoad = remember(agentViewModel.fileAccess, drawerDecodeSpec) {
-        chatImageLoader(agentViewModel.fileAccess, drawerDecodeSpec.maxEdge, drawerDecodeSpec.maxPixels)
+    val drawerImageLoad = remember(workspaceViewModel, drawerDecodeSpec) {
+        chatImageLoader(
+            drawerDecodeSpec.maxEdge,
+            drawerDecodeSpec.maxPixels,
+            activeTarget = { workspaceViewModel.activeExecutionTarget.value },
+            copyToLocal = { expected, remotePath ->
+                workspaceViewModel.withExecutionTarget(expected) { agentViewModel.fileAccess.copyToLocal(remotePath) }
+            }
+        )
     }
-    val openTreeEntry: (String) -> Unit = { path ->
+    val openTreeEntry: (String, String?) -> Unit = openTreeEntry@{ path, expectedTargetKey ->
+        val target = workspaceViewModel.activeExecutionTarget.value
+        if (target == null || expectedTargetKey != target.identity.key) {
+            Toast.makeText(context, R.string.chat_attachment_target_changed, Toast.LENGTH_SHORT).show()
+            return@openTreeEntry
+        }
         val name = path.trimEnd('/').substringAfterLast('/')
         val ext = name.substringAfterLast('.', "").lowercase()
         when {
             ext in PREVIEWABLE_IMAGE_EXTS -> drawerImageViewerState.show(
-                ImageViewerRequest(listOf(ImageSource.ContainerPath(path)), name)
+                ImageViewerRequest(listOf(ImageSource.ContainerPath(path, target.identity.key)), name)
             )
             ext in INSTALLABLE_APK_EXTS -> scope.launch {
-                openSentAttachment(
-                    context,
-                    AgentAttachment(
-                        fileName = name,
-                        containerPath = path,
-                        localPath = "",
-                        mimeType = ApkInstaller.APK_MIME_TYPE,
-                        sizeBytes = 0L,
-                        isImage = false
-                    ),
-                    agentViewModel.fileAccess
-                )
+                openWorkspaceAttachment(context, name, path, target) { expected ->
+                    workspaceViewModel.withExecutionTarget(expected) { agentViewModel.fileAccess.copyToLocal(path) }
+                }
             }
             else -> openFile(path, 0, true)
         }
@@ -1333,16 +1335,18 @@ fun AppNavigation(
         )
     }
 
-    // ChatInputBar 仅存在于 chat route；Root 请求离开聊天页时仍必须交由宿主本人处理。
-    // 面板沿用聊天页组件，但只给宿主 Root 逐次审批开放拒绝/本次允许，禁止记忆。
-    val hostRootPermission = pendingToolPermission?.takeIf {
-        it.toolName == "Root" && currentRoute != "chat"
+    // ChatInputBar 仅存在于 chat route；宿主设备操作离开聊天页时仍须由宿主本人处理。
+    // 面板只开放拒绝/本次允许，不提供记忆授权。
+    val hostDevicePermission = pendingToolPermission?.takeIf {
+        HostDeviceApprovalPolicy.requiresUserApproval(it.toolName) && currentRoute != "chat"
     }
-    if (agreementAccepted && hostRootPermission != null) {
-        val requestForHost = hostRootPermission.copy(
+    if (agreementAccepted && hostDevicePermission != null) {
+        val requestForHost = hostDevicePermission.copy(
             rememberablePatterns = emptyList(),
-            rememberDisabledReason = hostRootPermission.rememberDisabledReason
-                ?: stringResource(R.string.permission_root_not_rememberable)
+            rememberDisabledReason = hostDevicePermission.rememberDisabledReason ?: when (hostDevicePermission.toolName) {
+                "Root" -> stringResource(R.string.permission_root_not_rememberable)
+                else -> stringResource(R.string.permission_vscreen_start_not_rememberable)
+            }
         )
         Dialog(
             onDismissRequest = {},

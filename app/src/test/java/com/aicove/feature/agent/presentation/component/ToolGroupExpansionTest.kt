@@ -46,6 +46,13 @@ class ToolGroupExpansionTest {
         flatMap { it.turnProcess }.filter { it.toolGroup != null }
 
     @Test
+    fun expandedLiveToolOutputReservesHeightOnlyWhileRunning() {
+        assertTrue(shouldReserveExpandedLiveOutputHeight(expanded = true, running = true))
+        assertFalse(shouldReserveExpandedLiveOutputHeight(expanded = false, running = true))
+        assertFalse(shouldReserveExpandedLiveOutputHeight(expanded = true, running = false))
+    }
+
+    @Test
     fun compactionMarkerDoesNotStartNewTurn() {
         val marker = user("marker").copy(isCompactionMarker = true)
         val summary = assistant("summary").copy(isContextSummary = true)

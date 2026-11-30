@@ -87,7 +87,11 @@ sealed interface FileBrowseState {
      * 树已就绪。[refreshing] 表示「手动刷新进行中」：远程模式下要串行重列所有已展开目录，
      * 可能数秒；刷新期间继续渲染上一份 [nodes]，UI 只在工具栏叠加进行中指示，不退回 [Loading]。
      */
-    data class Success(val nodes: List<FileTreeNode>, val refreshing: Boolean = false) : FileBrowseState
+    data class Success(
+        val nodes: List<FileTreeNode>,
+        val refreshing: Boolean = false,
+        val targetKey: String? = null
+    ) : FileBrowseState
     data class Error(val detail: String?) : FileBrowseState
 }
 
@@ -183,7 +187,8 @@ data class AgentAttachment(
     val localPath: String,
     val mimeType: String,
     val sizeBytes: Long,
-    val isImage: Boolean
+    val isImage: Boolean,
+    val executionTargetKey: String? = null
 )
 
 enum class MessageRole {

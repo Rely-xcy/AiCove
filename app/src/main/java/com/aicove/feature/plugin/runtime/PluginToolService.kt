@@ -8,6 +8,7 @@ import com.aicove.feature.agent.domain.permission.PermissionChoice
 import com.aicove.feature.agent.domain.permission.PermissionRulesRepository
 import com.aicove.feature.agent.domain.permission.ToolPermissionPolicyEngine
 import com.aicove.feature.agent.domain.tool.AgentTool
+import com.aicove.feature.agent.domain.tool.HostDeviceApprovalPolicy
 import com.aicove.feature.agent.domain.tool.PendingToolPermission
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.ToolRegistry
@@ -50,18 +51,19 @@ import kotlinx.serialization.json.put
  *
  * 只允许内置与 MCP 工具（`plugin__` 命名空间一律拒绝），并复用聊天页同一套权限策略与
  * [ToolPermissionManager]：普通工具 ASK 请求以 [PendingToolPermission.ORIGIN_PLUGIN] 挂起，只在
- * 插件自己的会话里可见；Root ASK 请求交由宿主 UI 审批。插件不走聊天页的插件代审核链，
+ * 插件自己的会话里可见；Root 与虚拟屏启动请求交由宿主 UI 审批。插件不走聊天页的插件代审核链，
  * 普通请求由插件页面呈现并通过 [pending] / [resolve] 回传。
  *
  * 会话 id 以 `plugin:<插件 ID>` 为根，插件可加 `:` 后缀区分自己的多个任务；不能使用其它会话，
  * 避免读到或放行聊天页的授权请求。
  */
 internal object PluginRootApprovalPolicy {
-    const val ROOT_TOOL_NAME = "Root"
+    fun isRootTool(toolName: String): Boolean = toolName == HostDeviceApprovalPolicy.ROOT_TOOL_NAME
 
-    fun isRootTool(toolName: String): Boolean = toolName == ROOT_TOOL_NAME
+    fun requiresHostApproval(toolName: String): Boolean =
+        HostDeviceApprovalPolicy.requiresUserApproval(toolName)
 
-    fun canPluginResolve(toolName: String): Boolean = !isRootTool(toolName)
+    fun canPluginResolve(toolName: String): Boolean = !requiresHostApproval(toolName)
 }
 
 @Singleton
@@ -172,8 +174,12 @@ class PluginToolService @Inject constructor(
         if (sessionId != baseSessionId && !sessionId.startsWith("$baseSessionId:")) {
             throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
         }
-        permissionManager.pendingForPluginSession(sessionId)
-            ?.takeIf { it.id == requestId && it.origin == PendingToolPermission.ORIGIN_PLUGIN }
+        val request = permissionManager.pendingForPluginSession(sessionId)
+            ?.takeIf {
+                it.id == requestId &&
+                    it.origin == PendingToolPermission.ORIGIN_PLUGIN &&
+                    PluginRootApprovalPolicy.canPluginResolve(it.toolName)
+            }
             ?: throw PluginHostException("APPROVAL_NOT_FOUND", "tool approval not found: $requestId")
         val choice = when (PluginHostPaths.requireString(params, "choice").trim().lowercase()) {
             "once" -> PermissionChoice.ONCE
@@ -202,7 +208,7 @@ class PluginToolService @Inject constructor(
             rememberablePatterns = eval.rememberablePatterns,
             rememberDisabledReason = eval.rememberDisabledReason,
             sessionId = sessionId,
-            origin = if (PluginRootApprovalPolicy.isRootTool(tool.name)) {
+            origin = if (PluginRootApprovalPolicy.requiresHostApproval(tool.name)) {
                 PendingToolPermission.ORIGIN_HOST_APPROVAL
             } else {
                 PendingToolPermission.ORIGIN_PLUGIN

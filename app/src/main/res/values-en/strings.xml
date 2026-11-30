@@ -129,7 +129,6 @@
     <string name="tool_root_permission_details">The command shown above will run as device root (uid 0).\nTimeout: %1$d s</string>
     <string name="tool_root_permission_impact_read_only">Impact: reads information only; does not change device state or files.</string>
     <string name="tool_root_permission_impact_state_change">Impact: changes device runtime state; requires separate approval.</string>
-    <string name="tool_root_permission_impact_staging_write">Impact: writes to a staging target; requires one-time approval and will not be remembered.</string>
     <string name="tool_root_permission_impact_hard_deny">Impact: the safety guard will reject this command.</string>
     <string name="permission_vscreen_start_title">Confirm virtual screen creation</string>
     <string name="permission_vscreen_start_summary">Start %1$s on a virtual screen</string>
@@ -340,8 +339,8 @@
     <string name="agent_complete_notification_background_multi_body">%1$d background tasks finished</string>
     <string name="notification_channel_terminal_service">Terminal Services</string>
     <string name="notification_channel_terminal_service_desc">Notifications for background terminal tasks</string>
-    <string name="notification_keepalive_persistent_sessions">Keepalive · terminal tasks: %1$d</string>
-    <string name="notification_keepalive_running_sessions">Running terminal tasks: %1$d</string>
+    <string name="notification_keepalive_persistent_sessions">Keepalive · active tasks (AI, terminal, SSH): %1$d</string>
+    <string name="notification_keepalive_running_sessions">Active tasks (AI, terminal, SSH): %1$d</string>
     <string name="notification_keepalive_enabled">Keepalive enabled</string>
     <string name="notification_channel_agent_complete">Agent completion notifications</string>
     <string name="notification_channel_agent_complete_desc">Notifications shown when the agent finishes in background</string>
@@ -354,7 +353,7 @@
     <string name="notification_approval_multi_title">%1$d tasks awaiting confirmation</string>
     <string name="notification_approval_needed">Approval needed</string>
     <string name="notification_approval_label_permission">Permission required</string>
-    <string name="notification_approval_plugin_root_request">Plugin Root request</string>
+    <string name="notification_approval_plugin_device_request">Plugin device action request</string>
     <string name="notification_approval_label_question">Answer required</string>
     <string name="notification_approval_label_plan">Plan approval</string>
     <string name="notification_approval_action_allow">Allow</string>
@@ -852,7 +851,7 @@
     <string name="chat_perm_deny">Deny</string>
     <string name="chat_perm_always_allow">Always Allow</string>
     <string name="chat_perm_session_label">Session "%1$s"</string>
-    <string name="permission_plugin_root_operation">Root operation requested by a plugin</string>
+    <string name="permission_plugin_device_operation">Device operation requested by a plugin</string>
     <string name="chat_perm_remember_failed">Could not save this permission: the project-level rule was not written to disk (workspace not ready or write failed). This call was allowed, but you will be asked again next time. Tool: %1$s</string>
     <!-- Permission dialog: title and single-use note when one layer of permission rules cannot be read -->
     <string name="permission_rules_unconfirmed_project_title">Project permission rules are unavailable</string>

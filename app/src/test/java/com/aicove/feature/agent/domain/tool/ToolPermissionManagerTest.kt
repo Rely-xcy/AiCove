@@ -198,6 +198,59 @@ class ToolPermissionManagerTest {
     }
 
     @Test
+    fun pluginCannotApproveRootOrVirtualScreenStart() = runTest {
+        val manager = ToolPermissionManager()
+        val root = req(
+            id = "plugin-root",
+            sessionId = "plugin-session",
+            toolName = "Root",
+            summary = "input tap 1 2",
+            origin = PendingToolPermission.ORIGIN_PLUGIN
+        )
+        val screen = req(
+            id = "plugin-vscreen",
+            sessionId = "plugin-session",
+            toolName = "vscreen_start",
+            origin = PendingToolPermission.ORIGIN_PLUGIN
+        )
+        val rootWaiter = async { manager.awaitApproval(root) }
+        val screenWaiter = async { manager.awaitApproval(screen) }
+        runCurrent()
+
+        assertFalse(manager.resolveByPlugin(root.id, PermissionChoice.ONCE))
+        assertFalse(manager.resolveByPlugin(screen.id, PermissionChoice.ONCE))
+        assertFalse(manager.resolveByPlugin(root.id, PermissionChoice.ALWAYS))
+        assertFalse(manager.resolveByPlugin(screen.id, PermissionChoice.ALWAYS))
+        assertTrue(rootWaiter.isActive)
+        assertTrue(screenWaiter.isActive)
+
+        rootWaiter.cancelAndJoin()
+        screenWaiter.cancelAndJoin()
+    }
+
+    @Test
+    fun hostRoutedVirtualScreenStartIsVisibleAndRequiresUserOnceApproval() = runTest {
+        val mgr = ToolPermissionManager()
+        val request = req(
+            id = "host-vscreen-start",
+            sessionId = "plugin:example",
+            toolName = "vscreen_start",
+            origin = PendingToolPermission.ORIGIN_HOST_APPROVAL
+        )
+        val waiter = async { mgr.awaitApproval(request) }
+        runCurrent()
+
+        assertEquals(request, mgr.pendingRequest.value)
+        assertEquals(setOf(request.sessionId), mgr.awaitingSessionIds.value)
+        assertFalse(mgr.resolveByPlugin(request.id, PermissionChoice.ONCE))
+        assertFalse(mgr.resolveByPluginChat(request.id, PermissionChoice.ONCE))
+        assertTrue(waiter.isActive)
+        assertTrue(mgr.resolveByUser(request.id, PermissionChoice.ONCE))
+        assertEquals(PermissionChoice.ONCE, waiter.await())
+        assertFalse(mgr.consumeRootWriteApproval(request.id, request.sessionId, request.summary))
+    }
+
+    @Test
     fun hostApprovalIsVisibleAndRootOnceCredentialIsExactSingleUse() = runTest {
         val mgr = ToolPermissionManager()
         val request = req(

@@ -164,9 +164,9 @@ class DeviceStateReadbackTest {
     }
 
     @Test
-    fun `暂存写不会被当成只读跳过`() {
+    fun `Shizuku 文件操作不会被误当成只读`() {
         val report = report("mkdir -p /sdcard/Download/aicode", emptyMap())
-        assertTrue(report!!.contains("未确认｜暂存目录文件操作已执行"))
+        assertTrue(report!!.contains("未确认｜文件操作已执行"))
     }
 
     @Test

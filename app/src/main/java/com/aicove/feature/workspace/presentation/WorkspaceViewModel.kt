@@ -3,6 +3,7 @@ package com.aicove.feature.workspace.presentation
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aicove.core.lifecycle.ActiveExecutionTarget
 import com.aicove.core.lifecycle.ExecutionEnvironment
 import com.aicove.feature.settings.data.repository.ExecutionMode
 import com.aicove.feature.settings.data.repository.ExecutionModeHolder
@@ -30,6 +31,10 @@ class WorkspaceViewModel @Inject constructor(
 
     val workspaces: StateFlow<List<Workspace>> = repository.workspaces
     val current: StateFlow<Workspace?> = repository.current
+    val activeExecutionTarget = executionEnvironment.activeTarget
+
+    suspend fun <T> withExecutionTarget(target: ActiveExecutionTarget, block: suspend () -> T): T =
+        executionEnvironment.withTarget(target, block)
 
     /** 本地执行模式（非远程 SSH）：本地模式下才可添加外部本地目录工作区。 */
     val isLocalMode: StateFlow<Boolean> = executionModeHolder.mode

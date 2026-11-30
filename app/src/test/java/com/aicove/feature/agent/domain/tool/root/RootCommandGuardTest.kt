@@ -22,14 +22,17 @@ class RootCommandGuardTest {
         assertNull(RootCommandGuard.check("getprop ro.build.version.release"))
         assertNull(RootCommandGuard.check("ls -l /sdcard"))
         assertNull(RootCommandGuard.check("cat /proc/meminfo"))
+        assertTrue(RootCommandGuard.isAllowlisted("hostname"))
+        assertFalse(RootCommandGuard.isAllowlisted("hostname changed"))
     }
 
     @Test
     fun `输入注入与截屏路径分类`() {
         assertNull(RootCommandGuard.check("input -d 2 tap 100 200"))
         assertEquals(RootCommandClassification.STATE_CHANGE, RootCommandGuard.classify("input -d 2 tap 100 200"))
+        assertEquals(RootCommandClassification.STATE_CHANGE, RootCommandGuard.classify("'input' -d 2 tap 100 200"))
         assertEquals(
-            RootCommandClassification.STAGING_WRITE,
+            RootCommandClassification.HARD_DENY,
             RootCommandGuard.classify("screencap -d 2 -p /sdcard/Download/a.png")
         )
         assertEquals(
@@ -61,6 +64,7 @@ class RootCommandGuardTest {
     fun `只读命令允许通配符路径`() {
         assertTrue(RootCommandGuard.isAllowlisted("ls /data/data/*/files"))
         assertTrue(RootCommandGuard.isAllowlisted("grep -r log /data/data/*/files"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d /data/local/tmp/*.log"))
     }
 
     /** find 可以从应用数据目录起搜（只列名，不写），但写谓词仍拒。 */
@@ -69,6 +73,8 @@ class RootCommandGuardTest {
         assertTrue(RootCommandGuard.isAllowlisted("find /data/data -name '*.log'"))
         assertTrue(RootCommandGuard.isAllowlisted("find /storage/emulated/0/Download -type f"))
         assertFalse(RootCommandGuard.isAllowlisted("find /data/data -name '*.log' -delete"))
+        assertFalse(RootCommandGuard.isAllowlisted("find /data/data -name *.log -delete"))
+        assertFalse(RootCommandGuard.isAllowlisted("find /data/data -name *.log"))
         assertFalse(RootCommandGuard.isAllowlisted("find /data/data -exec cat {} ;"))
         assertFalse(RootCommandGuard.isAllowlisted("find / -name '*.log'"))
     }
@@ -83,13 +89,13 @@ class RootCommandGuardTest {
         // cat/ls 不经 decideFilter（仓库原有设计：只读命令不限路径），这里不放进断言。
     }
 
-    /** 写操作仍限定在暂存目录：放宽只针对读。 */
     @Test
-    fun `写操作仍限定暂存目录`() {
+    fun `Root 不允许任何文件写入`() {
         assertFalse(RootCommandGuard.isAllowlisted("rm -rf /data/data/Rely.aicove"))
         assertFalse(RootCommandGuard.isAllowlisted("cp /a/b /data/data/Rely.aicove/files"))
         assertFalse(RootCommandGuard.isAllowlisted("chmod 777 /data/data/Rely.aicove"))
-        assertTrue(RootCommandGuard.isAllowlisted("rm -f /data/local/tmp/x.txt"))
+        assertFalse(RootCommandGuard.isAllowlisted("rm -f /data/local/tmp/x.txt"))
+        assertFalse(RootCommandGuard.isAllowlisted("rm -f /sdcard/Download/x.txt"))
     }
 
     /** 有写能力的归档/压缩类命令不进白名单：它们能往任意路径写文件。 */
@@ -154,6 +160,11 @@ class RootCommandGuardTest {
         assertNotNull(RootCommandGuard.check("reboot edl"))
         assertNotNull(RootCommandGuard.check("reboot recovery"))
         assertNotNull(RootCommandGuard.check("am broadcast -a android.intent.action.MASTER_CLEAR"))
+        assertNotNull(RootCommandGuard.check("am broadcast -a android.intent.action.MA'STER'_CLEAR"))
+        assertEquals(
+            RootCommandClassification.HARD_DENY,
+            RootCommandGuard.classify("am broadcast -a android.intent.action.MA'STER'_CLEAR")
+        )
         assertNotNull(RootCommandGuard.check("recovery --wipe_data"))
     }
 
@@ -174,6 +185,19 @@ class RootCommandGuardTest {
         assertNotNull(RootCommandGuard.check("ls `echo /system`"))
         assertNotNull(RootCommandGuard.check("eval rm -rf /system"))
         assertNotNull(RootCommandGuard.check("echo cm0gLXJmIC8= | sh"))
+    }
+
+    @Test
+    fun `Root shell variable expansion fails closed`() {
+        val expandedLogcatWrite = "logcat -d \${IFS}-f\${IFS}/data/local/tmp/x.log"
+        assertNotNull(RootCommandGuard.check(expandedLogcatWrite))
+        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify(expandedLogcatWrite))
+        assertFalse(RootCommandGuard.isAllowlisted(expandedLogcatWrite))
+        val expandedUniqOutput = "uniq /data/local/tmp/input\${IFS}/data/local/tmp/output"
+        assertNotNull(RootCommandGuard.check(expandedUniqOutput))
+        assertFalse(RootCommandGuard.isAllowlisted(expandedUniqOutput))
+
+        assertNull(RootCommandGuard.check("grep '\$PATH' /data/data/com.example/files/log.txt"))
     }
 
     @Test
@@ -211,7 +235,7 @@ class RootCommandGuardTest {
     fun `白名单内的命令`() {
         assertTrue(RootCommandGuard.isAllowlisted("dumpsys display"))
         assertTrue(RootCommandGuard.isAllowlisted("input -d 2 tap 1 2"))
-        assertTrue(RootCommandGuard.isAllowlisted("screencap -d 2 -p /sdcard/Download/a.png"))
+        assertFalse(RootCommandGuard.isAllowlisted("screencap -d 2 -p /sdcard/Download/a.png"))
         assertFalse(RootCommandGuard.isAllowlisted("screencap -d 2 -p /sdcard/a.png"))
         assertTrue(RootCommandGuard.isAllowlisted("getprop ro.build.version.release"))
         assertTrue(RootCommandGuard.isAllowlisted("pm list packages"))
@@ -249,6 +273,15 @@ class RootCommandGuardTest {
         assertTrue(RootCommandGuard.isAllowlisted("cmd window size"))
         assertFalse(RootCommandGuard.isAllowlisted("cmd window size 1080x1920"))
         assertFalse(RootCommandGuard.isAllowlisted("cmd package clear com.tencent.mm"))
+        val heapDumpCommands = listOf(
+            "cmd activity dumpheap com.tencent.mm /sdcard/heap.hprof",
+            "cmd activity dump'heap' com.tencent.mm /sdcard/heap.hprof"
+        )
+        heapDumpCommands.forEach { command ->
+            assertFalse(RootCommandGuard.isAllowlisted(command))
+            assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify(command))
+            assertTrue(RootCommandGuard.rejectionReason(command)!!.contains("dumpheap"))
+        }
         assertFalse(RootCommandGuard.isAllowlisted("cmd notification post -S bigtext tag msg"))
     }
 
@@ -388,6 +421,13 @@ class RootCommandGuardTest {
         assertTrue(RootCommandGuard.isAllowlisted("logcat -d"))
         assertTrue(RootCommandGuard.isAllowlisted("logcat -d -t 200"))
         assertTrue(RootCommandGuard.isAllowlisted("logcat -d -t 200 --pid=1234"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d -P 'uid=1000'"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d --prune 'uid=1000'"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d --buffer-size=500"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d -G16"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d -f/data/local/tmp/x.log"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d \$'--clear'"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d {-f,/data/local/tmp/x.log}"))
         assertFalse(RootCommandGuard.isAllowlisted("logcat"))
         assertFalse(RootCommandGuard.isAllowlisted("logcat -b all"))
         assertFalse(RootCommandGuard.isAllowlisted("logcat -c"))
@@ -430,24 +470,41 @@ class RootCommandGuardTest {
         }
 
         val stagingSort = "sort -o /data/local/tmp/sorted.txt /sdcard/Download/input.txt"
-        assertNull(stagingSort, RootCommandGuard.check(stagingSort))
-        assertEquals(RootCommandClassification.STAGING_WRITE, RootCommandGuard.classify(stagingSort))
-        assertTrue(stagingSort, RootCommandGuard.isAllowlisted(stagingSort))
+        assertNotNull(stagingSort, RootCommandGuard.check(stagingSort))
+        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify(stagingSort))
+        assertFalse(stagingSort, RootCommandGuard.isAllowlisted(stagingSort))
+    }
+
+    @Test
+    fun `sort 组合选项的每个标志都必须在只读白名单`() {
+        assertEquals(RootCommandClassification.READ_ONLY, RootCommandGuard.classify("sort -nru -"))
+        for (option in listOf("-r" + "o", "-rQ", "--unknown")) {
+            val command = "sort '$option'"
+            assertNotNull(RootCommandGuard.check(command))
+            assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify(command))
+        }
     }
 
     @Test
     fun `只读过滤命令放行`() {
         assertTrue(RootCommandGuard.isAllowlisted("logcat -d | grep -i exception"))
+        assertTrue(RootCommandGuard.isAllowlisted("grep -E 'foo|bar' /sdcard/Download/a.log"))
+        assertTrue(RootCommandGuard.isAllowlisted("grep -E 'foo;bar' /sdcard/Download/a.log"))
         assertTrue(RootCommandGuard.isAllowlisted("dumpsys activity | grep -A 5 Crash"))
         assertTrue(RootCommandGuard.isAllowlisted("head -n 100 /sdcard/Download/a.log"))
         assertTrue(RootCommandGuard.isAllowlisted("tail -n 50 /sdcard/Download/a.log"))
         assertTrue(RootCommandGuard.isAllowlisted("sort /sdcard/Download/a.txt"))
+        assertFalse(RootCommandGuard.isAllowlisted("logcat -d '-f' /data/local/tmp/x.log"))
         assertEquals(
             RootCommandClassification.READ_ONLY,
             RootCommandGuard.classify("uniq /data/data/com.aicove/files/input.txt")
         )
         assertEquals(
-            RootCommandClassification.STAGING_WRITE,
+            RootCommandClassification.HARD_DENY,
+            RootCommandGuard.classify("uniq /sdcard/Download/*.txt")
+        )
+        assertEquals(
+            RootCommandClassification.HARD_DENY,
             RootCommandGuard.classify("uniq /sdcard/Download/input.txt /sdcard/Download/output.txt")
         )
         assertEquals(
@@ -455,7 +512,7 @@ class RootCommandGuardTest {
             RootCommandGuard.classify("uniq /sdcard/Download/input.txt /data/data/com.aicove/files/output.txt")
         )
         assertEquals(
-            RootCommandClassification.STAGING_WRITE,
+            RootCommandClassification.HARD_DENY,
             RootCommandGuard.classify("sort -o /data/local/tmp/sorted.txt /sdcard/Download/input.txt")
         )
         assertEquals(
@@ -463,6 +520,10 @@ class RootCommandGuardTest {
             RootCommandGuard.classify("sort -o /data/data/com.aicove/files/sorted.txt /sdcard/Download/input.txt")
         )
         assertTrue(RootCommandGuard.isAllowlisted("sed -n '1,200p' /sdcard/Download/a.log"))
+        assertFalse(RootCommandGuard.isAllowlisted("sed -n 1p -i.bak /data/local/tmp/x"))
+        assertFalse(RootCommandGuard.isAllowlisted("sed -n 1p '-i.bak' /data/local/tmp/x"))
+        assertFalse(RootCommandGuard.isAllowlisted("sed -n 1p \$\"-i.bak\" /data/local/tmp/x"))
+        assertFalse(RootCommandGuard.isAllowlisted("sed -n 1p --sandbox -e p /data/local/tmp/x"))
         assertTrue(RootCommandGuard.isAllowlisted("find /sdcard/Download -name '*.log'"))
 
         assertFalse(RootCommandGuard.isAllowlisted("tail -f /sdcard/Download/a.log"))
@@ -475,46 +536,42 @@ class RootCommandGuardTest {
     }
 
     @Test
-    fun `暂存写仅允许单目标且私有目录不可写`() {
-        val stagingCommands = listOf(
+    fun `Root 文件写入无论目标如何都硬拒`() {
+        val fileWrites = listOf(
             "mkdir -p /sdcard/Download/aicode",
             "cp -n /data/anr/traces.txt /sdcard/Download/traces.txt",
             "mv -n /data/local/tmp/source.txt /sdcard/Download/target.txt",
             "rm -f /sdcard/Download/a.txt",
-            "chmod 600 /data/local/tmp/a.txt"
+            "chmod 600 /data/local/tmp/a.txt",
+            "logcat -d > /data/local/tmp/log.txt",
+            "sort -o /sdcard/Download/sorted.txt /sdcard/Download/input.txt",
+            "uniq /sdcard/Download/input.txt /sdcard/Download/output.txt",
+            "screencap -p /sdcard/Download/screen.png"
         )
-        stagingCommands.forEach {
-            assertEquals(it, RootCommandClassification.STAGING_WRITE, RootCommandGuard.classify(it))
-            assertTrue(it, RootCommandGuard.isAllowlisted(it))
+        fileWrites.forEach { command ->
+            assertNotNull(command, RootCommandGuard.check(command))
+            assertEquals(command, RootCommandClassification.HARD_DENY, RootCommandGuard.classify(command))
+            assertFalse(command, RootCommandGuard.isAllowlisted(command))
         }
-
-        val rejectedWrites = listOf(
-            "mkdir /data/data/com.aicove/files/newdir",
-            "cp -n /data/anr/traces.txt /data/data/com.aicove/files/traces.txt",
-            "cp /data/anr/traces.txt /sdcard/Download/traces.txt",
-            "mv -n /sdcard/Download/a /sdcard/other/b",
-            "mv /sdcard/Download/a /sdcard/Download/b",
-            "rm -rf /sdcard/Download/a",
-            "chmod 600 /data/data/com.aicove/files/a.txt",
-            "cp -r /sdcard/Download/a /sdcard/Download/b",
-            "rm -f /sdcard/Download/a /sdcard/Download/b"
-        )
-        rejectedWrites.forEach {
-            assertEquals(it, RootCommandClassification.HARD_DENY, RootCommandGuard.classify(it))
-            assertFalse(it, RootCommandGuard.isAllowlisted(it))
-        }
+        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify("logcat -d 2>/dev/null"))
     }
 
     @Test
-    fun `重定向分类只放暂存目录单一直接目标`() {
-        val staging = "logcat -d > /sdcard/Download/log.txt"
-        assertNull(RootCommandGuard.check(staging))
-        assertEquals(RootCommandClassification.STAGING_WRITE, RootCommandGuard.classify(staging))
-        assertEquals(RootCommandClassification.READ_ONLY, RootCommandGuard.classify("logcat -d 2>/dev/null"))
-        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify("logcat -d >> /sdcard/Download/log.txt"))
-        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify("logcat -d > /sdcard/log.txt"))
-        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify("ls > /data/system/out.txt"))
-        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify("ls > /sdcard/Download/a > /data/local/tmp/b"))
+    fun `Root 输出重定向的文件目标一律硬拒`() {
+        val rejectedWrites = listOf(
+            "logcat -d > /sdcard/Download/log.txt",
+            "logcat -d >> /sdcard/Download/log.txt",
+            "logcat -d > /sdcard/log.txt",
+            "ls > /data/system/out.txt",
+            "ls > /sdcard/Download/a > /data/local/tmp/b",
+            "printf x > /dev/null"
+        )
+        rejectedWrites.forEach { command ->
+            assertNotNull(command, RootCommandGuard.check(command))
+            assertEquals(command, RootCommandClassification.HARD_DENY, RootCommandGuard.classify(command))
+            assertFalse(command, RootCommandGuard.isAllowlisted(command))
+        }
+        assertEquals(RootCommandClassification.READ_ONLY, RootCommandGuard.classify("logcat -d"))
     }
 
     @Test
@@ -526,7 +583,7 @@ class RootCommandGuardTest {
             "ifconfig wlan0" to RootCommandClassification.READ_ONLY,
             "am start -n com.android.settings/.Settings" to RootCommandClassification.STATE_CHANGE,
             "ifconfig wlan0 up" to RootCommandClassification.STATE_CHANGE,
-            "screencap -p /sdcard/Download/frame.png" to RootCommandClassification.STAGING_WRITE,
+            "screencap -p /sdcard/Download/frame.png" to RootCommandClassification.HARD_DENY,
             "dumpsys battery set level 1" to RootCommandClassification.HARD_DENY,
             "screencap -p /system/frame.png" to RootCommandClassification.HARD_DENY,
             "input tap 1 2 ; getprop ro.product.model" to RootCommandClassification.HARD_DENY,
@@ -545,15 +602,15 @@ class RootCommandGuardTest {
         assertNull(RootCommandGuard.rejectionReason(readOnly))
         assertTrue(RootCommandGuard.isAllowlisted(readOnly))
 
-        val stagingWrite = "screencap -p /sdcard/Download/frame.png"
-        assertNull(RootCommandGuard.check(stagingWrite))
-        assertNull(RootCommandGuard.rejectionReason(stagingWrite))
-        assertTrue(RootCommandGuard.isAllowlisted(stagingWrite))
+        val fileWrite = "screencap -p /sdcard/Download/frame.png"
+        assertNotNull(RootCommandGuard.check(fileWrite))
+        assertEquals(RootCommandClassification.HARD_DENY, RootCommandGuard.classify(fileWrite))
+        assertFalse(RootCommandGuard.isAllowlisted(fileWrite))
 
-        val invalidStagingPath = "screencap -p /sdcard/frame.png"
-        assertNull(RootCommandGuard.check(invalidStagingPath))
-        assertNotNull(RootCommandGuard.rejectionReason(invalidStagingPath))
-        assertFalse(RootCommandGuard.isAllowlisted(invalidStagingPath))
+        val invalidPath = "screencap -p /sdcard/frame.png"
+        assertNotNull(RootCommandGuard.check(invalidPath))
+        assertNotNull(RootCommandGuard.rejectionReason(invalidPath))
+        assertFalse(RootCommandGuard.isAllowlisted(invalidPath))
 
         val hardwareWrite = "fastboot flash boot image.img"
         assertNotNull(RootCommandGuard.check(hardwareWrite))

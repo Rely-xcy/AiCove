@@ -72,7 +72,7 @@ sealed interface ImageSource {
     data class LocalFile(val path: String) : ImageSource
 
     /** AI 视角的容器 / 远程路径，需要先经文件访问抽象落到宿主文件。 */
-    data class ContainerPath(val path: String) : ImageSource
+    data class ContainerPath(val path: String, val expectedTargetKey: String? = null) : ImageSource
 
     /** 内存里的 base64 图片数据。 */
     data class Base64(val data: String) : ImageSource
@@ -81,9 +81,8 @@ sealed interface ImageSource {
 /**
  * 一次查看请求。
  *
- * [sources] 按顺序尝试，前一个拿不到就退到下一个 —— 远程 SSH 模式下已发送附件记的
- * `localPath` 是 `createTempFile` + `deleteOnExit` 的临时文件，进程重启或缓存被清掉后就没了，
- * 必须能退回容器路径重新拉一次。
+ * [sources] 按顺序尝试，前一个拿不到就退到下一个。敏感或有执行目标归属的附件只能传宿主本地副本；
+ * 只有调用方明确提供容器路径来源时，查看器才会经对应文件访问器读取该路径。
  */
 @Immutable
 data class ImageViewerRequest(

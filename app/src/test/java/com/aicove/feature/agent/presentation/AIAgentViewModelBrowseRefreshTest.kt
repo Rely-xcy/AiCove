@@ -306,13 +306,15 @@ class AIAgentViewModelBrowseRefreshTest {
         val expanded = setOf("~/workspace", "~/workspace/src")
         val root = FileTreeRoot.Container("Alpine", null, false)
 
-        val failed = loader.build(expanded, root) as FileBrowseState.Success
+        val failed = loader.build(expanded, root, targetKey = "local:/workspace-a") as FileBrowseState.Success
+        assertEquals("local:/workspace-a", failed.targetKey)
         assertTrue(failed.nodes.any { it.path == "~/workspace/src" && it.hasError })
         assertTrue(failed.nodes.any { it.entry.name == "visible.txt" })
 
         every { fileAccess.listFiles("~/workspace/src") } returns listOf(entry("recovered.txt"))
         loader.invalidate("~/workspace/src")
-        val recovered = loader.build(expanded, root) as FileBrowseState.Success
+        val recovered = loader.build(expanded, root, targetKey = "local:/workspace-a") as FileBrowseState.Success
+        assertEquals("local:/workspace-a", recovered.targetKey)
         assertTrue(recovered.nodes.any { it.path == "~/workspace/src" && !it.hasError })
         assertTrue(recovered.nodes.any { it.entry.name == "recovered.txt" })
     }
@@ -389,7 +391,6 @@ class AIAgentViewModelBrowseRefreshTest {
         mcpManager = mockk(relaxed = true),
         agentSoundSettings = mockk(relaxed = true),
         generalSettingsRepository = mockk(relaxed = true),
-        keepaliveSettings = mockk(relaxed = true),
         subAgentEventBus = SubAgentEventBus(),
         backgroundTaskLifecycleBus = BackgroundTaskLifecycleBus(),
         agentNotificationCenter = mockk(relaxed = true),

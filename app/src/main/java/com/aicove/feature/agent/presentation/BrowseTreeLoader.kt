@@ -19,7 +19,7 @@ internal class BrowseTreeLoader(
     }
 
     /** 读取工作区根与当前容器根，按 [expanded] 递归展开，产出扁平的可见节点列表；工作区根读取失败则整体报错。 */
-    fun build(expanded: Set<String>, containerRoot: FileTreeRoot.Container): FileBrowseState {
+    fun build(expanded: Set<String>, containerRoot: FileTreeRoot.Container, targetKey: String? = null): FileBrowseState {
         listings.keys.retainAll(expanded)
         val workspaceEntries = if (workspaceRoot in expanded) {
             listDirectory(workspaceRoot).getOrElse { return FileBrowseState.Error(it.message) }
@@ -49,7 +49,7 @@ internal class BrowseTreeLoader(
             )
         }
         listings.keys.retainAll(nodes.filter { it.isExpanded }.map { it.path }.toSet())
-        return FileBrowseState.Success(nodes)
+        return FileBrowseState.Success(nodes, targetKey = targetKey)
     }
 
     private fun listDirectory(path: String): Result<List<FileEntry>> = listings.getOrPut(path) {
