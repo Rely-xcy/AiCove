@@ -243,6 +243,10 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var keyRotationScheduler: com.aicode.core.security.KeyRotationScheduler
 
+    /** 远程工作区辅助进程：跟随 SSH 连接状态自动拉起，失败一律退回 SFTP。 */
+    @Inject
+    lateinit var remoteAgentHolder: com.aicode.feature.workspace.domain.remote.agent.RemoteAgentHolder
+
     /** 三端 git 缺凭据的统一弹窗桥：监听容器内 credential helper 经文件 IPC 发来的未登录请求，
      *  暴露 StateFlow 供全局弹窗回填后回喂 git。必须在主线程启动（FileObserver 绑定主 Looper）。 */
     @Inject
@@ -346,6 +350,7 @@ class AIEditorApp : Application(), Configuration.Provider {
         super.onCreate()
         // 密钥环必须先于任何加解密：下面几个迁移器都会读写密文。
         com.aicode.core.security.KeystoreCipher.init(this)
+        remoteAgentHolder.observeConnection()
         appScope.launch {
             keyRotationScheduler.runIfNeeded()
             keyRotationScheduler.purgeExpired()
