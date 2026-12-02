@@ -145,6 +145,51 @@ class RemoteSshConnection @Inject constructor(
     var gitCredentialWorkspaceRoot: String? = null
         private set
 
+    /**
+     * 由 agent 会话层在构造完成后注册进来。非空时，内置文档/资源的上传优先走 agent，
+     * 失败再退回 SFTP。
+     *
+     * 用字段而不是构造参数：agent 会话本身要拿这条连接去开 exec 通道，构造注入会形成环；
+     * 接口 + 事后注册把依赖方向倒过来。
+     */
+    @Volatile
+    var agentFileOps: RemoteFileOps? = null
+
+    /** 试一次 agent 写入；false 表示本次没写成，调用方退回 SFTP。 */
+    private suspend fun tryAgentWrite(
+        path: String,
+        bytes: ByteArray,
+        executable: Boolean = false,
+        overwrite: Boolean = true
+    ): Boolean {
+        val ops = agentFileOps ?: return false
+        return try {
+            ops.write(path, bytes, executable, overwrite)
+            true
+        } catch (e: java.nio.file.FileAlreadyExistsException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "agent 写入失败，退回 SFTP: $path", e)
+            false
+        }
+    }
+
+    /** agent 建目录；未就绪或失败返回 false，由调用方退回 SFTP。 */
+    private suspend fun tryAgentMkdirs(path: String): Boolean {
+        val ops = agentFileOps ?: return false
+        return try {
+            ops.mkdirs(path)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "agent 建目录失败，退回 SFTP: $path", e)
+            false
+        }
+    }
+
     suspend fun connect(config: RemoteConnectionConfig) = mutex.withLock {
         if (isConnected() && this.config == config) return@withLock
         val reconnecting = this.config != null
@@ -820,6 +865,21 @@ class RemoteSshConnection @Inject constructor(
         val client = sshClient ?: return
         val home = remoteHome ?: return
         val destDir = home.trimEnd('/') + "/.aicode/" + destSubdir.trim('/')
+        // 快路径：agent 就绪时用它的 write 一次性传完，省掉每个文件一次 SFTP 往返；
+        // 任一环节失败都整体退回下面的 SFTP 分块写，不影响可用性。
+        val ops = agentFileOps
+        if (ops != null) {
+            val done = runCatching {
+                tryAgentMkdirs(destDir) && files.all { (name, bytes) ->
+                    val dest = "$destDir/$name"
+                    ops.exists(dest) || tryAgentWrite(dest, bytes, executable, overwrite = false)
+                }
+            }.getOrDefault(false)
+            if (done) {
+                FileLogger.i(TAG, "已通过 agent 释放 ${files.size} 个内置文件到远程 $destDir")
+                return
+            }
+        }
         withContext(Dispatchers.IO) {
             runCatching {
                 withSftpChannel { sftp ->

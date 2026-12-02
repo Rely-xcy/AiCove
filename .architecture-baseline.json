@@ -62,7 +62,7 @@
     "feature/settings -> feature/workspace": 18,
     "feature/terminal -> feature/agent": 14,
     "feature/terminal -> feature/settings": 5,
-    "feature/workspace -> feature/agent": 36,
+    "feature/workspace -> feature/agent": 39,
     "feature/workspace -> feature/credentials": 2,
     "feature/workspace -> feature/plugin": 5,
     "feature/workspace -> feature/settings": 28
