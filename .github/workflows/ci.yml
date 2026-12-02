@@ -14,6 +14,8 @@ on:
       - 'docs-site/**'
       - 'LICENSE'
       - '.gitignore'
+  # 允许 API/页面手动触发：特性分支不命中上面的分支过滤时，用 dispatch 补一次编译与单测验证。
+  workflow_dispatch:
   pull_request:
     branches: [ main ]
     paths-ignore:
