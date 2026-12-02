@@ -239,6 +239,10 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var fileCredentialRepository: com.aicode.feature.credentials.data.repository.FileCredentialRepository
 
+    /** 密钥到期轮换调度：启动时按需轮换并清理退休密钥，失败不影响启动。 */
+    @Inject
+    lateinit var keyRotationScheduler: com.aicode.core.security.KeyRotationScheduler
+
     /** 三端 git 缺凭据的统一弹窗桥：监听容器内 credential helper 经文件 IPC 发来的未登录请求，
      *  暴露 StateFlow 供全局弹窗回填后回喂 git。必须在主线程启动（FileObserver 绑定主 Looper）。 */
     @Inject
@@ -340,6 +344,12 @@ class AIEditorApp : Application(), Configuration.Provider {
             return
         }
         super.onCreate()
+        // 密钥环必须先于任何加解密：下面几个迁移器都会读写密文。
+        com.aicode.core.security.KeystoreCipher.init(this)
+        appScope.launch {
+            keyRotationScheduler.runIfNeeded()
+            keyRotationScheduler.purgeExpired()
+        }
         agentRunManager.start()
         logDeviceInfo()
         // 补记 Java 未捕获异常处理器覆盖不到的异常退出（native 崩溃 / ANR / 低内存被杀 / 被信号杀死）。
