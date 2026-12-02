@@ -1,0 +1,71 @@
+{
+  "bannedComponents": {
+    "hardcoded-color": {
+      "app/src/main/java/com/aicode/core/ui/AppSwitch.kt": 3,
+      "app/src/main/java/com/aicode/core/ui/FloatingTabBar.kt": 4,
+      "app/src/main/java/com/aicode/core/ui/SwipeToDeleteRow.kt": 4,
+      "app/src/main/java/com/aicode/feature/agent/presentation/component/AdaptiveCardRenderer.kt": 2,
+      "app/src/main/java/com/aicode/feature/agent/presentation/component/ChatDrawer.kt": 1,
+      "app/src/main/java/com/aicode/feature/agent/presentation/component/ChatInputBar.kt": 1,
+      "app/src/main/java/com/aicode/feature/git/presentation/component/GitScreen.kt": 1,
+      "app/src/main/java/com/aicode/feature/plugin/presentation/PluginStoreSection.kt": 2,
+      "app/src/main/java/com/aicode/feature/plugin/presentation/PluginsSection.kt": 2,
+      "app/src/main/java/com/aicode/feature/settings/presentation/component/TokenStatsSection.kt": 2
+    },
+    "raw-textfield": {
+      "app/src/main/java/com/aicode/feature/agent/presentation/component/ChatInputBar.kt": 1
+    }
+  },
+  "comment": [
+    "存量违规登记，只减不增：修好一条就删一条，重新生成本文件必须确认没有放水。",
+    "由 python3 scripts/check_architecture.py --write-baseline 生成，不要手写。",
+    "i18n（中英文案对齐）不允许登记豁免，永远要求全绿。"
+  ],
+  "fileLines": {
+    "app/src/main/java/com/aicode/MainActivity.kt": 1752,
+    "app/src/main/java/com/aicode/feature/agent/domain/tool/browser/BrowserManager.kt": 2091,
+    "app/src/main/java/com/aicode/feature/agent/domain/workflow/StatefulAgentWorkflow.kt": 1938,
+    "app/src/main/java/com/aicode/feature/agent/presentation/AIAgentViewModel.kt": 2641,
+    "app/src/main/java/com/aicode/feature/agent/presentation/component/AIChatPanel.kt": 2186,
+    "app/src/main/java/com/aicode/feature/agent/presentation/component/AdaptiveCardRenderer.kt": 1660,
+    "app/src/main/java/com/aicode/feature/agent/presentation/component/ChatDrawer.kt": 1980,
+    "app/src/main/java/com/aicode/feature/agent/presentation/run/AgentRunManager.kt": 2660,
+    "app/src/main/java/com/aicode/feature/plugin/domain/PluginManifestParser.kt": 1548,
+    "app/src/main/java/com/aicode/feature/plugin/presentation/PluginsSection.kt": 1734,
+    "app/src/main/java/com/aicode/feature/settings/presentation/SettingsViewModel.kt": 3510,
+    "app/src/main/java/com/aicode/feature/settings/presentation/component/LogSettingsSection.kt": 2181,
+    "app/src/main/java/com/aicode/feature/settings/presentation/component/ProviderEditorScreen.kt": 3338,
+    "app/src/main/java/com/aicode/feature/settings/presentation/component/SessionManagementSection.kt": 1790,
+    "app/src/main/java/com/aicode/feature/settings/presentation/component/SettingsScreen.kt": 2636
+  },
+  "layering": {
+    "core -> feature/agent": 1,
+    "core -> feature/settings": 7,
+    "core -> feature/workspace": 3,
+    "feature/agent -> feature/backup": 3,
+    "feature/agent -> feature/credentials": 1,
+    "feature/agent -> feature/plugin": 34,
+    "feature/agent -> feature/settings": 158,
+    "feature/agent -> feature/terminal": 18,
+    "feature/agent -> feature/workspace": 95,
+    "feature/backup -> feature/agent": 13,
+    "feature/backup -> feature/settings": 21,
+    "feature/credentials -> feature/agent": 3,
+    "feature/credentials -> feature/workspace": 1,
+    "feature/plugin -> feature/agent": 140,
+    "feature/plugin -> feature/settings": 57,
+    "feature/plugin -> feature/workspace": 40,
+    "feature/settings -> feature/agent": 159,
+    "feature/settings -> feature/backup": 3,
+    "feature/settings -> feature/plugin": 24,
+    "feature/settings -> feature/terminal": 4,
+    "feature/settings -> feature/workspace": 18,
+    "feature/terminal -> feature/agent": 14,
+    "feature/terminal -> feature/settings": 5,
+    "feature/workspace -> feature/agent": 36,
+    "feature/workspace -> feature/credentials": 2,
+    "feature/workspace -> feature/plugin": 5,
+    "feature/workspace -> feature/settings": 28
+  },
+  "version": 1
+}
