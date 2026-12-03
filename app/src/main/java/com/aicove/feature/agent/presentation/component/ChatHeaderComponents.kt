@@ -305,6 +305,29 @@ private fun WorkbenchMenuButton(
                     ) {
                         Column(modifier = Modifier.width(168.dp).padding(vertical = 4.dp)) {
                             WorkbenchMenuItem(
+                                icon = FeatherIcons.Lock,
+                                label = stringResource(R.string.chat_touch_lock),
+                                enabled = expanded
+                            ) {
+                                expanded = false
+                                onEnterTouchLock()
+                            }
+                            pluginEntries.forEach { entry ->
+                                WorkbenchMenuItem(
+                                    icon = pluginPageIcon(entry.icon),
+                                    label = entry.title.resolve(pluginLanguageTag),
+                                    enabled = expanded
+                                ) {
+                                    expanded = false
+                                    onPluginEntry(entry)
+                                }
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 40.dp, end = 12.dp),
+                                thickness = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            WorkbenchMenuItem(
                                 icon = FeatherIcons.Folder,
                                 label = stringResource(R.string.workspace_switch),
                                 enabled = expanded
@@ -334,31 +357,6 @@ private fun WorkbenchMenuButton(
                             ) {
                                 expanded = false
                                 onNavigateToGit()
-                            }
-                            WorkbenchMenuItem(
-                                icon = FeatherIcons.Lock,
-                                label = stringResource(R.string.chat_touch_lock),
-                                enabled = expanded
-                            ) {
-                                expanded = false
-                                onEnterTouchLock()
-                            }
-                            if (pluginEntries.isNotEmpty()) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 40.dp, end = 12.dp),
-                                    thickness = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
-                                pluginEntries.forEach { entry ->
-                                    WorkbenchMenuItem(
-                                        icon = pluginPageIcon(entry.icon),
-                                        label = entry.title.resolve(pluginLanguageTag),
-                                        enabled = expanded
-                                    ) {
-                                        expanded = false
-                                        onPluginEntry(entry)
-                                    }
-                                }
                             }
                         }
                     }
