@@ -1,6 +1,27 @@
 package com.aicove.feature.agent.presentation.component
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.aicove.core.theme.semanticColors
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -64,6 +85,7 @@ import compose.icons.feathericons.Folder
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Terminal
@@ -188,7 +210,10 @@ internal fun ChatHeader(
     }
 }
 
-/** 顶栏工作台菜单：终端 / Git 与插件槽位共用同一个溢出入口，避免顶栏继续挤图标。 */
+/**
+ * 顶栏工作台菜单：AiCove 的右上角浮层样式。切换工作区 / 终端 / Git / 防误触与插件槽位共用同一个入口，
+ * 展开时从右上角缩放淡入，按压有回弹，菜单项高亮当前右栏。
+ */
 @Composable
 private fun WorkbenchMenuButton(
     terminalActive: Boolean,
@@ -202,120 +227,215 @@ private fun WorkbenchMenuButton(
     onPluginEntry: (PluginUiEntry) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val shelfVisibility = remember { MutableTransitionState(false) }
+    shelfVisibility.targetState = expanded
+    val shelfTransition = updateTransition(shelfVisibility, label = "workbench")
+    val shelfProgress = shelfTransition.animateFloat(
+        transitionSpec = {
+            if (targetState) keyframes {
+                durationMillis = 260
+                1.2f at 213
+                1f at 260
+            } else tween(180, easing = FastOutLinearInEasing)
+        },
+        label = "workbench-progress"
+    ) { if (it) 1f else 0f }
+    val density = LocalDensity.current
     Box {
-        IconButton(onClick = { expanded = true }) {
-            ThemeIcon(
-                key = "chat.overflow",
-                imageVector = FeatherIcons.MoreVertical,
+        val moreBtnInteraction = remember { MutableInteractionSource() }
+        val moreBtnPressed by moreBtnInteraction.collectIsPressedAsState()
+        val moreBtnScale by animateFloatAsState(
+            targetValue = if (moreBtnPressed) 0.92f else 1f,
+            animationSpec = if (moreBtnPressed) {
+                tween(durationMillis = 70, easing = FastOutLinearInEasing)
+            } else {
+                spring(dampingRatio = 0.76f, stiffness = 520f)
+            },
+            label = "more-btn-scale"
+        )
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer { scaleX = moreBtnScale; scaleY = moreBtnScale },
+            interactionSource = moreBtnInteraction
+        ) {
+            Icon(
+                FeatherIcons.MoreHorizontal,
                 contentDescription = stringResource(R.string.common_more),
                 tint = if (terminalActive || gitActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                role = if (terminalActive || gitActive) ThemeIconRole.SELECTED else ThemeIconRole.NORMAL
+                modifier = Modifier.size(20.dp)
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            WorkbenchMenuItem(
-                iconKey = "chat.workspace",
-                icon = FeatherIcons.Folder,
-                label = stringResource(R.string.workspace_switch),
-                active = false,
-                onClick = {
-                    expanded = false
-                    onSwitchWorkspace()
-                }
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
-            WorkbenchMenuItem(
-                iconKey = "navigation.terminal",
-                icon = FeatherIcons.Terminal,
-                label = stringResource(R.string.terminal_title),
-                active = terminalActive,
-                onClick = {
-                    expanded = false
-                    onNavigateToTerminal()
-                }
-            )
-            WorkbenchMenuItem(
-                iconKey = "navigation.git",
-                icon = FeatherIcons.GitBranch,
-                label = stringResource(R.string.git_title),
-                active = gitActive,
-                onClick = {
-                    expanded = false
-                    onNavigateToGit()
-                }
-            )
-            WorkbenchMenuItem(
-                iconKey = "chat.touchLock",
-                icon = FeatherIcons.Lock,
-                label = stringResource(R.string.chat_touch_lock),
-                active = false,
-                onClick = {
-                    expanded = false
-                    onEnterTouchLock()
-                }
-            )
-            if (pluginEntries.isNotEmpty()) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
-                pluginEntries.forEach { entry ->
-                    DropdownMenuItem(
-                        text = { Text(entry.title.resolve(pluginLanguageTag)) },
-                        leadingIcon = {
-                            Icon(
-                                pluginPageIcon(entry.icon),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onPluginEntry(entry)
+        if (shelfVisibility.currentState || shelfVisibility.targetState) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(
+                    with(density) { (-8).dp.roundToPx() },
+                    with(density) { 42.dp.roundToPx() }
+                ),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val progress = shelfProgress.value
+                            alpha = (progress * 1.3f).coerceIn(0f, 1f)
+                            scaleX = 0.96f + 0.04f * progress
+                            scaleY = scaleX
+                            transformOrigin = TransformOrigin(1f, 0f)
                         }
-                    )
+                        .drawWithContent {
+                            clipRect(bottom = size.height * shelfProgress.value.coerceIn(0f, 1f)) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.semanticColors.cardSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.semanticColors.subtleBorder),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Column(modifier = Modifier.width(168.dp).padding(vertical = 4.dp)) {
+                            WorkbenchMenuItem(
+                                icon = FeatherIcons.Folder,
+                                label = stringResource(R.string.workspace_switch),
+                                enabled = expanded
+                            ) {
+                                expanded = false
+                                onSwitchWorkspace()
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 40.dp, end = 12.dp),
+                                thickness = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            WorkbenchMenuItem(
+                                icon = FeatherIcons.Terminal,
+                                label = stringResource(R.string.chat_open_terminal),
+                                active = terminalActive,
+                                enabled = expanded
+                            ) {
+                                expanded = false
+                                onNavigateToTerminal()
+                            }
+                            WorkbenchMenuItem(
+                                icon = FeatherIcons.GitBranch,
+                                label = stringResource(R.string.chat_open_git),
+                                active = gitActive,
+                                enabled = expanded
+                            ) {
+                                expanded = false
+                                onNavigateToGit()
+                            }
+                            WorkbenchMenuItem(
+                                icon = FeatherIcons.Lock,
+                                label = stringResource(R.string.chat_touch_lock),
+                                enabled = expanded
+                            ) {
+                                expanded = false
+                                onEnterTouchLock()
+                            }
+                            if (pluginEntries.isNotEmpty()) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 40.dp, end = 12.dp),
+                                    thickness = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
+                                pluginEntries.forEach { entry ->
+                                    WorkbenchMenuItem(
+                                        icon = pluginPageIcon(entry.icon),
+                                        label = entry.title.resolve(pluginLanguageTag),
+                                        enabled = expanded
+                                    ) {
+                                        expanded = false
+                                        onPluginEntry(entry)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** 菜单项尾部用勾表示右栏已打开，替代原先顶栏按钮的高亮。 */
+/** 菜单项：图标 + 文本，按压有回弹与底色，开启中时右侧打勾。 */
 @Composable
 private fun WorkbenchMenuItem(
-    iconKey: String,
     icon: ImageVector,
     label: String,
-    active: Boolean,
+    active: Boolean = false,
+    enabled: Boolean,
     onClick: () -> Unit
 ) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = {
-            ThemeIcon(
-                key = iconKey,
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        trailingIcon = if (active) {
-            {
-                Icon(
-                    FeatherIcons.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = if (isPressed) {
+            tween(durationMillis = 70, easing = FastOutLinearInEasing)
         } else {
-            null
+            spring(dampingRatio = 0.8f, stiffness = 520f)
         },
-        onClick = onClick
+        label = "menu-item-scale"
     )
+    val pressedBackground by animateColorAsState(
+        targetValue = if (isPressed) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 100, easing = LinearOutSlowInEasing),
+        label = "menu-item-background"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(pressedBackground)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (active) {
+            Icon(
+                FeatherIcons.Check,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
 }
 
 @Composable
