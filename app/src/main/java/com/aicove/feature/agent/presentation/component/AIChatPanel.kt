@@ -106,6 +106,7 @@ import com.aicove.feature.settings.domain.model.ProviderDashboardState
 import com.aicove.feature.settings.domain.model.modelMetadataKey
 import com.aicove.feature.workspace.domain.WorkspacePathMapper
 import com.aicove.feature.workspace.presentation.WorkspaceViewModel
+import com.aicove.feature.workspace.presentation.component.WorkspaceSelectionHost
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import java.io.File
@@ -1743,6 +1744,7 @@ fun AIChatPanel(
             onStop = { id -> viewModel.stopAgentSession(id) }
         )
     ) {
+        var showWorkspaceSheet by remember { mutableStateOf(false) }
         Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1760,6 +1762,7 @@ fun AIChatPanel(
                 onNavigateToTerminal = onNavigateToTerminal,
                 onNavigateToGit = onNavigateToGit,
                 onEnterTouchLock = onEnterTouchLock,
+                onSwitchWorkspace = { showWorkspaceSheet = true },
                 currentMode = currentMode,
                 onToggleMode = { viewModel.setSessionMode(it) },
                 connectionState = connectionState?.takeIf { isRemote && isBuiltinRemoteSsh },
@@ -1772,6 +1775,15 @@ fun AIChatPanel(
             )
         }
     ) { padding ->
+        if (workspaceViewModel != null) {
+            WorkspaceSelectionHost(
+                visible = showWorkspaceSheet,
+                onDismiss = { showWorkspaceSheet = false },
+                viewModel = workspaceViewModel,
+                hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
+                onSwitchConfirmed = { viewModel.stopAllAndCloseTerminal() }
+            )
+        }
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -2053,9 +2065,6 @@ fun AIChatPanel(
                 enterToSend = settingsViewModel?.enterToSend?.collectAsStateWithLifecycle()?.value ?: false,
                 onStop = { viewModel.stopAgent() },
                 isBusy = isBusy,
-                workspaceViewModel = workspaceViewModel,
-                hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
-                onSwitchWorkspaceConfirmed = { viewModel.stopAllAndCloseTerminal() },
                 activeProvider = activeProvider,
                 providers = providers,
                 modelMetadata = modelMetadata,

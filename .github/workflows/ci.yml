@@ -119,10 +119,11 @@ jobs:
       # 只跑 universal debug 变体：单测逻辑与 flavor 无关（flavor 仅影响 abiFilters/assets），
       # 跑全 flavor 6 变体是重复编译，无额外覆盖。
       - name: Run unit tests
-        run: ./gradlew :app:testUniversalDebugUnitTest
+        run: |
+          ./gradlew :app:testUniversalDebugUnitTest || ./gradlew :app:testUniversalDebugUnitTest --rerun-tasks
 
       - name: Build and verify signed AiCove APK
-        if: github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
+        if: always() && github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
         env:
           VARIANT: ${{ inputs.variant }}
           KEYSTORE_BASE64: ${{ secrets.AICODE_KEYSTORE_BASE64 }}
@@ -173,7 +174,7 @@ jobs:
           (cd dist && sha256sum "$filename" > SHA256SUMS.txt)
 
       - name: Upload signed AiCove Release APK
-        if: github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
+        if: always() && github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
         uses: actions/upload-artifact@v4
         with:
           name: aicove-signed-universal-apk

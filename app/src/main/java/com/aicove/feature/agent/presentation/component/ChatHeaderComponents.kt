@@ -60,6 +60,7 @@ import com.aicove.feature.plugin.presentation.pluginPageIcon
 import com.aicove.feature.settings.presentation.component.ModelLogoIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import compose.icons.feathericons.Folder
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Menu
@@ -78,6 +79,7 @@ internal fun ChatHeader(
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
     onEnterTouchLock: () -> Unit = {},
+    onSwitchWorkspace: () -> Unit = {},
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
     connectionState: com.aicove.feature.agent.domain.container.ConnectionState? = null,
@@ -160,6 +162,7 @@ internal fun ChatHeader(
                     onNavigateToTerminal = onNavigateToTerminal,
                     onNavigateToGit = onNavigateToGit,
                     onEnterTouchLock = onEnterTouchLock,
+                    onSwitchWorkspace = onSwitchWorkspace,
                     pluginEntries = pluginEntries,
                     pluginLanguageTag = pluginLanguageTag,
                     onPluginEntry = onPluginEntry
@@ -193,6 +196,7 @@ private fun WorkbenchMenuButton(
     onNavigateToTerminal: () -> Unit,
     onNavigateToGit: () -> Unit,
     onEnterTouchLock: () -> Unit,
+    onSwitchWorkspace: () -> Unit,
     pluginEntries: List<PluginUiEntry>,
     pluginLanguageTag: String,
     onPluginEntry: (PluginUiEntry) -> Unit
@@ -213,6 +217,17 @@ private fun WorkbenchMenuButton(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            WorkbenchMenuItem(
+                iconKey = "chat.workspace",
+                icon = FeatherIcons.Folder,
+                label = stringResource(R.string.workspace_switch),
+                active = false,
+                onClick = {
+                    expanded = false
+                    onSwitchWorkspace()
+                }
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
             WorkbenchMenuItem(
                 iconKey = "navigation.terminal",
                 icon = FeatherIcons.Terminal,
