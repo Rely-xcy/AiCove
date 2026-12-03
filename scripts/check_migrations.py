@@ -21,7 +21,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIGRATIONS_REL = "app/src/main/assets/migrations"
-DB_REL = "app/src/main/java/com/aicode/feature/agent/data/local/database/AgentDatabase.kt"
+DB_REL = "app/src/main/java/com/aicove/feature/agent/data/local/database/AgentDatabase.kt"
+LEGACY_DB_REL = DB_REL.replace("/com/aicove/", "/com/aicode/")
 MIGRATIONS_DIR = os.path.join(ROOT, MIGRATIONS_REL)
 DB_FILE = os.path.join(ROOT, DB_REL)
 
@@ -92,8 +93,11 @@ tags = [t.strip() for t in tags_out.splitlines() if t.strip()]
 published_max = 0
 tag_schema = {}  # tag -> schema version
 for tag in tags:
-    rc, content = git(["show", "%s:%s" % (tag, DB_REL)])
-    if rc != 0:
+    for schema_path in (DB_REL, LEGACY_DB_REL):
+        rc, content = git(["show", "%s:%s" % (tag, schema_path)])
+        if rc == 0:
+            break
+    else:
         continue
     m = re.search(r"const val SCHEMA_VERSION = (\d+)", content)
     if m:

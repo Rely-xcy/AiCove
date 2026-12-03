@@ -16,6 +16,18 @@ on:
       - '.gitignore'
   # 允许 API/页面手动触发：特性分支不命中上面的分支过滤时，用 dispatch 补一次编译与单测验证。
   workflow_dispatch:
+    inputs:
+      signed_release_apk:
+        description: 'Build a signed universal APK as a CI artifact (no publication)'
+        type: boolean
+        default: false
+      variant:
+        description: 'Signed APK variant: beta (com.aicove.beta) or release (com.aicove)'
+        type: choice
+        options:
+          - beta
+          - release
+        default: beta
   pull_request:
     branches: [ main ]
     paths-ignore:
@@ -108,3 +120,65 @@ jobs:
       # 跑全 flavor 6 变体是重复编译，无额外覆盖。
       - name: Run unit tests
         run: ./gradlew :app:testUniversalDebugUnitTest
+
+      - name: Build and verify signed AiCove APK
+        if: github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
+        env:
+          VARIANT: ${{ inputs.variant }}
+          KEYSTORE_BASE64: ${{ secrets.AICODE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.AICODE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AICODE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AICODE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo '::error::Release signing is not configured for this workflow.'
+            exit 1
+          fi
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/aicove-signing.XXXXXX")
+          test ! -e app/keystore.properties
+          trap 'rm -f -- app/keystore.properties "$signing_dir/release.jks"; rmdir -- "$signing_dir"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$signing_dir/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > app/keystore.properties
+          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+          variant="${VARIANT:-beta}"
+          if [[ "$variant" != beta && "$variant" != release ]]; then
+            echo "::error::unsupported variant: $variant"
+            exit 1
+          fi
+          if [[ "$variant" == beta ]]; then
+            task=:app:assembleUniversalBeta
+            apk=app/build/outputs/apk/universal/beta/app-universal-beta.apk
+            expected_id=com.aicove.beta
+          else
+            task=:app:assembleUniversalRelease
+            apk=app/build/outputs/apk/universal/release/app-universal-release.apk
+            expected_id=com.aicove
+          fi
+          ./gradlew "$task" --stacktrace
+          tools="${ANDROID_HOME:?}/build-tools/35.0.1"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -q "^package: name='$expected_id' " <<< "$badging"
+          grep -q "^application-label:'AiCove" <<< "$badging"
+          grep -q '^launchable-activity:' <<< "$badging"
+          if grep -q '^application-debuggable' <<< "$badging"; then exit 1; fi
+          grep -E '^package:|^application-label:|^native-code:' <<< "$badging"
+          mkdir -p dist
+          filename="aicove-universal-$variant-${GITHUB_SHA:0:8}.apk"
+          cp "$apk" "dist/$filename"
+          (cd dist && sha256sum "$filename" > SHA256SUMS.txt)
+
+      - name: Upload signed AiCove Release APK
+        if: github.repository == 'Rely-xcy/AiCove' && github.event_name == 'workflow_dispatch' && inputs.signed_release_apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicove-signed-universal-apk
+          path: |
+            dist/aicove-universal-*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
