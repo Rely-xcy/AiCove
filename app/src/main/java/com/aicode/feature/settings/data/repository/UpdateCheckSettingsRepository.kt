@@ -1,6 +1,7 @@
 package com.aicode.feature.settings.data.repository
 
 import android.content.Context
+import com.aicode.core.branding.BrandPaths
 import com.aicode.feature.settings.data.remote.UpdateCheckResult
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -65,7 +66,7 @@ class UpdateCheckSettingsRepository @Inject constructor(
      */
     fun writeUpdateInfo(currentVersion: String, channel: UpdateChannel, result: UpdateCheckResult) {
         runCatching {
-            val dir = File(context.filesDir, "aicode").apply { mkdirs() }
+            val dir = BrandPaths.hostDirectory(context.filesDir).apply { mkdirs() }
             val obj = JSONObject()
             obj.put("currentVersion", currentVersion)
             obj.put("channel", channel.name.lowercase())

@@ -1,6 +1,8 @@
 package com.aicode.core.branding
 
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 /**
  * 品牌标识的单一真源。
@@ -52,13 +54,30 @@ object BrandPaths {
 
     private val localRoots = ConfigRootSelection(LocalConfigMigrationFileSystem())
 
+    @Synchronized
     fun prepareHostDirectory(filesDir: File, migrate: Boolean = true): ConfigMigrationResult {
-        val old = File(filesDir, Legacy.HOST_DIR_NAME).absolutePath
-        val new = File(filesDir, HOST_DIR_NAME).absolutePath
-        return if (migrate) localRoots.select(old, new) else localRoots.existing(old, new)
+        val base = filesDir.canonicalFile
+        val old = File(base, Legacy.HOST_DIR_NAME)
+        val new = File(base, HOST_DIR_NAME)
+        for ((entry, counterpart) in listOf(old to new, new to old)) {
+            if (Files.isSymbolicLink(entry.toPath()) && entry.toPath().toRealPath() != counterpart.toPath()) {
+                throw IOException("Configuration root link does not point to its companion directory")
+            }
+        }
+        return if (migrate) localRoots.select(old.path, new.path) else localRoots.existing(old.path, new.path)
     }
 
     fun hostDirectory(filesDir: File): File = File(prepareHostDirectory(filesDir).physicalRoot)
+
+    private val containerConfigPaths = listOf(CONFIG_ROOT, Legacy.CONFIG_ROOT)
+
+    fun containerBindings(hostDirectory: File): List<String> =
+        containerConfigPaths.map { "${hostDirectory.absolutePath}:$it" }
+
+    fun containerConfigRelativePath(path: String): String? {
+        val root = containerConfigPaths.firstOrNull { path == it || path.startsWith("$it/") } ?: return null
+        return path.removePrefix(root).removePrefix("/")
+    }
 
     fun prepareProjectDirectory(workspacePath: String): ConfigMigrationResult = localRoots.select(
         File(workspacePath, Legacy.CONFIG_DIR_NAME).absolutePath,

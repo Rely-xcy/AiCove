@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.domain.container
 
+import com.aicode.core.branding.BrandPaths
 import com.aicode.core.util.BoundedLineReader
 import com.aicode.core.util.FileLogger
 import com.aicode.core.util.LINE_TRUNCATED_NOTE
@@ -804,9 +805,10 @@ class LinuxContainerEngine @Inject constructor(
             argv.add("-b")
             argv.add("$projectPath:/root/workspace")
         }
-        val aicodeDir = containerInstaller.aicodeDir.apply { mkdirs() }
-        argv.add("-b")
-        argv.add("${aicodeDir.absolutePath}:/root/.aicode")
+        for (binding in BrandPaths.containerBindings(containerInstaller.aicodeDir)) {
+            argv.add("-b")
+            argv.add(binding)
+        }
         for (b in profile.extraBindings) {
             argv.add("-b")
             argv.add(if (':' in b) b else "$b:$b")
@@ -858,9 +860,10 @@ class LinuxContainerEngine @Inject constructor(
         // mcp.json（MCP 配置）。宿主物理目录独立于 rootfs，容器升级重装不丢用户数据。
         // 基础解释器 python3(3.12) 与 git 由进入终端时的初始化菜单（provision.sh）安装；
         // node 等其他运行时仍由 skill / 用户自行保证。proot 的 -b 要求源路径存在，故先确保目录已建。
-        val aicodeDir = containerInstaller.aicodeDir.apply { mkdirs() }
-        argv.add("-b")
-        argv.add("${aicodeDir.absolutePath}:/root/.aicode")
+        for (binding in BrandPaths.containerBindings(containerInstaller.aicodeDir)) {
+            argv.add("-b")
+            argv.add(binding)
+        }
 
         // profile 的额外绑定与参数：内置与导入容器默认也在此注入（见 ContainerProfile.DEFAULT_PROOT_ARGS），
         // 与用户手动添加同一条路径，保证参数落在 argv 末尾。
@@ -898,7 +901,7 @@ class LinuxContainerEngine @Inject constructor(
             // 前缀 /root/.aicode/bin：容器内 aicode 环境工具（见 ContainerInstaller.extractEnvTool）。
             // /usr/local/bin 供 skills.sh CLI 等自装工具使用：容器内 shell 以非登录方式启动（bash -c），
             // 不加载 /etc/profile，不在此处列出则这些命令名不可达。
-            "PATH" to "/root/.aicode/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+            "PATH" to "${BrandPaths.CONFIG_ROOT}/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME" to "/root",
             // 宿主进程环境的 TMPDIR 指向 App 缓存目录（/data/user/0/<pkg>/cache），容器内 /data 未挂载、
             // 该路径不存在——mktemp/dpkg 等会因找不到临时目录失败，故显式覆盖为容器内 /tmp。

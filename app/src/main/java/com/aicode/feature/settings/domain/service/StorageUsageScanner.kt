@@ -229,8 +229,10 @@ class StorageUsageScanner @Inject constructor(
 
     /** 其他数据：filesDir 里未被上述分类覆盖的部分（DataStore、背景图、字体、SSH 私钥等）加 shared_prefs。 */
     private fun otherDataEntry(cancelled: () -> Boolean): StorageEntry {
+        val configRoot = containerInstaller.aicodeDir.canonicalFile
         val rest = context.filesDir.listFiles()?.filterNot { file ->
-            file.name in CLASSIFIED_DIRS || file.name == ROOTFS_DIR || file.name.startsWith("${ROOTFS_DIR}_")
+            file.name in CLASSIFIED_DIRS || file.name == ROOTFS_DIR || file.name.startsWith("${ROOTFS_DIR}_") ||
+                runCatching { file.canonicalFile == configRoot }.getOrDefault(false)
         }?.sumOf { dirSize(it, cancelled) } ?: 0L
         val prefs = context.filesDir.parentFile?.let { dirSize(File(it, PREFS_DIR), cancelled) } ?: 0L
         return StorageEntry(StorageCategory.OtherData, rest + prefs)
@@ -265,13 +267,12 @@ class StorageUsageScanner @Inject constructor(
         private const val IMAGES_DIR = "rootfs_images"
         private const val PROJECTS_DIR = "projects"
         private const val CHECKPOINTS_DIR = "checkpoints"
-        private const val AICODE_DIR = "aicode"
         private const val PREFS_DIR = "shared_prefs"
         private const val ATTACHMENTS_RELATIVE = ".aicode/attachments"
 
         /** 已被其它分类覆盖的 filesDir 子项，不再计入「其他数据」。 */
         private val CLASSIFIED_DIRS = setOf(
-            PROJECTS_DIR, AICODE_DIR, IMAGES_DIR, CHECKPOINTS_DIR, "logs", "ai-logs"
+            PROJECTS_DIR, IMAGES_DIR, CHECKPOINTS_DIR, "logs", "ai-logs"
         )
 
         private const val TOP_SESSIONS = 5

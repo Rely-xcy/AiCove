@@ -85,11 +85,13 @@ class WorkspacePathMapperTest {
     @Test
     fun toHostFile_aicodeRoot_mapsToAicodeDir() {
         assertEquals(File(aicodeDir), newMapper().toHostFile("/root/.aicode"))
+        assertEquals(File(aicodeDir), newMapper().toHostFile("/root/.aicove"))
     }
 
     @Test
     fun toHostFile_aicodeChild_mapsUnderAicodeDir() {
         assertEquals(File(aicodeDir, "skills/x/SKILL.md"), newMapper().toHostFile("/root/.aicode/skills/x/SKILL.md"))
+        assertEquals(File(aicodeDir, "skills/x/SKILL.md"), newMapper().toHostFile("/root/.aicove/skills/x/SKILL.md"))
     }
 
     @Test
@@ -129,8 +131,8 @@ class WorkspacePathMapperTest {
 
     @Test
     fun toContainerPath_aicode_mapsToAicodeRootForm() {
-        assertEquals("/root/.aicode", newMapper().toContainerPath(aicodeDir))
-        assertEquals("/root/.aicode/skills/x/SKILL.md", newMapper().toContainerPath("$aicodeDir/skills/x/SKILL.md"))
+        assertEquals("/root/.aicove", newMapper().toContainerPath(aicodeDir))
+        assertEquals("/root/.aicove/skills/x/SKILL.md", newMapper().toContainerPath("$aicodeDir/skills/x/SKILL.md"))
     }
 
     @Test

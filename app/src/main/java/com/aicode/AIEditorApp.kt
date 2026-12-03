@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Process
 import androidx.work.Configuration
 import androidx.hilt.work.HiltWorkerFactory
+import com.aicode.core.branding.BrandPaths
 import com.aicode.core.net.AppProxy
 import com.aicode.core.ui.ThumbnailCache
 import com.aicode.core.util.AILogger
@@ -169,6 +170,10 @@ class AIEditorApp : Application(), Configuration.Provider {
         FileLogger.init(base)
         AILogger.init(base)
         installCrashHandler()
+        if (!isCrashProcess(base)) {
+            val configRoot = BrandPaths.prepareHostDirectory(base.filesDir)
+            if (!configRoot.completed) FileLogger.w(TAG, "配置目录迁移未完成：${configRoot.failureCode}")
+        }
         // 全局代理入口：必须在任何 Hilt 注入 / OkHttpClient 构建之前设置，
         // 使 App 侧全部 HTTP 链路（对话、MCP、更新检查等）按需走全局/提供商代理。
         // 用 base 而非下文才定义的局部 context：attachBaseContext 阶段 base 即合法 Context。

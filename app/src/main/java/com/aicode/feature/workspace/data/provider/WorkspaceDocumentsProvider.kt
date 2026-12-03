@@ -9,6 +9,7 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.webkit.MimeTypeMap
 import com.aicode.R
+import com.aicode.core.branding.BrandPaths
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import java.io.File
 import java.io.FileNotFoundException
@@ -64,11 +65,18 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
      */
     private fun exposedChildren(): List<File> {
         ContainerInstaller.extractDocs(ctx())
-        return listOf(
+        return listOfNotNull(
             File(baseDir(), "projects").apply { mkdirs() },
-            File(baseDir(), "aicode").apply { mkdirs() },
+            exposedConfigDirectory(),
         )
     }
+
+    private fun exposedConfigDirectory(): File? = runCatching {
+        val base = baseDir().canonicalFile
+        BrandPaths.hostDirectory(base).canonicalFile.takeIf {
+            it.parentFile == base && it.name in setOf(BrandPaths.HOST_DIR_NAME, BrandPaths.Legacy.HOST_DIR_NAME)
+        }
+    }.getOrNull()
 
     /** minSdk 26 上基类无 requireContext()，这里自取非空 context。 */
     private fun ctx() =
@@ -168,8 +176,9 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
 
     override fun deleteDocument(documentId: String) {
         val file = fileForDocId(documentId)
-        if (file.canonicalFile == baseDir().canonicalFile) {
-            throw FileNotFoundException("Cannot delete the root directory")
+        val canonical = file.canonicalFile
+        if (canonical == baseDir().canonicalFile || canonical == exposedConfigDirectory()) {
+            throw FileNotFoundException("Cannot delete a protected root directory")
         }
         if (!file.deleteRecursively()) {
             throw FileNotFoundException("Failed to delete document: $documentId")
@@ -233,8 +242,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         val path = runCatching { file.canonicalPath }.getOrNull() ?: return false
         val base = runCatching { baseDir().canonicalPath }.getOrNull() ?: return false
         if (path == base) return true
-        return listOf("projects", "aicode").any { name ->
-            val root = File(base, name).path
+        return listOfNotNull(File(base, "projects").path, exposedConfigDirectory()?.path).any { root ->
             path == root || path.startsWith("$root/")
         }
     }
@@ -260,7 +268,9 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         } else if (resolvedFile.canWrite()) {
             flags = flags or Document.FLAG_SUPPORTS_WRITE
         }
-        if (!isRoot && resolvedFile.parentFile?.canWrite() == true) flags = flags or Document.FLAG_SUPPORTS_DELETE
+        if (!isRoot && resolvedFile.canonicalFile != exposedConfigDirectory() &&
+            resolvedFile.parentFile?.canWrite() == true
+        ) flags = flags or Document.FLAG_SUPPORTS_DELETE
 
         val mime = mimeType(resolvedFile)
         if (mime.startsWith("image/")) flags = flags or Document.FLAG_SUPPORTS_THUMBNAIL

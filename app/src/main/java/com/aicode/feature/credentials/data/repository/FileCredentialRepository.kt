@@ -2,6 +2,7 @@ package com.aicode.feature.credentials.data.repository
 
 import android.content.Context
 import android.util.Base64
+import com.aicode.core.branding.BrandPaths
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.credentials.domain.model.GitCredential
 import com.aicode.feature.credentials.domain.repository.CredentialRepository
@@ -30,11 +31,10 @@ class FileCredentialRepository @Inject constructor(
 
     private companion object {
         const val TAG = "FileCredentialRepo"
-        const val AICODE_DIR = "aicode"
         const val CREDENTIALS_NAME = "git-credentials"
     }
 
-    private val credentialsFile: File get() = File(File(context.filesDir, AICODE_DIR), CREDENTIALS_NAME)
+    private val credentialsFile: File get() = File(BrandPaths.hostDirectory(context.filesDir), CREDENTIALS_NAME)
 
     private val mutex = Mutex()
 

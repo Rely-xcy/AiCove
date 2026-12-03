@@ -101,7 +101,7 @@ class PathHomeResolverTest {
     fun aicodeRoot_localMode() {
         val resolver = newResolver(ExecutionMode.LOCAL_PROOT)
         resolver.containerHome = "/root"
-        assertEquals("/root/.aicode", resolver.aicodeRoot())
+        assertEquals("/root/.aicove", resolver.aicodeRoot())
     }
 
     @Test

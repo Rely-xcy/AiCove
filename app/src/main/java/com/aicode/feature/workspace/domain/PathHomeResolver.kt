@@ -1,5 +1,6 @@
 package com.aicode.feature.workspace.domain
 
+import com.aicode.core.branding.BrandPaths
 import com.aicode.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicode.feature.agent.domain.container.RemoteSshConnection
 import com.aicode.feature.settings.data.repository.ExecutionMode
@@ -41,12 +42,12 @@ class PathHomeResolver @Inject constructor(
         }
     }
 
-    /**
-     * 当前执行环境下的 AI 配置根目录（`<home>/.aicode`）：本地容器为 `/root/.aicode`，
-     * 远程为服务器用户 home 下的 `.aicode`。供需要执行/回显该目录内文件的代码统一取用，
-     * 避免写死 `/root`（远程非 root 用户会指错）。
-     */
-    fun aicodeRoot(): String = home().trimEnd('/') + "/.aicode"
+    /** 本地容器使用新配置根；SSH 和插件远端继续使用原来的目录。 */
+    fun aicodeRoot(): String = if (executionModeHolder.capabilities().isRemoteEnvironment) {
+        "${home().trimEnd('/')}/${BrandPaths.Legacy.CONFIG_DIR_NAME}"
+    } else {
+        BrandPaths.CONFIG_ROOT
+    }
 
     /** 展开 `~` 或 `~/` 前缀为当前环境的 home 路径；其它路径原样返回。 */
     fun expandHome(path: String): String {

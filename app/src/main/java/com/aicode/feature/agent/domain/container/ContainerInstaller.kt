@@ -2,6 +2,7 @@ package com.aicode.feature.agent.domain.container
 
 import android.content.Context
 import android.system.Os
+import com.aicode.core.branding.BrandPaths
 import com.aicode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +44,7 @@ class ContainerInstaller @Inject constructor(
          */
         fun extractDocs(context: Context) {
             if (docsExtractedSession) return
-            val destDir = File(File(context.filesDir, "aicode"), "docs")
+            val destDir = File(BrandPaths.hostDirectory(context.filesDir), "docs")
             runCatching {
                 destDir.deleteRecursively()
                 destDir.mkdirs()
@@ -61,7 +62,7 @@ class ContainerInstaller @Inject constructor(
          * 故用户重写的片段不会被升级覆盖。参见 [com.aicode.feature.agent.domain.prompt.SystemPromptProvider]。
          */
         fun extractPrompts(context: Context) {
-            val destDir = File(File(context.filesDir, "aicode"), "prompts")
+            val destDir = File(BrandPaths.hostDirectory(context.filesDir), "prompts")
             destDir.mkdirs()
             runCatching {
                 extractAssetsRecursive(context, "prompts", destDir)
@@ -93,7 +94,7 @@ class ContainerInstaller @Inject constructor(
          * 若文件已存在则不覆盖，以保留用户的修改与删除后的重建选择。
          */
         fun extractAgents(context: Context) {
-            val destDir = File(File(context.filesDir, "aicode"), "agents")
+            val destDir = File(BrandPaths.hostDirectory(context.filesDir), "agents")
             destDir.mkdirs()
             runCatching {
                 val entries = context.assets.list("agents") ?: return@runCatching
@@ -115,7 +116,7 @@ class ContainerInstaller @Inject constructor(
          * 若文件已存在则不覆盖，以保留用户的修改。
          */
         fun extractScripts(context: Context) {
-            val destDir = File(File(context.filesDir, "aicode"), "scripts")
+            val destDir = File(BrandPaths.hostDirectory(context.filesDir), "scripts")
             destDir.mkdirs()
             runCatching {
                 val entries = context.assets.list("aicode/scripts") ?: return@runCatching
@@ -145,7 +146,7 @@ class ContainerInstaller @Inject constructor(
          * git 仍能裸跑报认证失败，不致命）。
          */
         fun extractCredentialHelper(context: Context) {
-            val dest = File(File(context.filesDir, "aicode"), "git-credential-aicode")
+            val dest = File(BrandPaths.hostDirectory(context.filesDir), "git-credential-aicode")
             runCatching {
                 dest.parentFile?.mkdirs()
                 context.assets.open("aicode/git-credential-aicode").use { input ->
@@ -170,7 +171,7 @@ class ContainerInstaller @Inject constructor(
          * 缺脚本时初始化菜单不会出现，用户可手动安装基础工具。
          */
         fun extractProvisionScript(context: Context) {
-            val dest = File(File(context.filesDir, "aicode"), "provision.sh")
+            val dest = File(BrandPaths.hostDirectory(context.filesDir), "provision.sh")
             runCatching {
                 dest.parentFile?.mkdirs()
                 context.assets.open("aicode/provision.sh").use { input ->
@@ -194,8 +195,8 @@ class ContainerInstaller @Inject constructor(
          */
         fun extractEnvTool(context: Context) {
             runCatching {
-                extractDirOverwrite(context, "aicode/bin", File(File(context.filesDir, "aicode"), "bin"), executable = true)
-                extractDirOverwrite(context, "aicode/lib", File(File(context.filesDir, "aicode"), "lib"), executable = false)
+                extractDirOverwrite(context, "aicode/bin", File(BrandPaths.hostDirectory(context.filesDir), "bin"), executable = true)
+                extractDirOverwrite(context, "aicode/lib", File(BrandPaths.hostDirectory(context.filesDir), "lib"), executable = false)
             }.onFailure {
                 FileLogger.w(TAG, "提取环境工具失败: ${it.message}", it)
             }
@@ -285,14 +286,14 @@ class ContainerInstaller @Inject constructor(
      * 绑定到容器内 `/root/.aicode`，故 AI / 终端看到的 `/root/.aicode` 实际落在这里。
      */
     val aicodeDir: File
-        get() = File(context.filesDir, "aicode")
+        get() = BrandPaths.hostDirectory(context.filesDir)
 
     /** 把 [aicodeDir] 下的宿主文件映射为容器内路径；`.aicode` 绑定到 `/root/.aicode`。 */
     fun containerPathFor(file: File): String {
         val root = aicodeDir.canonicalFile
         val relative = runCatching { file.canonicalFile.relativeTo(root) }.getOrNull()
             ?: return file.absolutePath
-        return "/root/.aicode/" + relative.invariantSeparatorsPath
+        return BrandPaths.CONFIG_ROOT + "/" + relative.invariantSeparatorsPath
     }
 
     /**

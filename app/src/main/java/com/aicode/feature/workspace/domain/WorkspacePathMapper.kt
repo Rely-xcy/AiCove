@@ -1,5 +1,6 @@
 package com.aicode.feature.workspace.domain
 
+import com.aicode.core.branding.BrandPaths
 import com.aicode.feature.agent.domain.container.ContainerInstaller
 import com.aicode.feature.agent.domain.container.ContainerProfile
 import com.aicode.feature.settings.data.repository.ContainerSettingsRepository
@@ -43,7 +44,7 @@ class WorkspacePathMapper @Inject constructor(
         /** AI 看到的工作区根路径。用 `~` 形式让提示词/工具描述更自然，内部用 [resolvedContainerRoot] 展开后匹配。 */
         const val CONTAINER_ROOT = "~/workspace"
         /** AI 配置目录在容器内的路径，绑定到宿主 [ContainerInstaller.aicodeDir]（独立于 rootfs）。 */
-        const val AICODE_ROOT = "/root/.aicode"
+        const val AICODE_ROOT = BrandPaths.CONFIG_ROOT
 
         /**
          * 文件树「+」添加的本机文件夹在路径空间中的虚拟根。
@@ -138,11 +139,12 @@ class WorkspacePathMapper @Inject constructor(
         val wsRoot = resolvedContainerRoot()
         val p = pathHomeResolver.expandHome(path.trim())
         localFolderHostPath(p)?.let { return File(it) }
+        BrandPaths.containerConfigRelativePath(p)?.let { subPath ->
+            return if (subPath.isEmpty()) aicodeRoot() else File(aicodeRoot(), subPath)
+        }
         val file = when {
             p == wsRoot || p == "$wsRoot/" || p == CONTAINER_ROOT || p == "$CONTAINER_ROOT/" -> root
             p.startsWith("$wsRoot/") -> File(root, p.removePrefix("$wsRoot/"))
-            p == AICODE_ROOT || p == "$AICODE_ROOT/" -> aicodeRoot()
-            p.startsWith("$AICODE_ROOT/") -> File(aicodeRoot(), p.removePrefix("$AICODE_ROOT/"))
             else -> mountedHostFile(p)
                 ?: if (p.startsWith("/")) File(rootfsRoot(), p.removePrefix("/")) else File(root, p)
         }
