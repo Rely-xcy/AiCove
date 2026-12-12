@@ -1,5 +1,7 @@
 package com.aicove.feature.plugin.domain
 
+import kotlinx.serialization.json.JsonObject
+
 /** `contributes` 里指向包内文件的一条贡献。[file] 相对于包根目录。 */
 data class PluginContributionRef(val id: String, val file: String)
 
@@ -99,6 +101,35 @@ data class PluginLanguageRef(
     val grammar: String,
     val extensions: List<String> = emptyList(),
     val filenames: List<String> = emptyList()
+)
+
+/**
+ * `contributes.completions` 声明的一份补全词表。宿主按扩展名 / 文件名把词表并入
+ * 编辑器补全候选，文件是 UTF-8 JSON（`{"words": [...]}`），不要求插件提供运行时。
+ */
+data class PluginCompletionRef(
+    val id: String,
+    val file: String,
+    val extensions: List<String> = emptyList(),
+    val filenames: List<String> = emptyList()
+)
+
+/**
+ * `contributes.languageServers` 声明一个本地 LSP server。命令必须是容器 PATH 中已存在的
+ * 可执行文件，不接受包内或文件系统路径；声明本身不会安装或启动任何进程。
+ *
+ * [install] 是用户点按安装按钮时才执行的容器内命令；首项限定为包管理器，参数按 argv 逐项引用。
+ */
+data class PluginLanguageServerRef(
+    val id: String,
+    val name: LocalizedText,
+    val languageId: String,
+    val extensions: List<String> = emptyList(),
+    val filenames: List<String> = emptyList(),
+    val command: List<String>,
+    val initializationOptions: JsonObject? = null,
+    val settings: JsonObject = JsonObject(emptyMap()),
+    val install: List<String>? = null
 )
 
 /** `contributes.workspaceTools` 声明的工作区工具项，包含入口元数据与页面定义文件引用。 */
@@ -264,24 +295,14 @@ data class PluginHookRef(
 /** `contributes.mcp` 声明的 MCP 配置文件；文件沿用现有 `{"mcpServers": {...}}` 结构。 */
 data class PluginMcpRef(val id: String, val file: String)
 
-/** 插件提供商当前支持的兼容格式；第一版只开放 OpenAI Chat Completions。 */
+/** 插件运行时注册提供商时可选的上游格式，分别复用宿主现有的 OpenAI / Anthropic / Gemini 适配器。 */
 object PluginProviderFormats {
     const val OPENAI = "openai"
+    const val ANTHROPIC = "anthropic"
+    const val GEMINI = "gemini"
 
-    val ALL = setOf(OPENAI)
+    val ALL = setOf(OPENAI, ANTHROPIC, GEMINI)
 }
-
-/**
- * `contributes.providers` 声明的提供商：[baseUrl] 指向插件自行启动或明确提供的
- * OpenAI 兼容服务，宿主复用现有 OpenAI 适配器请求，不内置新的上游协议。
- */
-data class PluginProviderRef(
-    val id: String,
-    val name: LocalizedText,
-    val description: LocalizedText,
-    val format: String,
-    val baseUrl: String
-)
 
 /**
  * `contributes.shizuku` 声明插件使用 Shizuku。使用者单独授权后，插件可在 Android 系统
@@ -444,13 +465,14 @@ data class PluginManifest(
     val skills: List<PluginContributionRef>,
     val agents: List<PluginContributionRef>,
     val languages: List<PluginLanguageRef> = emptyList(),
+    val completions: List<PluginCompletionRef> = emptyList(),
+    val languageServers: List<PluginLanguageServerRef> = emptyList(),
     val workspaceTools: List<PluginWorkspaceToolRef> = emptyList(),
     val uiEntries: List<PluginUiEntryRef> = emptyList(),
     val runtime: PluginRuntimeRef? = null,
     val tools: List<PluginToolRef> = emptyList(),
     val hooks: List<PluginHookRef> = emptyList(),
     val mcp: List<PluginMcpRef> = emptyList(),
-    val providers: List<PluginProviderRef> = emptyList(),
     val executionBackends: List<PluginExecutionBackendRef> = emptyList(),
     val workflows: List<PluginWorkflowRef> = emptyList(),
     val sessions: List<PluginExternalSessionRef> = emptyList(),
@@ -465,8 +487,8 @@ data class PluginManifest(
 ) {
     /** 清单声明的贡献总数。 */
     val contributionCount: Int
-        get() = skills.size + agents.size + languages.size + workspaceTools.size + uiEntries.size +
-            tools.size + hooks.size + mcp.size + providers.size + executionBackends.size +
+        get() = skills.size + agents.size + languages.size + completions.size + languageServers.size + workspaceTools.size + uiEntries.size +
+            tools.size + hooks.size + mcp.size + executionBackends.size +
             workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +
             (if (overlay != null) 1 + overlay.surfaces.size else 0) + (if (backup != null) 1 else 0) +

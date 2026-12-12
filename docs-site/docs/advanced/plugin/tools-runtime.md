@@ -37,7 +37,7 @@ plugin__<清洗后的插件ID>__<清洗后的工具id>
 | `javascript` | `node <entry>` | `.js`、`.mjs`、`.cjs` |
 | `python` | `python3 <entry>` | `.py` |
 
-可使用 `command` 覆盖启动命令；数组直接交给 `execve`，不经 shell。入口文件最大 512 KiB，工作目录为插件自身的安装目录。
+可使用 `command` 覆盖启动命令；数组直接交给 `execve`，不经 shell。入口文件最大 2 MiB，工作目录为插件自身的安装目录。
 
 `resident: true` 表示进程不参与 10 分钟空闲回收。插件停用、卸载、版本替换或 App 进程结束时仍会关闭。常驻进程会持续占用内存和容器资源，仅在确需常驻服务时启用。
 
@@ -199,7 +199,7 @@ TypeScript SDK 负责消息收发；使用其他语言或自行接入协议时�
 | 接口 | 参考文档 |
 | --- | --- |
 | `host.model.*`：模型列表、句柄与流式请求 | [模型句柄与流式调用](/advanced/plugin/model-handles#页面与进程接口) |
-| `host.providers.*`：维护本插件提供商的模型与凭据 | [模型与凭据维护](/advanced/plugin/shizuku-providers#由插件维护模型与凭据) |
+| `host.providers.*`：运行时注册提供商并维护模型与凭据 | [运行时注册提供商](/advanced/plugin/shizuku-providers#插件提供商) |
 | `host.shizuku.exec`：Android 系统命令 | [Shizuku](/advanced/plugin/shizuku-providers#shizuku) |
 | `host.overlay.*`：系统浮层管理与消息 | [进程接口](/advanced/plugin/overlay#进程接口) |
 
@@ -513,7 +513,7 @@ definePlugin({
 }
 ```
 
-在插件详情页点击「准备依赖」，宿主会按依赖输入文件和 lockfile 的指纹创建独立缓存，并在插件安装目录中建立引用；代码替换不会删除可复用的 `node_modules` 或 Python 虚拟环境。npm 只安装 `dependencies`，不会安装 `devDependencies`；使用 lockfile 时执行 `npm ci --omit=dev`，没有 lockfile 时执行 `npm install --omit=dev`。因此构建期 SDK、TypeScript 和 bundler 可以放在 `devDependencies`，不要求发布到运行时 npm registry；运行时实际需要的库必须放在 `dependencies`，并在构建时 external。Python runtime 会优先使用缓存虚拟环境中的解释器。准备结果会保存，刷新或重启后仍可识别；准备期间若插件已替换或卸载，旧任务的结果不会覆盖新安装的状态。容器缺少 node/npm 或 python3 时仅提示前往终端执行「环境安装」，不会自动安装系统包。
+在插件详情页点击「准备依赖」，宿主会按依赖输入文件和 lockfile 的指纹创建独立缓存，并在插件安装目录中建立引用；代码替换不会删除可复用的 `node_modules` 或 Python 虚拟环境。npm 只安装 `dependencies`，不会安装 `devDependencies`；使用 lockfile 时执行 `npm ci --omit=dev`，没有 lockfile 时执行 `npm install --omit=dev`。因此构建期 SDK、TypeScript 和 bundler 可以放在 `devDependencies`，不要求发布到运行时 npm registry；运行时实际需要的库必须放在 `dependencies`，并在构建时 external。Python runtime 会优先使用缓存虚拟环境中的解释器。准备命令在插件自己的终端标签里执行（终端默认隐藏这类标签），离开插件页后继续运行；准备结果会保存，刷新或重启后仍可识别；准备期间若插件已替换或卸载，旧任务的结果不会覆盖新安装的状态。容器缺少 node/npm 或 python3 时仅提示前往终端执行「环境安装」，不会自动安装系统包。
 
 ## 常驻与自启动
 

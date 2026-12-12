@@ -1,6 +1,7 @@
 package com.aicove.feature.plugin.runtime
 
 import android.content.Context
+import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.tool.ToolRegistry
 import com.aicove.feature.plugin.data.PluginRecord
 import com.aicove.feature.plugin.domain.InstalledPlugin
@@ -11,6 +12,7 @@ import com.aicove.feature.plugin.domain.PluginManifest
 import com.aicove.feature.plugin.domain.PluginRuntime
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.plugin.overlay.PluginOverlayManager
+import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
@@ -31,7 +33,9 @@ class PluginToolManagerTest {
         runtime = runtime,
         terminalRunner = terminalRunner,
         modelService = modelService,
-        overlayManager = overlayManager
+        overlayManager = overlayManager,
+        executionBackendRegistry = mockk<ExecutionBackendRegistry>(relaxed = true),
+        workspaceRepository = mockk<WorkspaceRepository>(relaxed = true)
     )
     private val syncMethod = PluginToolManager::class.java.getDeclaredMethod(
         "sync",

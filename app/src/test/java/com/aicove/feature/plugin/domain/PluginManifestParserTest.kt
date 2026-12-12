@@ -66,8 +66,9 @@ class PluginManifestParserTest {
             assertRejected(PluginFixtures.themeManifest(extra = ",\"$key\":$value"), PluginErrorCode.FIELD_INVALID, key)
         }
         for (key in listOf(
-            "skills", "agents", "workspaceTools", "uiEntries", "tools", "hooks", "mcp", "providers",
-            "executionBackends", "workflows", "sessions", "shizuku", "overlay", "backup", "modelAccess", "configPage"
+            "skills", "agents", "languages", "completions", "languageServers", "workspaceTools", "uiEntries",
+            "tools", "hooks", "mcp", "executionBackends", "workflows", "sessions", "shizuku",
+            "overlay", "backup", "modelAccess", "configPage"
         )) {
             assertRejected(
                 PluginFixtures.themeManifest(contributesExtra = ",\"$key\":[]"),
@@ -84,11 +85,10 @@ class PluginManifestParserTest {
         })) {
             assertRejected(PluginFixtures.themeManifest(themes = themes), PluginErrorCode.FIELD_INVALID, "contributes.themes")
         }
-        assertRejected(
-            PluginFixtures.themeManifest(themes = """[{"id":"paper","file":"themes/paper.json","page":"page.html"}]"""),
-            PluginErrorCode.UNSUPPORTED_FIELD,
-            "contributes.themes[0].page"
+        val theme = success(
+            PluginFixtures.themeManifest(themes = """[{"id":"paper","file":"themes/paper.json","page":"page.html"}]""")
         )
+        assertEquals("paper", theme.themes.single().id)
         assertRejected(
             PluginFixtures.themeManifest(themes = """[{"id":"paper","file":"paper.json"},{"id":"paper","file":"night.json"}]"""),
             PluginErrorCode.DUPLICATE_ID,
@@ -134,7 +134,7 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun providerContribution_isParsed() {
+    fun providersContribution_isRejected() {
         val json = """
             {
               "manifestVersion": 1,
@@ -150,7 +150,6 @@ class PluginManifestParserTest {
                 "providers": [
                   {
                     "id": "gateway",
-                    "name": {"zh-CN": "网关", "en": "Gateway"},
                     "format": "openai",
                     "baseUrl": "http://127.0.0.1:18080/v1"
                   }
@@ -159,10 +158,8 @@ class PluginManifestParserTest {
             }
         """.trimIndent()
 
-        val m = success(json)
-        assertEquals(1, m.providers.size)
-        assertEquals("gateway", m.providers.single().id)
-        assertEquals("http://127.0.0.1:18080/v1", m.providers.single().baseUrl)
+        val manifest = success(json)
+        assertEquals(0, manifest.contributionCount)
     }
 
     @Test
@@ -208,36 +205,8 @@ class PluginManifestParserTest {
             }
         """.trimIndent()
 
-        assertRejected(json, PluginErrorCode.UNSUPPORTED_FIELD, "contributes.modelAccess.providers")
-    }
-
-    @Test
-    fun providerRejectsNonHttpBaseUrl() {
-        val json = """
-            {
-              "manifestVersion": 1,
-              "id": "demo.provider",
-              "name": "Demo Provider",
-              "version": "1.0.0",
-              "publisher": "demo",
-              "repository": "https://example.com/demo/provider",
-              "description": "Provider demo",
-              "license": "MIT",
-              "engines": {"pluginApi": "^1.0.0"},
-              "contributes": {
-                "providers": [
-                  {
-                    "id": "gateway",
-                    "name": "Gateway",
-                    "format": "openai",
-                    "baseUrl": "ftp://127.0.0.1:18080"
-                  }
-                ]
-              }
-            }
-        """.trimIndent()
-
-        assertRejected(json, PluginErrorCode.FIELD_INVALID, "contributes.providers[0].baseUrl")
+        val manifest = success(json)
+        assertEquals("团队群聊", manifest.modelAccess?.purpose)
     }
 
     @Test
@@ -247,9 +216,9 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun unknownTopLevelField_isRejectedNotIgnored() {
-        assertRejected(base.replace("\"license\"", "\"official\": true, \"license\""), PluginErrorCode.UNSUPPORTED_FIELD, "official")
-        assertRejected(PluginFixtures.manifest(pluginApi = "^1.0.0", extra = ",\"autoUpdate\": true"), PluginErrorCode.UNSUPPORTED_FIELD, "autoUpdate")
+    fun unknownTopLevelField_isIgnored() {
+        assertEquals("community.demo-kit", success(base.replace("\"license\"", "\"official\": true, \"license\"")).id)
+        assertEquals("community.demo-kit", success(PluginFixtures.manifest(pluginApi = "^1.0.0", extra = ",\"autoUpdate\": true")).id)
     }
 
     @Test
@@ -294,11 +263,10 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun unsupportedContribution_isRejected() {
-        assertRejected(
-            base.replace("\"contributes\": {", "\"contributes\": {\"unknownContribution\": [], "),
-            PluginErrorCode.UNSUPPORTED_CONTRIBUTION,
-            "unknownContribution"
+    fun unsupportedContribution_isIgnored() {
+        assertEquals(
+            "community.demo-kit",
+            success(base.replace("\"contributes\": {", "\"contributes\": {\"unknownContribution\": [], ")).id
         )
     }
 
@@ -714,12 +682,11 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun workspaceToolUnknownField_isRejected() {
-        assertRejected(
-            workspaceToolsManifest("\"title\": \"构建 APK\", \"handler\": \"tools.build\""),
-            PluginErrorCode.UNSUPPORTED_FIELD,
-            "contributes.workspaceTools[0].handler"
-        )
+    fun workspaceToolUnknownField_isIgnored() {
+        val tool = success(
+            workspaceToolsManifest("\"title\": \"构建 APK\", \"handler\": \"tools.build\"")
+        ).workspaceTools.single()
+        assertEquals("构建 APK", tool.title.resolve(""))
     }
 
     @Test
@@ -844,12 +811,11 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun backupDeclaration_rejectsUnknownField() {
-        assertRejected(
-            backupHooksManifest(backupBlock = "\"backup\": {\"purpose\": \"备份\", \"path\": \"x\"},"),
-            PluginErrorCode.UNSUPPORTED_FIELD,
-            "contributes.backup.path"
-        )
+    fun backupDeclaration_ignoresUnknownField() {
+        val backup = success(
+            backupHooksManifest(backupBlock = "\"backup\": {\"purpose\": \"备份\", \"path\": \"x\"},")
+        ).backup
+        assertEquals("备份", backup?.purpose)
     }
 
     private fun mcpManifest(): String = """
@@ -1206,7 +1172,7 @@ class PluginManifestParserTest {
     }
 
     @Test
-    fun sessionSourceContribution_isRejectedAsUnsupported() {
+    fun sessionSourceContribution_isIgnoredAsUnknown() {
         val json = """
             {
               "manifestVersion": 1,
@@ -1233,7 +1199,7 @@ class PluginManifestParserTest {
             }
         """.trimIndent()
 
-        assertRejected(json, PluginErrorCode.UNSUPPORTED_CONTRIBUTION, "sessionSources")
+        assertEquals(0, success(json).contributionCount)
     }
 
     @Test
@@ -1524,7 +1490,7 @@ class PluginManifestParserTest {
               }
             }
         """.trimIndent()
-        assertRejected(unknownField, PluginErrorCode.UNSUPPORTED_FIELD, "contributes.workflows[0].extra")
+        assertEquals("codex-loop", success(unknownField).workflows.single().id)
     }
 
     @Test
@@ -1691,7 +1657,7 @@ class PluginManifestParserTest {
     fun executionBackend_rejectsNameUnsupportedCapabilitiesAndConfigAliases() {
         val backend = """{"id":"cloud","title":"Cloud","handlers":{"fs":"fs","exec":"exec"}}"""
         assertRejected(backendManifest(backend.replace("\"title\"", "\"name\"")),
-            PluginErrorCode.UNSUPPORTED_FIELD, "contributes.executionBackends[0].name")
+            PluginErrorCode.FIELD_INVALID, "contributes.executionBackends[0].title")
         listOf("fileWatch", "portForward").forEach { capability ->
             assertRejected(backendManifest(backend.replace("\"handlers\"", "\"capabilities\":{\"$capability\":true},\"handlers\"")),
                 PluginErrorCode.FIELD_INVALID, "contributes.executionBackends[0].capabilities.$capability")
@@ -1734,7 +1700,9 @@ class PluginManifestParserTest {
         valid.forEachIndexed { index, manifest ->
             val result = parse(manifest.toString())
             assertTrue("validManifests[$index]: $result", result is ManifestParseResult.Success)
-            assertEquals("^1.0.0", (result as ManifestParseResult.Success).manifest.pluginApi)
+            val apiRange = (result as ManifestParseResult.Success).manifest.pluginApi
+            assertTrue("validManifests[$index] pluginApi: $apiRange",
+                SemVerRange.parse(apiRange)?.matches(PluginApi.VERSION) == true)
         }
         invalid.forEachIndexed { index, manifest ->
             assertTrue("invalidManifests[$index]", parse(manifest.toString()) is ManifestParseResult.Failure)
@@ -1779,6 +1747,215 @@ class PluginManifestParserTest {
         )
     }
 
+    @Test
+    fun completionContribution_isParsed() {
+        val m = success(completionManifest(completionEntry()))
+        val completion = m.completions.single()
+        assertEquals("kotlin-extra", completion.id)
+        assertEquals("completions/kotlin.json", completion.file)
+        assertEquals(listOf("kt", "kts"), completion.extensions)
+        assertEquals(listOf("build.gradle.kts"), completion.filenames)
+    }
+
+    @Test
+    fun completionWithoutMatchRule_isRejected() {
+        assertRejected(
+            completionManifest(completionEntry(extensions = null, filenames = null)),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.completions[0]"
+        )
+    }
+
+    @Test
+    fun completionFileMustBeJson() {
+        assertRejected(
+            completionManifest(completionEntry(file = "completions/kotlin.txt")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.completions[0].file"
+        )
+    }
+
+    @Test
+    fun languageServerContribution_isParsedWithoutRuntime() {
+        val m = success(languageServerManifest(languageServerEntry(
+            filenames = "\"go.work\"",
+            extra = ", \"initializationOptions\": {\"usePlaceholders\": true}, " +
+                "\"settings\": {\"gopls\": {\"staticcheck\": true}}"
+        )))
+        val server = m.languageServers.single()
+        assertEquals("gopls", server.id)
+        assertEquals("Gopls", server.name.resolve("en"))
+        assertEquals("go", server.languageId)
+        assertEquals(listOf("go"), server.extensions)
+        assertEquals(listOf("go.work"), server.filenames)
+        assertEquals(listOf("gopls", "serve"), server.command)
+        assertEquals("true", server.initializationOptions?.get("usePlaceholders")?.toString())
+        assertEquals("{\"staticcheck\":true}", server.settings.getValue("gopls").toString())
+        assertNull(m.runtime)
+        assertEquals(1, m.contributionCount)
+    }
+
+    @Test
+    fun languageServerInstall_isParsedOnlyWithAllowedManager() {
+        val m = success(
+            languageServerManifest(
+                languageServerEntry(
+                    extra = ", \"install\": [\"go\", \"install\", \"golang.org/x/tools/gopls@latest\"]"
+                )
+            )
+        )
+        assertEquals(
+            listOf("go", "install", "golang.org/x/tools/gopls@latest"),
+            m.languageServers.single().install
+        )
+
+        val absent = success(languageServerManifest(languageServerEntry()))
+        assertNull(absent.languageServers.single().install)
+    }
+
+    @Test
+    fun languageServerInstallMustUsePackageManager() {
+        val installs = listOf(
+            "[]",
+            "null",
+            "[\"sh\", \"-c\", \"gopls\"]",
+            "[\"/usr/bin/go\", \"install\", \"x\"]",
+            "[\"curl\", \"-fsSL\", \"https://example.com\"]",
+            "[\"go\", \"../escape\"]",
+            "[\"go\", \"bad\\narg\"]",
+            (0..16).joinToString(",", "[\"go\",", "]") { "\"a$it\"" }
+        )
+        for (install in installs) {
+            val found = errors(
+                languageServerManifest(languageServerEntry(extra = ", \"install\": $install"))
+            )
+            assertTrue(
+                "install=$install: $found",
+                found.any {
+                    it.code == PluginErrorCode.FIELD_INVALID &&
+                        it.detail.startsWith("contributes.languageServers[0].install")
+                }
+            )
+        }
+    }
+
+    @Test
+    fun languageServerWithoutMatchRule_isRejected() {
+        assertRejected(
+            languageServerManifest(languageServerEntry(extensions = null, filenames = null)),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0]"
+        )
+    }
+
+    @Test
+    fun languageServerWithFilenameOnly_isAccepted() {
+        val m = success(languageServerManifest(languageServerEntry(extensions = null, filenames = "\"go.work\"")))
+        assertTrue(m.languageServers.single().extensions.isEmpty())
+        assertEquals(listOf("go.work"), m.languageServers.single().filenames)
+    }
+
+    @Test
+    fun languageServerCommandMustStayOnPath() {
+        val commands = listOf(
+            "[]",
+            "null",
+            "[\"/usr/bin/gopls\"]",
+            "[\"./gopls\"]",
+            "[\"bin/gopls\"]",
+            "[\"gopls\", \"../config\"]",
+            "[\"gopls\", \"a/b\"]",
+            "[\"gopls\", \"a\\\\b\"]",
+            "[\"gopls\", \"bad\\narg\"]",
+            "[\"gopls!\"]",
+            "[\"${"a".repeat(65)}\"]",
+            (0..16).joinToString(",", "[", "]") { "\"a$it\"" }
+        )
+        for (command in commands) {
+            val found = errors(languageServerManifest(languageServerEntry(command = command)))
+            assertTrue(
+                "command=$command: $found",
+                found.any {
+                    it.code == PluginErrorCode.FIELD_INVALID &&
+                        it.detail.startsWith("contributes.languageServers[0].command")
+                }
+            )
+        }
+        success(languageServerManifest(languageServerEntry(command = "[\"gopls\", \"serve\", \"--stdio\"]")))
+    }
+
+    @Test
+    fun languageServerRejectsInvalidMatchCaseAndOptions() {
+        assertRejected(
+            languageServerManifest(languageServerEntry(extensions = "\"GO\"")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].extensions[0]"
+        )
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"initializationOptions\": []")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].initializationOptions"
+        )
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"settings\": \"x\"")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].settings"
+        )
+        val oversized = "a".repeat(33 * 1024)
+        assertRejected(
+            languageServerManifest(languageServerEntry(extra = ", \"settings\": {\"x\": \"$oversized\"}")),
+            PluginErrorCode.FIELD_INVALID,
+            "contributes.languageServers[0].settings"
+        )
+    }
+
+    @Test
+    fun languageServerRejectsDuplicateIdsAndUnknownFields() {
+        assertRejected(
+            languageServerManifest("${languageServerEntry()},${languageServerEntry()}"),
+            PluginErrorCode.DUPLICATE_ID,
+            "contributes.languageServers.gopls"
+        )
+        val parsed = success(languageServerManifest(languageServerEntry(extra = ", \"runtime\": {}")))
+        assertEquals("gopls", parsed.languageServers.single().id)
+    }
+
+    private fun languageServerEntry(
+        id: String = "gopls",
+        languageId: String = "go",
+        extensions: String? = "\"go\"",
+        filenames: String? = null,
+        command: String = "[\"gopls\", \"serve\"]",
+        extra: String = ""
+    ): String {
+        val fields = mutableListOf(
+            "\"id\": \"$id\"",
+            "\"name\": {\"default\": \"Gopls\", \"en\": \"Gopls\"}",
+            "\"languageId\": \"$languageId\"",
+            "\"command\": $command"
+        )
+        extensions?.let { fields += "\"extensions\": [$it]" }
+        filenames?.let { fields += "\"filenames\": [$it]" }
+        return "{${fields.joinToString(",")}$extra}"
+    }
+
+    private fun languageServerManifest(entries: String): String = """
+        {
+          "manifestVersion": 1,
+          "id": "demo.lsp",
+          "name": "LSP Demo",
+          "version": "1.0.0",
+          "publisher": "demo",
+          "repository": "https://example.com/demo/lsp",
+          "description": "LSP demo",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.1.0"},
+          "contributes": {
+            "languageServers": [$entries]
+          }
+        }
+    """.trimIndent()
+
     private fun languageEntry(
         id: String = "demo",
         scope: String = "source.demo",
@@ -1810,6 +1987,35 @@ class PluginManifestParserTest {
           "engines": {"pluginApi": "^1.1.0"},
           "contributes": {
             "languages": [$entries]
+          }
+        }
+    """.trimIndent()
+
+    private fun completionEntry(
+        id: String = "kotlin-extra",
+        file: String = "completions/kotlin.json",
+        extensions: String? = "\"kt\", \"KTS\"",
+        filenames: String? = "\"build.gradle.kts\""
+    ): String {
+        val fields = mutableListOf("\"id\": \"$id\"", "\"file\": \"$file\"")
+        extensions?.let { fields += "\"extensions\": [$it]" }
+        filenames?.let { fields += "\"filenames\": [$it]" }
+        return "{${fields.joinToString(",")}}"
+    }
+
+    private fun completionManifest(entries: String): String = """
+        {
+          "manifestVersion": 1,
+          "id": "demo.completion",
+          "name": "Completion Demo",
+          "version": "1.0.0",
+          "publisher": "demo",
+          "repository": "https://example.com/demo/completion",
+          "description": "Completion demo",
+          "license": "MIT",
+          "engines": {"pluginApi": "^1.1.0"},
+          "contributes": {
+            "completions": [$entries]
           }
         }
     """.trimIndent()

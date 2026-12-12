@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +108,7 @@ internal fun ChatHeader(
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
     connectionState: com.aicove.feature.agent.domain.container.ConnectionState? = null,
+    onReconnect: (() -> Unit)? = null,
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
@@ -127,7 +130,7 @@ internal fun ChatHeader(
                     .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 大屏常驻侧栏时隐掉汉堡键：侧栏已经摆在左边，再给个开关反而困惑。
+                // 大屏常驻侧栏时这个按钮不再隐藏，而是切换侧栏展开 / 收起——平板用户也需要一屏纯对话。
                 if (showMenuButton) {
                     IconButton(
                         onClick = onOpenDrawer,
@@ -200,7 +203,7 @@ internal fun ChatHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ConnectionIndicator(state = connectionState)
+                    ConnectionIndicator(state = connectionState, onReconnect = onReconnect)
                     TokenStats(
                         inputTokens = inputTokens,
                         outputTokens = outputTokens
@@ -261,15 +264,21 @@ private fun WorkbenchMenuButton(
                 .graphicsLayer { scaleX = moreBtnScale; scaleY = moreBtnScale },
             interactionSource = moreBtnInteraction
         ) {
-            Icon(
-                FeatherIcons.MoreHorizontal,
+            ThemeIcon(
+                key = "chat.overflow",
+                imageVector = FeatherIcons.MoreHorizontal,
                 contentDescription = stringResource(R.string.common_more),
                 tint = if (terminalActive || gitActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
+                role = if (terminalActive || gitActive) {
+                    ThemeIconRole.SELECTED
+                } else {
+                    ThemeIconRole.NORMAL
+                }
             )
         }
         if (shelfVisibility.currentState || shelfVisibility.targetState) {
@@ -306,6 +315,7 @@ private fun WorkbenchMenuButton(
                     ) {
                         Column(modifier = Modifier.width(168.dp).padding(vertical = 4.dp)) {
                             WorkbenchMenuItem(
+                                iconKey = "chat.touchLock",
                                 icon = FeatherIcons.Lock,
                                 label = stringResource(R.string.chat_touch_lock),
                                 enabled = expanded
@@ -342,6 +352,7 @@ private fun WorkbenchMenuButton(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
                             WorkbenchMenuItem(
+                                iconKey = "navigation.terminal",
                                 icon = FeatherIcons.Terminal,
                                 label = stringResource(R.string.chat_open_terminal),
                                 active = terminalActive,
@@ -351,6 +362,7 @@ private fun WorkbenchMenuButton(
                                 onNavigateToTerminal()
                             }
                             WorkbenchMenuItem(
+                                iconKey = "navigation.git",
                                 icon = FeatherIcons.GitBranch,
                                 label = stringResource(R.string.chat_open_git),
                                 active = gitActive,
@@ -370,10 +382,11 @@ private fun WorkbenchMenuButton(
 /** 菜单项：图标 + 文本，按压有回弹与底色，开启中时右侧打勾。 */
 @Composable
 private fun WorkbenchMenuItem(
+    iconKey: String = "",
     icon: ImageVector,
     label: String,
     active: Boolean = false,
-    enabled: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -411,8 +424,9 @@ private fun WorkbenchMenuItem(
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            icon,
+        ThemeIcon(
+            key = iconKey,
+            imageVector = icon,
             contentDescription = null,
             tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
@@ -439,7 +453,8 @@ private fun WorkbenchMenuItem(
 
 @Composable
 private fun ConnectionIndicator(
-    state: com.aicove.feature.agent.domain.container.ConnectionState
+    state: com.aicove.feature.agent.domain.container.ConnectionState,
+    onReconnect: (() -> Unit)?
 ) {
     val (dotColor, text) = when (state) {
         com.aicove.feature.agent.domain.container.ConnectionState.CONNECTED ->
@@ -468,6 +483,19 @@ private fun ConnectionIndicator(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (state == com.aicove.feature.agent.domain.container.ConnectionState.FAILED && onReconnect != null) {
+            TextButton(
+                onClick = onReconnect,
+                modifier = Modifier.height(24.dp),
+                contentPadding = PaddingValues(horizontal = Spacing.xs)
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_ssh_reconnect),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 

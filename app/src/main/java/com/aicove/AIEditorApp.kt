@@ -19,6 +19,7 @@ import com.aicove.core.util.AILogger
 import com.aicove.core.util.FileLogger
 import com.aicove.core.util.TombstoneParser
 import com.aicove.feature.agent.presentation.component.trimLatexBitmapMemoryCache
+import com.aicove.feature.editor.domain.lsp.LspCoordinator
 import com.aicove.feature.plugin.presentation.PluginWebViewCache
 import com.aicove.feature.plugin.presentation.PluginWebViewFactory
 import com.aicove.feature.settings.presentation.component.trimSponsorImageMemoryCache
@@ -125,7 +126,11 @@ class AIEditorApp : Application(), Configuration.Provider {
         /** 兼容获取当前进程名。 */
         fun getProcessNameCompat(context: android.content.Context): String {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return Application.getProcessName()
+                // Shizuku 的 shell 进程里 ActivityThread 不是常规初始化，这里可能为 null 或抛异常。
+                runCatching { Application.getProcessName() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { return it }
             }
             return runCatching {
                 val cmdline = java.io.File("/proc/self/cmdline")
@@ -144,6 +149,18 @@ class AIEditorApp : Application(), Configuration.Provider {
         /** 判断当前进程是否为专门渲染崩溃错误页的子进程。 */
         fun isCrashProcess(context: android.content.Context): Boolean =
             getProcessNameCompat(context).endsWith(":crash")
+
+        /** Shizuku UserService 进程名后缀，与 ShizukuManager 的 processNameSuffix 一致。 */
+        private const val SHIZUKU_USER_SERVICE_SUFFIX = ":shizuku_shell"
+
+        /** 判断当前进程是否为 Shizuku 拉起 UserService 的 shell 进程。 */
+        fun isShizukuUserServiceProcess(context: Context): Boolean {
+            if (getProcessNameCompat(context).endsWith(SHIZUKU_USER_SERVICE_SUFFIX)) return true
+            // 该进程由 app_process 启动，进程名可能只体现在 cmdline 里。
+            return runCatching { File("/proc/self/cmdline").readText() }
+                .getOrDefault("")
+                .contains(SHIZUKU_USER_SERVICE_SUFFIX)
+        }
 
         /** 采集当前进程堆与 PSS 内存摘要，供崩溃上报及生命周期销毁排查复用。 */
         fun collectMemorySummary(context: Context): String = runCatching {
@@ -164,6 +181,12 @@ class AIEditorApp : Application(), Configuration.Provider {
     }
 
     override fun attachBaseContext(base: android.content.Context) {
+        if (isShizukuUserServiceProcess(base)) {
+            // Shizuku 的 UserService 进程（shell 侧 app_process）没有主 Looper，也写不了应用私有目录，
+            // 这里任何一步初始化抛异常都会让进程直接退出，客户端只表现为「绑定 Shizuku 服务超时」。
+            super.attachBaseContext(base)
+            return
+        }
         // 最早入口：在任何 Hilt 注入/业务初始化之前就绪日志与崩溃落盘。
         // 启动早期（如 Hilt 注入链实例化 @Singleton 工具）的崩溃若发生在 FileLogger 初始化之前
         // 会不留任何痕迹，故把日志与全局崩溃处理器提到 attachBaseContext 最前。
@@ -295,6 +318,10 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var pluginManager: PluginManager
 
+    /** 本地 LSP 会话编排：低内存时才解析；正常会话生命周期由编辑器持有。 */
+    @Inject
+    lateinit var lspCoordinator: dagger.Lazy<LspCoordinator>
+
     /** 远程 SSH 连接管理器：远程模式下启动即用配置建立连接。 */
     @Inject
     lateinit var remoteSshConnection: com.aicove.feature.agent.domain.container.RemoteSshConnection
@@ -350,6 +377,12 @@ class AIEditorApp : Application(), Configuration.Provider {
             // 崩溃错误页运行在独立 :crash 进程中。
             // 坚决不执行 super.onCreate()（避免触发 Hilt 的 @Inject 字段注入与隐式业务类加载），
             // 也坚决不启动主进程业务协程、数据库访问或常驻服务，使错误页拥有纯净轻量的渲染环境。
+            return
+        }
+        if (isShizukuUserServiceProcess(this)) {
+            // Shizuku 在 shell（uid 2000）进程里实例化本 Application 后才拉起 UserService。
+            // 该进程没有主 Looper、也访问不到应用私有目录，跑完整初始化会直接把 UserService 弄挂，
+            // 客户端只表现为「绑定 Shizuku 服务超时」。UserService 自身只用 ProcessBuilder，不需要这些初始化。
             return
         }
         super.onCreate()
@@ -554,10 +587,20 @@ class AIEditorApp : Application(), Configuration.Provider {
             }
         }
         // 网络恢复或切换链路时立即重连 SSH，不等 supervisor 轮询（并带动远端工作区刷新）。
+        // 网络切换的瞬间先中断旧网络上的在途建连；SharedFlow 事件只负责随后重连。
+        networkConnectivityObserver.onNetworkChanged = {
+            remoteSshConnection.cancelInFlightConnect()
+        }
         appScope.launch {
-            networkConnectivityObserver.recovered.collect {
+            // 用 collectLatest：网络再次变化时立即取消上一次重连块，先中断卡在旧网络上的建连。
+            networkConnectivityObserver.recovered.collectLatest {
+                remoteSshConnection.cancelInFlightConnect()
                 runCatching { remoteSshConnection.tryReconnectIfDisconnected() }
-                    .onFailure { FileLogger.w(TAG, "网络恢复后重连 SSH 失败", it) }
+                    .onFailure { error ->
+                        if (error !is CancellationException) {
+                            FileLogger.w(TAG, "网络恢复后重连 SSH 失败", error)
+                        }
+                    }
             }
         }
         // 远程 SSH 连接期间维持前台服务：否则远程模式下的空闲会话切后台会被冻结、连接被切断。
@@ -614,6 +657,7 @@ class AIEditorApp : Application(), Configuration.Provider {
         trimLatexBitmapMemoryCache(clearAll = lowMemoryPressure)
         trimSponsorImageMemoryCache(clearAll = lowMemoryPressure)
         if (lowMemoryPressure) {
+            lspCoordinator.get().onLowMemory()
             FileLogger.i(TAG, "onTrimMemory level=$level, mem=${collectMemorySummary(this)}")
         }
     }
@@ -626,6 +670,7 @@ class AIEditorApp : Application(), Configuration.Provider {
         ThumbnailCache.trim(clearAll = true)
         trimLatexBitmapMemoryCache(clearAll = true)
         trimSponsorImageMemoryCache(clearAll = true)
+        lspCoordinator.get().onLowMemory()
         FileLogger.i(TAG, "onLowMemory, mem=${collectMemorySummary(this)}")
     }
 

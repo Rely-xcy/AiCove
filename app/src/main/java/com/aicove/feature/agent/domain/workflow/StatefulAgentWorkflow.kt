@@ -68,6 +68,7 @@ import com.aicove.feature.settings.domain.repository.AIProviderRepository
 import com.aicove.feature.workspace.domain.FileAccessProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -233,7 +234,7 @@ class StatefulAgentWorkflow @Inject constructor(
 
     private suspend fun getEffectiveProvider(sessionId: String?): AIProvider {
         val config = resolveProviderConfig(sessionId)
-            ?: throw IllegalStateException("尚未配置 AI 供应商，请到设置中添加并选择一个")
+            ?: throw IllegalStateException("当前会话未配置模型，请先选择一个模型")
         if (!config.hasUsableApiKey) throw IllegalStateException("「${config.name}」未填写 API Key")
         if (config.effectiveModel.isBlank()) throw IllegalStateException("「${config.name}」未选择模型")
         return createStandaloneProvider(config, sessionId)
@@ -250,7 +251,7 @@ class StatefulAgentWorkflow @Inject constructor(
             val selected = findProviderConfig(turn.providerId!!)
             selected?.takeIf { it.isEnabled && it.hasUsableApiKey }
                 ?.copy(selectedModel = turn.model?.takeIf { it.isNotBlank() } ?: selected.effectiveModel)
-        } ?: throw IllegalStateException("尚未配置 AI 供应商，请到设置中添加并选择一个")
+        } ?: throw IllegalStateException("当前会话未配置模型，请先选择一个模型")
         if (config.effectiveModel.isBlank()) throw IllegalStateException("「${config.name}」未选择模型")
         return config
     }
@@ -302,7 +303,7 @@ class StatefulAgentWorkflow @Inject constructor(
 
     override suspend fun compactSession(sessionId: String, onEvent: suspend (AgentEvent) -> Unit): Boolean {
         val config = resolveProviderConfig(sessionId)
-            ?: throw IllegalStateException("尚未配置 AI 供应商，请到设置中添加并选择一个")
+            ?: throw IllegalStateException("当前会话未配置模型，请先选择一个模型")
         if (!config.hasUsableApiKey) throw IllegalStateException("「${config.name}」未填写 API Key")
         if (config.effectiveModel.isBlank()) throw IllegalStateException("「${config.name}」未选择模型")
         val provider = createStandaloneProvider(config, sessionId)
@@ -871,6 +872,8 @@ class StatefulAgentWorkflow @Inject constructor(
         val responseMessageId = UUID.randomUUID().toString()
         val stream = StreamAccumulator(callStartElapsed, responseMessageId, emit = sendEvent)
         var nextAction: AgentAction? = null
+        var messageUsageForEvent: ContextTokenEstimator.TokenUsageResolution? = null
+        var messageUsageStatus: String? = null
 
         try {
             val supportsVision = activeModelSupportsVision(context)
@@ -929,11 +932,24 @@ class StatefulAgentWorkflow @Inject constructor(
             }
 
             if (nextAction == null) {
+                val messageUsage = resolveUsageForMessage(
+                    reported = aiResponse,
+                    status = "success",
+                    content = aiResponse.content,
+                    reasoning = stream.reasoning.toString(),
+                    toolCalls = aiResponse.toolCalls,
+                    systemPrompt = systemPrompt,
+                    messages = compactedMessages,
+                    tools = tools,
+                    provider = provider
+                )
+                messageUsageForEvent = messageUsage
+                messageUsageStatus = "success"
                 currentBaselineEstimate = requestEstimate
                 currentBaselineUsage = aiResponse.inputTokens
                 sendEvent(
                     AgentEvent.ContextUsage(
-                        if (currentBaselineUsage > 0) currentBaselineUsage else requestEstimate,
+                        if (currentBaselineUsage > 0) currentBaselineUsage else messageUsage.inputTokens,
                         inputBudget,
                         currentBaselineUsage <= 0
                     )
@@ -952,8 +968,8 @@ class StatefulAgentWorkflow @Inject constructor(
                             aiResponse.toolCalls,
                             stream.reasoning.toString(),
                             aiResponse.signature ?: "",
-                            aiResponse.inputTokens,
-                            aiResponse.outputTokens,
+                            messageUsage.inputTokens,
+                            messageUsage.outputTokens,
                             aiResponse.cachedInputTokens,
                             aiResponse.thinkingBlocksJson ?: "",
                             attachments = attachments,
@@ -1013,33 +1029,145 @@ class StatefulAgentWorkflow @Inject constructor(
                 val partial = stream.text.toString()
                 val reasoning = stream.reasoning.toString()
                 if (partial.isNotEmpty() || reasoning.isNotBlank()) {
-                    sendEvent(AgentEvent.AssistantText(partial, emptyList(), reasoning, messageId = responseMessageId))
+                    val messageUsage = resolveUsageForMessage(
+                        reported = stream.finalResponse,
+                        status = "error",
+                        content = partial,
+                        reasoning = reasoning,
+                        toolCalls = emptyList(),
+                        systemPrompt = systemPrompt,
+                        messages = compactedMessages,
+                        tools = tools,
+                        provider = provider
+                    )
+                    messageUsageForEvent = messageUsage
+                    messageUsageStatus = "error"
+                    sendEvent(AgentEvent.AssistantText(
+                        partial,
+                        emptyList(),
+                        reasoning,
+                        inputTokens = messageUsage.inputTokens,
+                        outputTokens = messageUsage.outputTokens,
+                        messageId = responseMessageId
+                    ))
                 }
                 nextAction = AgentAction.LlmError("LLM 调用失败: ${error.message}")
                 callError = error.message ?: error.javaClass.simpleName
             }
         } finally {
-            val durationMillis = callDurationMillis ?: (SystemClock.elapsedRealtime() - callStartElapsed).toInt()
-            val usage = stream.finalResponse
-            pluginHookDispatcher.dispatchRequestFinished(
-                sessionId = hookSessionId,
-                runId = hookRunId,
+            recordRequestFinished(
+                stream = stream,
+                context = context,
+                provider = provider,
+                callStartElapsed = callStartElapsed,
+                callStartWall = callStartWall,
+                callDurationMillis = callDurationMillis,
+                callCompleted = callCompleted,
+                callError = callError,
+                messageUsageForEvent = messageUsageForEvent,
+                messageUsageStatus = messageUsageStatus,
                 requestId = requestId,
-                mode = context.mode.name,
-                scope = hookScope,
-                agentName = hookAgentName,
-                status = when {
-                    callCompleted -> "success"
-                    callError != null -> "error"
-                    else -> "cancelled"
-                },
-                inputTokens = usage?.inputTokens ?: 0,
-                outputTokens = usage?.outputTokens ?: 0,
-                toolCalls = usage?.toolCalls?.size ?: 0,
-                durationMs = durationMillis,
-                stopReason = usage?.stopReason,
-                errorCode = callError
+                hookSessionId = hookSessionId,
+                hookRunId = hookRunId,
+                hookScope = hookScope,
+                hookAgentName = hookAgentName,
+                systemPrompt = systemPrompt,
+                messages = compactedMessages,
+                tools = tools
             )
+        }
+
+        return LlmCallResult(
+            currentState,
+            currentBaselineEstimate,
+            currentBaselineUsage,
+            didCompactionAttemptFail,
+            didAttemptOverflowRecovery,
+            hookToolCalls,
+            checkNotNull(nextAction)
+        )
+    }
+
+    private fun resolveUsageForMessage(
+        reported: AIResponse?,
+        status: String,
+        content: String,
+        reasoning: String,
+        toolCalls: List<ToolCall>,
+        systemPrompt: String,
+        messages: List<AgentMessage>,
+        tools: List<AgentTool>,
+        provider: AIProvider
+    ): ContextTokenEstimator.TokenUsageResolution = ContextTokenEstimator.resolveUsage(
+        reported = reported,
+        status = status,
+        hasOutputContent = content.isNotEmpty() || reasoning.isNotEmpty() || toolCalls.isNotEmpty(),
+        estimateInput = {
+            ContextTokenEstimator.estimateRequest(systemPrompt, messages, tools, provider.model)
+        },
+        estimateOutput = {
+            ContextTokenEstimator.estimateAssistantOutput(content, reasoning, toolCalls, provider.model)
+        }
+    )
+
+    private suspend fun recordRequestFinished(
+        stream: StreamAccumulator,
+        context: AgentContext,
+        provider: AIProvider,
+        callStartElapsed: Long,
+        callStartWall: Long,
+        callDurationMillis: Int?,
+        callCompleted: Boolean,
+        callError: String?,
+        messageUsageForEvent: ContextTokenEstimator.TokenUsageResolution?,
+        messageUsageStatus: String?,
+        requestId: String,
+        hookSessionId: String?,
+        hookRunId: String,
+        hookScope: String,
+        hookAgentName: String?,
+        systemPrompt: String,
+        messages: List<AgentMessage>,
+        tools: List<AgentTool>
+    ) {
+        val durationMillis = callDurationMillis ?: (SystemClock.elapsedRealtime() - callStartElapsed).toInt()
+        val usage = stream.finalResponse
+        val outputContent = usage?.content?.takeIf { it.isNotEmpty() } ?: stream.text.toString()
+        val outputReasoning = usage?.reasoning?.takeIf { it.isNotEmpty() } ?: stream.reasoning.toString()
+        val outputToolCalls = usage?.toolCalls.orEmpty()
+        val status = when {
+            callCompleted -> "success"
+            callError != null -> "error"
+            else -> "cancelled"
+        }
+        val resolvedUsage = messageUsageForEvent?.takeIf { messageUsageStatus == status }
+            ?: resolveUsageForMessage(
+                reported = usage,
+                status = status,
+                content = outputContent,
+                reasoning = outputReasoning,
+                toolCalls = outputToolCalls,
+                systemPrompt = systemPrompt,
+                messages = messages,
+                tools = tools,
+                provider = provider
+            )
+        pluginHookDispatcher.dispatchRequestFinished(
+            sessionId = hookSessionId,
+            runId = hookRunId,
+            requestId = requestId,
+            mode = context.mode.name,
+            scope = hookScope,
+            agentName = hookAgentName,
+            status = status,
+            inputTokens = usage?.inputTokens ?: 0,
+            outputTokens = usage?.outputTokens ?: 0,
+            toolCalls = usage?.toolCalls?.size ?: 0,
+            durationMs = durationMillis,
+            stopReason = usage?.stopReason,
+            errorCode = callError
+        )
+        withContext(NonCancellable) {
             runCatching {
                 val reasoningPlan = reasoningPlanFor(provider, context.reasoningEffort)
                 if (context.turn != null) {
@@ -1048,15 +1176,11 @@ class StatefulAgentWorkflow @Inject constructor(
                             providerId = provider.providerId.ifBlank { null },
                             model = provider.model,
                             kind = "chat",
-                            inputTokens = usage?.inputTokens ?: 0,
-                            outputTokens = usage?.outputTokens ?: 0,
+                            inputTokens = resolvedUsage.inputTokens,
+                            outputTokens = resolvedUsage.outputTokens,
                             cachedInputTokens = usage?.cachedInputTokens ?: 0,
                             durationMillis = durationMillis,
-                            status = when {
-                                callCompleted -> "success"
-                                callError != null -> "error"
-                                else -> "cancelled"
-                            },
+                            status = status,
                             errorMessage = callError,
                             stopReason = usage?.stopReason,
                             createdAt = callStartWall,
@@ -1065,7 +1189,8 @@ class StatefulAgentWorkflow @Inject constructor(
                             reasoningWire = reasoningPlan.wireSummary(),
                             reasoningClampedFrom = reasoningPlan.clampedFrom(context.reasoningEffort),
                             ttfbMillis = stream.ttfbElapsed?.toInt(),
-                            retryCount = stream.retryAttempts
+                            retryCount = stream.retryAttempts,
+                            tokensEstimated = resolvedUsage.estimated
                         )
                     )
                 } else {
@@ -1078,36 +1203,23 @@ class StatefulAgentWorkflow @Inject constructor(
                             reasoningWire = reasoningPlan.wireSummary(),
                             reasoningClampedFrom = reasoningPlan.clampedFrom(context.reasoningEffort),
                             kind = "chat",
-                            inputTokens = usage?.inputTokens ?: 0,
-                            outputTokens = usage?.outputTokens ?: 0,
+                            inputTokens = resolvedUsage.inputTokens,
+                            outputTokens = resolvedUsage.outputTokens,
                             cachedInputTokens = usage?.cachedInputTokens ?: 0,
                             cacheCreationTokens = usage?.cacheCreationTokens ?: 0,
                             ttfbMillis = stream.ttfbElapsed?.toInt(),
                             durationMillis = durationMillis,
-                            status = when {
-                                callCompleted -> "success"
-                                callError != null -> "error"
-                                else -> "cancelled"
-                            },
+                            status = status,
                             errorMessage = callError,
                             stopReason = usage?.stopReason,
                             retryCount = stream.retryAttempts,
+                            tokensEstimated = resolvedUsage.estimated,
                             createdAt = callStartWall
                         )
                     )
                 }
             }
         }
-
-        return LlmCallResult(
-            currentState,
-            currentBaselineEstimate,
-            currentBaselineUsage,
-            didCompactionAttemptFail,
-            didAttemptOverflowRecovery,
-            hookToolCalls,
-            checkNotNull(nextAction)
-        )
     }
 
     // Keep batch orchestration outside channelFlow so its suspend state machine stays bounded.
@@ -1582,10 +1694,11 @@ class StatefulAgentWorkflow @Inject constructor(
         var callCompleted = false
         var callError: String? = null
         var usage: AIResponse? = null
+        val messages = listOf(AgentMessage.UserMessage(content = request))
         val response = try {
             val resp = provider.complete(
                 systemPrompt = prompt,
-                messages = listOf(AgentMessage.UserMessage(content = request)),
+                messages = messages,
                 tools = emptyList()
             )
             usage = resp
@@ -1599,6 +1712,23 @@ class StatefulAgentWorkflow @Inject constructor(
             throw e
         } finally {
             val durationMillis = (SystemClock.elapsedRealtime() - callStartElapsed).toInt()
+            val status = if (callCompleted) "success" else "error"
+            val resolution = ContextTokenEstimator.resolveUsage(
+                reported = usage,
+                status = status,
+                hasOutputContent = !usage?.content.isNullOrEmpty() ||
+                    !usage?.reasoning.isNullOrEmpty() ||
+                    usage?.toolCalls?.isNotEmpty() == true,
+                estimateInput = { ContextTokenEstimator.estimateRequest(prompt, messages, emptyList(), provider.model) },
+                estimateOutput = {
+                    ContextTokenEstimator.estimateAssistantOutput(
+                        usage?.content.orEmpty(),
+                        usage?.reasoning.orEmpty(),
+                        usage?.toolCalls.orEmpty(),
+                        provider.model
+                    )
+                }
+            )
             runCatching {
                 llmCallRecordDao.insert(
                     LlmCallRecordEntity(
@@ -1606,15 +1736,16 @@ class StatefulAgentWorkflow @Inject constructor(
                         providerId = provider.providerId.ifBlank { null },
                         model = provider.model,
                         kind = "title",
-                        inputTokens = usage?.inputTokens ?: 0,
-                        outputTokens = usage?.outputTokens ?: 0,
+                        inputTokens = resolution.inputTokens,
+                        outputTokens = resolution.outputTokens,
                         cachedInputTokens = usage?.cachedInputTokens ?: 0,
                         cacheCreationTokens = usage?.cacheCreationTokens ?: 0,
                         ttfbMillis = null,
                         durationMillis = durationMillis,
-                        status = if (callCompleted) "success" else "error",
+                        status = status,
                         errorMessage = callError,
                         stopReason = usage?.stopReason,
+                        tokensEstimated = resolution.estimated,
                         createdAt = callStartWall
                     )
                 )

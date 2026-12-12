@@ -51,6 +51,42 @@ data class PluginLanguage(
     val key: String get() = pluginContributionName(pluginId, localId)
 }
 
+/**
+ * 已校验存在性的插件补全词表。词表在编辑器打开文件时按需读取，
+ * 不随插件加载常驻内存。
+ */
+data class PluginCompletion(
+    val pluginId: String,
+    val localId: String,
+    val wordsFile: File,
+    val extensions: List<String>,
+    val filenames: List<String>,
+    val pluginVersion: String
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+
+    fun matches(path: String): Boolean {
+        val fileName = path.substringAfterLast('/')
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return (extension.isNotEmpty() && extension in extensions) || fileName in filenames
+    }
+}
+
+data class PluginLanguageServer(
+    val pluginId: String,
+    val localId: String,
+    val name: LocalizedText,
+    val languageId: String,
+    val extensions: List<String>,
+    val filenames: List<String>,
+    val command: List<String>,
+    val initializationOptions: JsonObject?,
+    val settings: JsonObject,
+    val install: List<String>?
+) {
+    val key: String get() = pluginContributionName(pluginId, localId)
+}
+
 data class PluginWorkspaceTool(
     val pluginId: String,
     val localId: String,
@@ -170,19 +206,6 @@ data class PluginMcpServer(
     val key: String get() = "$pluginId:$localId:$originalName"
 }
 
-/** 已解析的插件提供商：宿主只读取兼容服务地址与模型，不接触上游协议。 */
-data class PluginProviderDefinition(
-    val pluginId: String,
-    val localId: String,
-    val name: LocalizedText,
-    val description: LocalizedText,
-    val format: String,
-    val baseUrl: String,
-    val pluginVersion: String
-) {
-    val key: String get() = pluginContributionName(pluginId, localId)
-}
-
 /** 已解析的插件执行后端定义；由适配器转成 [com.aicove.feature.agent.domain.container.ExecutionBackend]。 */
 data class PluginExecutionBackendDefinition(
     val pluginId: String,
@@ -276,13 +299,14 @@ data class PluginContent(
     val skills: List<PluginSkill> = emptyList(),
     val agents: List<PluginAgent> = emptyList(),
     val languages: List<PluginLanguage> = emptyList(),
+    val completions: List<PluginCompletion> = emptyList(),
+    val languageServers: List<PluginLanguageServer> = emptyList(),
     val workspaceTools: List<PluginWorkspaceTool> = emptyList(),
     val uiEntries: List<PluginUiEntry> = emptyList(),
     val runtime: PluginRuntime? = null,
     val tools: List<PluginTool> = emptyList(),
     val hooks: List<PluginHook> = emptyList(),
     val mcp: List<PluginMcpServer> = emptyList(),
-    val providers: List<PluginProviderDefinition> = emptyList(),
     val executionBackends: List<PluginExecutionBackendDefinition> = emptyList(),
     val workflows: List<PluginWorkflowDefinition> = emptyList(),
     val sessions: List<PluginExternalSessionDefinition> = emptyList(),
@@ -301,12 +325,17 @@ sealed interface ContentLoadResult {
 
 /** 加载清单引用的贡献；已安装主题由宿主私有代际提供数据。 */
 object PluginContentLoader {
+    /** 技能 / 子代理 Markdown 等纯文本贡献的单文件上限。 */
     const val MAX_CONTENT_BYTES = 512 * 1024
+
+    /** 页面 HTML 与运行时入口的单文件上限：允许单文件内联的构建产物（vite 等单文件输出）。 */
+    const val MAX_PAGE_BYTES = 2 * 1024 * 1024
     const val MAX_SCHEMA_BYTES = 256 * 1024
-    const val MAX_RUNTIME_BYTES = 512 * 1024
+    const val MAX_RUNTIME_BYTES = 2 * 1024 * 1024
     const val MAX_MCP_BYTES = 256 * 1024
     const val MAX_ICON_BYTES = 256 * 1024
     const val MAX_GRAMMAR_BYTES = 2 * 1024 * 1024
+    const val MAX_COMPLETION_BYTES = 256 * 1024
 
     private val WHITESPACE = Regex("\\s+")
 
@@ -336,6 +365,23 @@ object PluginContentLoader {
         val languages = manifest.languages.mapNotNull {
             loadLanguage(dir, manifest.id, manifest.version.toString(), it, errors)
         }
+        val completions = manifest.completions.mapNotNull {
+            loadCompletion(dir, manifest.id, manifest.version.toString(), it, errors)
+        }
+        val languageServers = manifest.languageServers.map { server ->
+            PluginLanguageServer(
+                pluginId = manifest.id,
+                localId = server.id,
+                name = server.name,
+                languageId = server.languageId,
+                extensions = server.extensions,
+                filenames = server.filenames,
+                command = server.command,
+                initializationOptions = server.initializationOptions,
+                settings = server.settings,
+                install = server.install
+            )
+        }
         val workspaceTools = manifest.workspaceTools.map {
             loadWorkspaceTool(dir, manifest.id, manifest.version.toString(), it, errors)
         }
@@ -349,17 +395,6 @@ object PluginContentLoader {
         val tools = manifest.tools.mapNotNull { loadTool(dir, manifest.id, it, runtime, errors) }
         val hooks = manifest.hooks.mapNotNull { loadHook(manifest.id, it, runtime) }
         val mcp = manifest.mcp.flatMap { loadMcp(dir, manifest.id, it, errors) }
-        val providers = manifest.providers.map { provider ->
-            PluginProviderDefinition(
-                pluginId = manifest.id,
-                localId = provider.id,
-                name = provider.name,
-                description = provider.description,
-                format = provider.format,
-                baseUrl = provider.baseUrl,
-                pluginVersion = manifest.version.toString()
-            )
-        }
         val executionBackends = if (runtime != null) {
             manifest.executionBackends.map { backend ->
                 PluginExecutionBackendDefinition(
@@ -449,13 +484,14 @@ object PluginContentLoader {
                     skills = skills,
                     agents = agents,
                     languages = languages,
+                    completions = completions,
+                    languageServers = languageServers,
                     workspaceTools = workspaceTools,
                     uiEntries = uiEntries,
                     runtime = runtime,
                     tools = tools,
                     hooks = hooks,
                     mcp = mcp,
-                    providers = providers,
                     executionBackends = executionBackends,
                     workflows = workflows,
                     sessions = sessions,
@@ -510,6 +546,33 @@ object PluginContentLoader {
             name = ref.name,
             scopeName = ref.scopeName,
             grammarFile = file,
+            extensions = ref.extensions,
+            filenames = ref.filenames,
+            pluginVersion = pluginVersion
+        )
+    }
+
+    private fun loadCompletion(
+        dir: File,
+        pluginId: String,
+        pluginVersion: String,
+        ref: PluginCompletionRef,
+        errors: MutableList<PluginError>
+    ): PluginCompletion? {
+        val file = File(dir, ref.file)
+        val inside = file.canonicalFile.toPath().startsWith(dir.canonicalFile.toPath())
+        if (!inside || !file.isFile) {
+            errors += PluginError(PluginErrorCode.FILE_MISSING, ref.file)
+            return null
+        }
+        if (file.length() > MAX_COMPLETION_BYTES) {
+            errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.file}: too large")
+            return null
+        }
+        return PluginCompletion(
+            pluginId = pluginId,
+            localId = ref.id,
+            wordsFile = file,
             extensions = ref.extensions,
             filenames = ref.filenames,
             pluginVersion = pluginVersion
@@ -658,7 +721,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.pageFile}: workspace tool page must be html")
         } else if (!inside || !file.isFile) {
             errors += PluginError(PluginErrorCode.FILE_MISSING, ref.pageFile)
-        } else if (file.length() > MAX_CONTENT_BYTES) {
+        } else if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.pageFile}: too large")
         }
         return PluginWorkspaceTool(
@@ -689,7 +752,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, ref.page)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "${ref.page}: too large")
             return null
         }
@@ -747,7 +810,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, page)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "$page: too large")
             return null
         }
@@ -779,7 +842,7 @@ object PluginContentLoader {
             errors += PluginError(PluginErrorCode.FILE_MISSING, relativePath)
             return null
         }
-        if (file.length() > MAX_CONTENT_BYTES) {
+        if (file.length() > MAX_PAGE_BYTES) {
             errors += PluginError(PluginErrorCode.CONTENT_INVALID, "$relativePath: too large")
             return null
         }
