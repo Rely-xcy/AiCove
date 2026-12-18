@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,24 +102,28 @@ internal fun ChatModeMenu(
         else -> modeContentColor(mode)
     }
     Box {
-        Surface(
-            shape = RoundedCornerShape(Radius.pill),
-            color = accent,
-            onClick = { expanded = true }
-        ) {
-            Text(
-                text = when {
-                    managed -> stringResource(R.string.chat_mode_managed)
-                    hasGoal -> stringResource(
-                        if (goal?.status == GoalStatus.PAUSED) R.string.chat_goal_status_paused
-                        else R.string.chat_goal_status_blocked
-                    )
-                    else -> mode.name
-                },
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = accentText,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
-            )
+        // M3 的 Surface(onClick) 自带 48dp 最小触控尺寸，会把胶囊撑高一倍、比例走形；
+        // 这里按内容尺寸走，触控面积由输入栏整行承担。
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Surface(
+                shape = RoundedCornerShape(Radius.pill),
+                color = accent,
+                onClick = { expanded = true }
+            ) {
+                Text(
+                    text = when {
+                        managed -> stringResource(R.string.chat_mode_managed)
+                        hasGoal -> stringResource(
+                            if (goal?.status == GoalStatus.PAUSED) R.string.chat_goal_status_paused
+                            else R.string.chat_goal_status_blocked
+                        )
+                        else -> mode.name
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = accentText,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
+                )
+            }
         }
         AppDropdownMenu(
             expanded = expanded,

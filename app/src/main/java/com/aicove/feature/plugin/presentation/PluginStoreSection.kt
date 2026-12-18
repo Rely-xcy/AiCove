@@ -414,7 +414,9 @@ private fun PluginFilterRow(
 @Composable
 internal fun PluginFilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        onClick = onClick,
+        modifier = Modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(Radius.pill),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.semanticColors.capsuleSurface,
