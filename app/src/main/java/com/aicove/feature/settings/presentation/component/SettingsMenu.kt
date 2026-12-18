@@ -330,13 +330,6 @@ internal fun SettingsMenu(
             )
             SettingsDivider()
             SettingsRow(
-                icon = FeatherIcons.Heart,
-                iconKey = "settings.sponsor",
-                title = stringResource(SettingsSection.Sponsor.titleRes),
-                onClick = { onOpen(SettingsSection.Sponsor) }
-            )
-            SettingsDivider()
-            SettingsRow(
                 icon = FeatherIcons.Info,
                 iconKey = "settings.about",
                 title = stringResource(SettingsSection.About.titleRes),

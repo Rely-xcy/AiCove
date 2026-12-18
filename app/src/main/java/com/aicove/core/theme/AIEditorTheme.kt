@@ -71,7 +71,7 @@ data class AppSemanticColors(
     val buttonMutedBg: Color
 )
 
-val LocalAppSemanticColors = staticCompositionLocalOf { AppThemePreset.DEFAULT.light.semanticColors }
+val LocalAppSemanticColors = staticCompositionLocalOf { AppThemePreset.COFFEE.light.semanticColors }
 
 val MaterialTheme.semanticColors: AppSemanticColors
     @Composable
@@ -156,7 +156,7 @@ private val AppTypography = Typography().run {
 @Composable
 fun AIEditorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    preset: AppThemePreset = AppThemePreset.DEFAULT,
+    preset: AppThemePreset = AppThemePreset.COFFEE,
     dynamicColor: Boolean = false,
     packedColors: ThemePackApp? = null,
     icons: ThemeIconSet = ThemeIconSet(),

@@ -245,7 +245,7 @@
     <!-- Storage page -->
     <string name="settings_storage">Storage</string>
     <string name="storage_refresh">Rescan</string>
-    <string name="storage_total_title">Used by AiCode</string>
+    <string name="storage_total_title">Used by AiCove</string>
     <string name="storage_scanning">Calculating…</string>
     <string name="storage_device_free">%1$s free of %2$s</string>
     <string name="storage_section_breakdown">Breakdown</string>
@@ -300,7 +300,7 @@
     <string name="theme_mode_section">Appearance mode</string>
     <string name="theme_follow_system">Follow system</string>
     <string name="theme_preset_section">Color theme</string>
-    <string name="theme_preset_default">Default Blue</string>
+    <string name="theme_preset_default">Classic Blue</string>
     <string name="theme_preset_coffee">Coffee</string>
     <string name="theme_preset_graphite">Graphite</string>
     <string name="theme_preset_forest">Forest</string>
@@ -333,7 +333,7 @@
     <string name="appearance_pack_empty">No theme packs are enabled. Import or enable one in Settings → Plugins.</string>
     <string name="appearance_pack_apply_failed">Could not change the appearance. Try again.</string>
     <string name="appearance_pack_reset_title">Restore default appearance</string>
-    <string name="appearance_pack_reset_confirm">This restores Default Blue, built-in icons, terminal colors that follow the app, and no background image. It also turns off dynamic color. Your appearance mode, installed theme packs, and saved background image are kept.</string>
+    <string name="appearance_pack_reset_confirm">This restores Classic Blue, built-in icons, terminal colors that follow the app, and no background image. It also turns off dynamic color. Your appearance mode, installed theme packs, and saved background image are kept.</string>
     <string name="appearance_pack_reset_failed">Could not restore the default appearance. Try again.</string>
     <string name="settings_background_image">Background image</string>
     <string name="settings_background_image_none">None</string>
@@ -510,7 +510,7 @@
     <string name="credential_auto_inject_title">Auto-inject credentials</string>
     <string name="credential_auto_inject_hint">Sync git credentials saved in the app to this remote server, effective only for repositories under the current workspace root. Repositories outside the workspace are not affected.</string>
     <string name="credential_auto_inject_prompt_title">Auto-inject git credentials?</string>
-    <string name="credential_auto_inject_prompt_body">Allow AiCode to sync git credentials saved in the app to this remote server? It only applies to repositories under the current workspace root and will not modify the server\'s global git config.</string>
+    <string name="credential_auto_inject_prompt_body">Allow AiCove to sync git credentials saved in the app to this remote server? It only applies to repositories under the current workspace root and will not modify the server\'s global git config.</string>
     <string name="credential_auto_inject_enable">Enable</string>
     <string name="common_rename">Rename</string>
     <string name="common_hide">Hide</string>
@@ -659,7 +659,7 @@
     <!-- About -->
     <string name="about_version">Version</string>
     <string name="about_github_repo">GitHub Repository</string>
-    <string name="about_star_prompt">Support AiCode</string>
+    <string name="about_star_prompt">Support AiCove</string>
     <string name="about_star_prompt_desc">Star the project on GitHub</string>
     <string name="about_license">Open Source License</string>
     <string name="about_description">Universal AI Coding Agent for Android · Linux dev environment · Local &amp; remote SSH</string>
@@ -705,8 +705,8 @@
     <string name="sponsor_open_link">Open link</string>
 
     <!-- Star Prompt -->
-    <string name="star_prompt_title">Enjoying AiCode?</string>
-    <string name="star_prompt_message">AiCode is free and open source. If it has been helpful in your workflow, please consider giving it a Star on GitHub so more developers can discover it.</string>
+    <string name="star_prompt_title">Enjoying AiCove?</string>
+    <string name="star_prompt_message">AiCove is free and open source. If it has been helpful in your workflow, please consider giving it a Star on GitHub so more developers can discover it.</string>
     <string name="star_prompt_action_star">Star on GitHub</string>
     <string name="star_prompt_action_later">Maybe later</string>
     <string name="star_prompt_action_dismiss">Don\'t ask again</string>
@@ -726,18 +726,18 @@
     <string name="about_update_verify_not_newer">Package version is not newer than the installed one</string>
     <string name="about_update_install_failed">No app available to install packages</string>
 
-    <string name="agreement_title">Welcome to AiCode</string>
+    <string name="agreement_title">Welcome to AiCove</string>
     <string name="agreement_terms">User Agreement</string>
     <string name="agreement_privacy">Privacy Policy</string>
-    <string name="agreement_notice_prefix">"Before using AiCode, please read and agree to the "</string>
+    <string name="agreement_notice_prefix">"Before using AiCove, please read and agree to the "</string>
     <string name="agreement_terms_link">User Agreement</string>
     <string name="agreement_notice_conjunction">" and "</string>
     <string name="agreement_privacy_link">Privacy Policy</string>
     <string name="agreement_notice_suffix">" to understand the usage rules and data handling practices.\n\nBy tapping “Agree and continue”, you confirm that you have read and agree to both documents."</string>
     <string name="agreement_accept">Agree and continue</string>
     <string name="agreement_decline">Disagree</string>
-    <string name="agreement_terms_url">https://aicode.murk.top/en/terms</string>
-    <string name="agreement_privacy_url">https://aicode.murk.top/en/privacy</string>
+    <string name="agreement_terms_url">https://rely-xcy.github.io/AiCove/en/terms</string>
+    <string name="agreement_privacy_url">https://rely-xcy.github.io/AiCove/en/privacy</string>
 
     <!-- Ask User Question -->
     <string name="ask_confirm_title">AI needs your confirmation</string>
@@ -1317,7 +1317,7 @@
     <!-- Credential List -->
     <string name="credential_empty_hint">No credentials yet, tap + to add</string>
     <string name="credential_empty_title">No Git Credentials</string>
-    <string name="credential_empty_desc">Tap + in the top right to sign in with GitHub or add an access token. AiCode then authenticates pushes and pulls automatically</string>
+    <string name="credential_empty_desc">Tap + in the top right to sign in with GitHub or add an access token. AiCove then authenticates pushes and pulls automatically</string>
 
     <!-- Credential Add / Quick Login -->
     <string name="credential_add_sheet_title">Add Credential</string>
@@ -1350,7 +1350,7 @@
     <string name="credential_device_waiting_desc">Credentials will be bound and saved automatically once authorized</string>
     <string name="credential_device_success_title">Authorization Successful</string>
     <string name="credential_device_success">Signed in as %1$s and credential saved</string>
-    <string name="credential_device_install_required">Signed in as %1$s. You still need to install AiCode on your repositories before pushing/pulling code.</string>
+    <string name="credential_device_install_required">Signed in as %1$s. You still need to install AiCove on your repositories before pushing/pulling code.</string>
     <string name="credential_device_install_now">Install</string>
     <string name="credential_device_install_later">Later</string>
     <string name="credential_device_failed_title">Authorization Incomplete</string>
@@ -2191,7 +2191,7 @@
     <string name="crash_restart">Restart app</string>
     <string name="crash_exit">Exit app</string>
     <string name="crash_log_hint">Full log files at: %1$s</string>
-    <string name="crash_report_title">AiCode Crash Report</string>
+    <string name="crash_report_title">AiCove Crash Report</string>
     <string name="crash_report_time">Time: %1$s</string>
     <string name="crash_report_version">Version: %1$s</string>
     <string name="crash_report_device">Device: %1$s</string>
@@ -2509,7 +2509,7 @@
     <string name="plugins_unofficial_install_title">Install %1$s</string>
     <string name="plugins_unofficial_install_step">Step %1$d of 3</string>
     <string name="plugins_unofficial_risk_notice">If you skip the information below, unexpected and potentially harmful behavior may occur.</string>
-    <string name="plugins_unofficial_risk_execution">This plugin runs third-party code in your device environment. AiCode cannot isolate or audit its behavior. Continue only if you fully trust its author and source.</string>
+    <string name="plugins_unofficial_risk_execution">This plugin runs third-party code in your device environment. AiCove cannot isolate or audit its behavior. Continue only if you fully trust its author and source.</string>
     <string name="plugins_unofficial_risk_source">This plugin was not published or reviewed by the official team. The official team makes no guarantees about its stability, security, compliance, or future versions.</string>
     <string name="plugins_unofficial_risk_files">The plugin\'s declared runtimes, tools, and pages may access the host capabilities granted to them and process files, network requests, or session data.</string>
     <string name="plugins_unofficial_risk_footer">This plugin is not published by the official team. Continue only if you fully trust its author and source.</string>
@@ -2599,7 +2599,7 @@
     <string name="plugins_enable">Enable plugin</string>
     <string name="plugins_enable_hint">When off, the skills, sub-agents, tools, and pages it provides stop working.</string>
     <string name="plugins_hint_damaged">The plugin files are damaged or missing, so it can\'t be enabled. Uninstall it and import it again.</string>
-    <string name="plugins_hint_incompatible">This plugin isn\'t compatible with this version of AiCode, so it can\'t be enabled.</string>
+    <string name="plugins_hint_incompatible">This plugin isn\'t compatible with this version of AiCove, so it can\'t be enabled.</string>
     <string name="plugins_section_summary">About</string>
     <string name="plugins_section_info">Details</string>
     <string name="plugins_section_dependencies">Dependencies</string>
@@ -2681,7 +2681,7 @@
     <string name="plugins_error_manifest_version">Unsupported manifest version: %1$s</string>
     <string name="plugins_error_unsupported_field">Field not supported by this version: %1$s</string>
     <string name="plugins_error_unsupported_contribution">Content type not supported by this version yet: %1$s</string>
-    <string name="plugins_error_api_incompatible">The plugin requires plugin API %1$s, which this version of AiCode doesn\'t provide.</string>
+    <string name="plugins_error_api_incompatible">The plugin requires plugin API %1$s, which this version of AiCove doesn\'t provide.</string>
     <string name="plugins_error_duplicate_id">Duplicate ID: %1$s</string>
     <string name="plugins_error_file_missing">A file referenced by the manifest is missing: %1$s</string>
     <string name="plugins_error_content_invalid">Invalid content: %1$s</string>

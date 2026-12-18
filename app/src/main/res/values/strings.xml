@@ -300,7 +300,7 @@
     <string name="theme_mode_section">明暗模式</string>
     <string name="theme_follow_system">跟随系统</string>
     <string name="theme_preset_section">配色方案</string>
-    <string name="theme_preset_default">默认蓝</string>
+    <string name="theme_preset_default">经典蓝</string>
     <string name="theme_preset_coffee">咖啡</string>
     <string name="theme_preset_graphite">石墨</string>
     <string name="theme_preset_forest">森林</string>
@@ -332,7 +332,7 @@
     <string name="appearance_pack_empty">没有已启用的主题包。可在「设置 → 插件」导入或启用。</string>
     <string name="appearance_pack_apply_failed">无法更改外观，请重试。</string>
     <string name="appearance_pack_reset_title">恢复默认外观</string>
-    <string name="appearance_pack_reset_confirm">将恢复默认蓝、内置图标、终端跟随应用和无背景图，并关闭动态取色。明暗模式、已安装的主题包和保存的背景图片不受影响。</string>
+    <string name="appearance_pack_reset_confirm">将恢复经典蓝、内置图标、终端跟随应用和无背景图，并关闭动态取色。明暗模式、已安装的主题包和保存的背景图片不受影响。</string>
     <string name="appearance_pack_reset_failed">无法恢复默认外观，请重试。</string>
     <string name="settings_background_image">背景图</string>
     <string name="settings_background_image_none">未设置</string>
@@ -509,7 +509,7 @@
     <string name="credential_auto_inject_title">自动注入凭证</string>
     <string name="credential_auto_inject_hint">把应用中保存的 git 凭据同步到远程服务器，仅对当前工作区根目录下的仓库生效，不影响服务器其它目录下的仓库</string>
     <string name="credential_auto_inject_prompt_title">自动注入 git 凭证？</string>
-    <string name="credential_auto_inject_prompt_body">是否让 AiCode 把应用中保存的 git 凭据同步到该远程服务器？仅对当前工作区根目录下的仓库生效，不会改动服务器的全局 git 配置。</string>
+    <string name="credential_auto_inject_prompt_body">是否让 AiCove 把应用中保存的 git 凭据同步到该远程服务器？仅对当前工作区根目录下的仓库生效，不会改动服务器的全局 git 配置。</string>
     <string name="credential_auto_inject_enable">开启</string>
     <string name="common_rename">重命名</string>
     <string name="common_hide">隐藏</string>
@@ -658,7 +658,7 @@
     <!-- About -->
     <string name="about_version">版本</string>
     <string name="about_github_repo">GitHub 仓库</string>
-    <string name="about_star_prompt">支持 AiCode</string>
+    <string name="about_star_prompt">支持 AiCove</string>
     <string name="about_star_prompt_desc">在 GitHub 为项目点亮 Star</string>
     <string name="about_license">开源许可证</string>
     <string name="about_description">Android 上的通用 AI Coding Agent · Linux 开发环境 · 支持本地与远程 SSH</string>
@@ -704,8 +704,8 @@
     <string name="sponsor_open_link">打开链接</string>
 
     <!-- Star Prompt -->
-    <string name="star_prompt_title">喜欢 AiCode 吗？</string>
-    <string name="star_prompt_message">AiCode 完全开源免费。如果它帮到了你的日常开发，欢迎去 GitHub 点个 Star 支持，让更多开发者看到这个项目。</string>
+    <string name="star_prompt_title">喜欢 AiCove 吗？</string>
+    <string name="star_prompt_message">AiCove 完全开源免费。如果它帮到了你的日常开发，欢迎去 GitHub 点个 Star 支持，让更多开发者看到这个项目。</string>
     <string name="star_prompt_action_star">前往 GitHub 点 Star</string>
     <string name="star_prompt_action_later">下次一定</string>
     <string name="star_prompt_action_dismiss">不再提示</string>
@@ -725,7 +725,7 @@
     <string name="about_update_verify_not_newer">安装包版本不高于当前版本</string>
     <string name="about_update_install_failed">没有可用的安装程序</string>
 
-    <string name="agreement_title">欢迎使用 AiCode</string>
+    <string name="agreement_title">欢迎使用 AiCove</string>
     <string name="agreement_terms">用户协议</string>
     <string name="agreement_privacy">隐私政策</string>
     <string name="agreement_notice_prefix">使用前，请阅读并同意</string>
@@ -735,8 +735,8 @@
     <string name="agreement_notice_suffix">，了解使用规则与数据处理方式。\n\n点击“同意并继续”表示你已阅读并同意上述两份文件。</string>
     <string name="agreement_accept">同意并继续</string>
     <string name="agreement_decline">不同意</string>
-    <string name="agreement_terms_url">https://aicode.murk.top/terms</string>
-    <string name="agreement_privacy_url">https://aicode.murk.top/privacy</string>
+    <string name="agreement_terms_url">https://rely-xcy.github.io/AiCove/terms</string>
+    <string name="agreement_privacy_url">https://rely-xcy.github.io/AiCove/privacy</string>
 
     <!-- Ask User Question -->
     <string name="ask_confirm_title">AI 需要你的确认</string>
@@ -1349,7 +1349,7 @@
     <string name="credential_device_waiting_desc">完成授权后将自动绑定并保存凭据</string>
     <string name="credential_device_success_title">授权成功</string>
     <string name="credential_device_success">已成功关联账号 %1$s 并保存凭据</string>
-    <string name="credential_device_install_required">已登录为 %1$s。还需把 AiCode 安装到你的仓库，之后才能推送/拉取代码。</string>
+    <string name="credential_device_install_required">已登录为 %1$s。还需把 AiCove 安装到你的仓库，之后才能推送/拉取代码。</string>
     <string name="credential_device_install_now">去安装</string>
     <string name="credential_device_install_later">稍后</string>
     <string name="credential_device_failed_title">授权未能完成</string>
@@ -2189,7 +2189,7 @@
     <string name="crash_restart">重启应用</string>
     <string name="crash_exit">退出应用</string>
     <string name="crash_log_hint">完整日志文件位置：%1$s</string>
-    <string name="crash_report_title">AiCode 崩溃报告</string>
+    <string name="crash_report_title">AiCove 崩溃报告</string>
     <string name="crash_report_time">时间：%1$s</string>
     <string name="crash_report_version">版本：%1$s</string>
     <string name="crash_report_device">设备：%1$s</string>
@@ -2507,7 +2507,7 @@
     <string name="plugins_unofficial_install_title">安装 %1$s</string>
     <string name="plugins_unofficial_install_step">第 %1$d 步，共 3 步</string>
     <string name="plugins_unofficial_risk_notice">如果你不阅读以下内容，可能会发生意料之外的危险后果。</string>
-    <string name="plugins_unofficial_risk_execution">此插件将在你的设备环境中运行第三方代码。AiCode 无法对其行为进行隔离或安全审计，请仅在完全信任作者与来源时继续。</string>
+    <string name="plugins_unofficial_risk_execution">此插件将在你的设备环境中运行第三方代码。AiCove 无法对其行为进行隔离或安全审计，请仅在完全信任作者与来源时继续。</string>
     <string name="plugins_unofficial_risk_source">该插件并非官方团队发布或审核。官方不对其稳定性、安全性、合规性及后续版本行为承担担保责任。</string>
     <string name="plugins_unofficial_risk_files">插件声明的运行时、工具和页面可能访问它获准使用的宿主能力，并处理文件、网络请求或会话数据。</string>
     <string name="plugins_unofficial_risk_footer">该插件并非官方团队发布。请仅在你完全信任其作者与来源时继续。</string>
@@ -2597,7 +2597,7 @@
     <string name="plugins_enable">启用插件</string>
     <string name="plugins_enable_hint">关闭后，它提供的技能、子代理、工具和页面都不再生效。</string>
     <string name="plugins_hint_damaged">插件文件已损坏或丢失，无法启用。请卸载后重新导入。</string>
-    <string name="plugins_hint_incompatible">这个插件与当前版本的 AiCode 不兼容，无法启用。</string>
+    <string name="plugins_hint_incompatible">这个插件与当前版本的 AiCove 不兼容，无法启用。</string>
     <string name="plugins_section_summary">简介</string>
     <string name="plugins_section_info">信息</string>
     <string name="plugins_section_dependencies">依赖环境</string>
@@ -2678,7 +2678,7 @@
     <string name="plugins_error_manifest_version">不支持的清单版本：%1$s</string>
     <string name="plugins_error_unsupported_field">此版本不支持的字段：%1$s</string>
     <string name="plugins_error_unsupported_contribution">此版本暂不支持的内容类型：%1$s</string>
-    <string name="plugins_error_api_incompatible">插件要求的插件接口版本（%1$s）与当前 AiCode 不兼容。</string>
+    <string name="plugins_error_api_incompatible">插件要求的插件接口版本（%1$s）与当前 AiCove 不兼容。</string>
     <string name="plugins_error_duplicate_id">重复的 ID：%1$s</string>
     <string name="plugins_error_file_missing">清单引用的文件不存在：%1$s</string>
     <string name="plugins_error_content_invalid">内容无效：%1$s</string>

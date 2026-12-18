@@ -169,10 +169,10 @@ data class AppThemePreset(
             )
         )
 
-        val ALL_PRESETS = listOf(DEFAULT, COFFEE, GRAPHITE, FOREST)
+        val ALL_PRESETS = listOf(COFFEE, DEFAULT, GRAPHITE, FOREST)
 
         fun findById(id: String?): AppThemePreset =
-            ALL_PRESETS.firstOrNull { it.id == id } ?: DEFAULT
+            ALL_PRESETS.firstOrNull { it.id == id } ?: COFFEE
 
         private fun fromSeeds(
             id: String,

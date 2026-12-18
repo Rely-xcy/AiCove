@@ -94,7 +94,7 @@ class ThemePackSelectionTest {
         val defaults = AppearanceConfiguration.Default.copy(personalBackgroundPath = "my-photo.png")
         assertTrue(defaults.usesDefaultSources(dynamicColorActive = false))
         assertFalse(defaults.usesDefaultSources(dynamicColorActive = true))
-        assertFalse(defaults.copy(presetId = AppThemePreset.COFFEE.id).usesDefaultSources(dynamicColorActive = false))
+        assertFalse(defaults.copy(presetId = AppThemePreset.GRAPHITE.id).usesDefaultSources(dynamicColorActive = false))
         assertFalse(defaults.copy(terminalThemeId = "dracula").usesDefaultSources(dynamicColorActive = false))
         assertFalse(defaults.copy(backgroundPath = "my-photo.png").usesDefaultSources(dynamicColorActive = false))
     }

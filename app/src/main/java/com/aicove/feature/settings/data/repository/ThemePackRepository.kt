@@ -122,7 +122,7 @@ internal data class AppearanceConfiguration(
 
     fun usesDefaultSources(dynamicColorActive: Boolean): Boolean =
         selection.packs.isEmpty() && !dynamicColorActive &&
-            AppThemePreset.findById(presetId).id == AppThemePreset.DEFAULT.id &&
+            AppThemePreset.findById(presetId).id == AppThemePreset.COFFEE.id &&
             TerminalThemePreset.findById(terminalThemeId ?: TerminalThemePreset.FOLLOW_APP.id).id == TerminalThemePreset.FOLLOW_APP.id &&
             backgroundPath == null
 
