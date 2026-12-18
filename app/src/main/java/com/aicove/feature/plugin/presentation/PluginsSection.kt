@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +103,7 @@ import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Tool
 import compose.icons.feathericons.Users
 import compose.icons.feathericons.Zap
+import com.aicove.core.ui.AppDropdownMenu
 
 /** 当前界面语言标签，用于挑选插件自带的多语言文本。 */
 @Composable
@@ -470,7 +470,7 @@ internal fun PluginRuntimeStatusAction(status: PluginRuntimeStatus?, onRefresh: 
             )
         }
 
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {

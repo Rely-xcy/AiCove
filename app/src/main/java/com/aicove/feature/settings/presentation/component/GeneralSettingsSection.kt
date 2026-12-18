@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +41,7 @@ import com.aicove.feature.settings.data.repository.MIN_SUBAGENT_MAX_RUNNING
 import com.aicove.feature.settings.data.repository.StartupSessionMode
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
+import com.aicove.core.ui.AppDialog
 
 /**
  * 偏好设置：集中放置不属于单个提供商配置、也不针对某个专用模型的全局偏好。
@@ -470,7 +470,7 @@ private fun NumberInputDialog(
     // 留空按 [minValue] 的语义处理：允许 0 的场景（超时/重试）视为不限制，否则视为未填。
     val isValid = if (text.isBlank()) minValue <= 0 else parsed != null && parsed in minValue..maxValue
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(title) },

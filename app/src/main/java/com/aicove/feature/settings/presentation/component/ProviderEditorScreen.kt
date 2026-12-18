@@ -37,7 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -147,6 +146,7 @@ import androidx.compose.ui.res.stringResource
 import com.aicove.R
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicove.core.ui.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1116,7 +1116,7 @@ fun ProviderEditorScreen(
     }
 
     if (showBatchDeleteConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(stringResource(R.string.provider_models_batch_delete_title)) },
             text = {

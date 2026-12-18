@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -77,6 +76,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
 import compose.icons.feathericons.Folder
+import com.aicove.core.ui.AppDialog
 
 /** 弹窗内统一输入框：使用全局 AppTextField 组件。 */
 @Composable
@@ -651,7 +651,7 @@ fun RemoteDirectoryBrowserDialog(
         }
     }
 
-    AlertDialog(
+    AppDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
@@ -716,7 +716,7 @@ internal fun SshHostKeyConfirmDialog(
     onConfirm: () -> Unit,
     onReject: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onReject,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {

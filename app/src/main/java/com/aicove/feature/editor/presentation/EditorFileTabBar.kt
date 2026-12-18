@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +58,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.X
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import com.aicove.core.ui.AppDropdownMenu
 
 /** 编辑器标签栏的一项。路径只用于显示名消歧，不参与选择/关闭回调。 */
 internal data class EditorFileTabItem(
@@ -267,7 +267,7 @@ private fun EditorFileTabChip(
                 }
             }
         }
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false }
         ) {

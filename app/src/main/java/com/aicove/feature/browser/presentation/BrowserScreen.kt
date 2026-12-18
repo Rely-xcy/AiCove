@@ -30,7 +30,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -111,6 +110,7 @@ import compose.icons.feathericons.X
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDialog
 
 private const val TAG = "BrowserScreen"
 
@@ -953,7 +953,7 @@ private fun BrowserCustomUaDialog(
 ) {
     var uaText by rememberSaveable { mutableStateOf(initialValue) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.browser_ua_custom_dialog_title))
@@ -1088,7 +1088,7 @@ private fun BrowserJsDialog(
         else -> stringResource(R.string.browser_dialog_alert_title)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { },
         title = { Text(text = title) },
         text = {

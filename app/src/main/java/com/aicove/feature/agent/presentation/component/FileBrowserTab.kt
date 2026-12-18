@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -88,6 +87,7 @@ import compose.icons.feathericons.X
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
 import kotlinx.coroutines.delay
+import com.aicove.core.ui.AppDialog
 
 /**
  * Tab1：当前工作区的文件树。从工作区根就地展开，缩进表示层级；
@@ -390,7 +390,7 @@ internal fun FileBrowserTab(
     }
 
     pendingDelete?.let { node ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = {
@@ -434,7 +434,7 @@ private fun FileNameInputDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -86,6 +85,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDialog
 
 @Composable
 internal fun LogTab(
@@ -711,7 +711,7 @@ private fun CommitDetailSheet(
     var resetMode by remember { mutableStateOf("mixed") }
 
     if (showCreateBranchDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showCreateBranchDialog = false },
             title = { Text(stringResource(R.string.git_create_branch_from_commit)) },
             text = {
@@ -747,7 +747,7 @@ private fun CommitDetailSheet(
     }
 
     if (showCreateTagDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showCreateTagDialog = false },
             title = { Text(stringResource(R.string.git_create_tag_at_commit)) },
             text = {
@@ -782,7 +782,7 @@ private fun CommitDetailSheet(
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.git_reset_to_commit)) },
             text = {

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +67,7 @@ import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
+import com.aicove.core.ui.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -357,7 +357,7 @@ internal fun WorkspaceSelectionHost(
     }
 
     pendingWorkspaceSelect?.let { ws ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingWorkspaceSelect = null },
             title = { Text(stringResource(R.string.workspace_switch)) },
             text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -810,7 +810,7 @@ private fun RenameWorkspaceDialog(
             other.displayNameFor(sidebarPreferences.alias(other.ref)).equals(trimmed, ignoreCase = true)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.workspace_rename)) },
         text = {
@@ -883,7 +883,7 @@ private fun WorkspaceDeleteConfirmDialog(
 ) {
     var busyName by remember(workspace.ref) { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.workspace_delete)) },
         text = {
@@ -915,7 +915,7 @@ private fun WorkspaceDeleteConfirmDialog(
     )
 
     busyName?.let { name ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.workspace_delete)) },
             text = { Text(stringResource(R.string.workspace_delete_busy, name)) },
@@ -941,7 +941,7 @@ private fun CreateWorkspaceDialog(
         it.trim().equals(trimmed, ignoreCase = true)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
         title = { Text(title) },
         text = {
@@ -1050,7 +1050,7 @@ private fun rememberExternalWorkspaceAdd(
     }
 
     if (showWarning) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showWarning = false },
             title = { Text(stringResource(R.string.workspace_external_warning_title)) },
             text = {

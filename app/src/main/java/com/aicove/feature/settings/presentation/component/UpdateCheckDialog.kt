@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.feature.settings.presentation.UpdateCheckUiState
+import com.aicove.core.ui.AppDialog
 
 /**
  * 检查更新结果弹窗（全局宿主渲染，自动/手动共用）。
@@ -42,19 +42,19 @@ internal fun UpdateCheckDialog(
     onDownload: () -> Unit
 ) {
     when (state) {
-        UpdateCheckUiState.Checking -> AlertDialog(
+        UpdateCheckUiState.Checking -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_check_update)) },
             text = { Text(stringResource(R.string.about_checking_update)) },
             confirmButton = {}
         )
-        UpdateCheckUiState.UpToDate -> AlertDialog(
+        UpdateCheckUiState.UpToDate -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_up_to_date)) },
             text = { Text(stringResource(R.string.about_up_to_date_detail, currentVersion)) },
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_got_it)) } }
         )
-        is UpdateCheckUiState.NewVersion -> AlertDialog(
+        is UpdateCheckUiState.NewVersion -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_new_version_found)) },
             text = { ChangelogText(state.changelog) },
@@ -73,7 +73,7 @@ internal fun UpdateCheckDialog(
             },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.about_later)) } }
         )
-        is UpdateCheckUiState.Downloading -> AlertDialog(
+        is UpdateCheckUiState.Downloading -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_new_version_found)) },
             text = {
@@ -102,7 +102,7 @@ internal fun UpdateCheckDialog(
             confirmButton = {},
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.about_update_background)) } }
         )
-        is UpdateCheckUiState.ReadyToInstall -> AlertDialog(
+        is UpdateCheckUiState.ReadyToInstall -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_new_version_found)) },
             text = {
@@ -118,7 +118,7 @@ internal fun UpdateCheckDialog(
             },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.about_later)) } }
         )
-        is UpdateCheckUiState.DownloadFailed -> AlertDialog(
+        is UpdateCheckUiState.DownloadFailed -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_update_download_failed)) },
             text = {
@@ -142,7 +142,7 @@ internal fun UpdateCheckDialog(
                 }
             }
         )
-        is UpdateCheckUiState.Error -> AlertDialog(
+        is UpdateCheckUiState.Error -> AppDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.about_check_failed)) },
             text = { Text(state.message) },

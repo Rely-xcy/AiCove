@@ -19,7 +19,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +69,7 @@ import compose.icons.feathericons.Github
 import compose.icons.feathericons.Key
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.User
+import com.aicove.core.ui.AppDialog
 
 /**
  * 凭据与署名独立页：底部悬浮 tab 切换「署名」与「凭据」两个标签页。
@@ -281,7 +281,7 @@ fun CredentialScreen(
 
     // 远程模式下首次进入该服务器：询问是否需要 aicode 自动注入凭证
     if (state.showAutoInjectPrompt) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { viewModel.dismissAutoInjectPrompt(false) },
             title = { Text(stringResource(R.string.credential_auto_inject_prompt_title)) },
             text = { Text(stringResource(R.string.credential_auto_inject_prompt_body)) },

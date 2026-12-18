@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,6 +80,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aicove.core.ui.AppDialog
 
 /** 会话内容详情页：展示本地/远程会话的完整聊天记录，支持只读查看、复制、切换打开及移动到其他工作区。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -219,7 +219,7 @@ internal fun SessionDetailSectionHost(
 
     pendingConfirmMove?.let { confirm ->
         when (confirm) {
-            is PendingConfirmMove.CrossEnv -> AlertDialog(
+            is PendingConfirmMove.CrossEnv -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.session_mgmt_cross_env_title)) },
                 text = {
@@ -247,7 +247,7 @@ internal fun SessionDetailSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.SwitchWorkspace -> AlertDialog(
+            is PendingConfirmMove.SwitchWorkspace -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -263,7 +263,7 @@ internal fun SessionDetailSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.OpenInChat -> AlertDialog(
+            is PendingConfirmMove.OpenInChat -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -284,7 +284,7 @@ internal fun SessionDetailSectionHost(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.chat_delete_session)) },
             text = { Text(stringResource(R.string.chat_delete_session_confirm, session.title)) },
@@ -309,7 +309,7 @@ internal fun SessionDetailSectionHost(
 
     if (showRenameDialog) {
         var renameText by remember(session.id) { mutableStateOf(session.title) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.chat_rename_session)) },
             text = {

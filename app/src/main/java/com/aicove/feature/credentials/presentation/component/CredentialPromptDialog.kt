@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +27,7 @@ import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
+import com.aicove.core.ui.AppDialog
 
 /**
  * 拉取/推送缺 https 凭据时的登录弹窗。host 只读预填，用户填 username/token；填完确认回调回填，
@@ -52,7 +52,7 @@ fun CredentialPromptDialog(
     var tokenVisible by remember(host) { mutableStateOf(false) }
     val canSave = username.trim().isNotBlank() && token.isNotBlank()
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.credential_prompt_title, host)) },
         text = {

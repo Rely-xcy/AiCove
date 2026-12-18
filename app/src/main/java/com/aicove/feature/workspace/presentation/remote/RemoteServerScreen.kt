@@ -20,7 +20,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +72,7 @@ import compose.icons.feathericons.UploadCloud
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicove.core.ui.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -328,7 +328,7 @@ fun RemoteServerScreen(
     }
 
     pendingDeleteConnection?.let { conn ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDeleteConnection = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = { Text(stringResource(R.string.remote_delete_connection_confirm, conn.name)) },
@@ -345,7 +345,7 @@ fun RemoteServerScreen(
     }
 
     pendingDeleteMount?.let { mount ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDeleteMount = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = {
@@ -393,7 +393,7 @@ fun RemoteServerScreen(
 
     if (showAddMountDialog) {
         if (uiState.connections.isEmpty()) {
-            AlertDialog(
+            AppDialog(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
                 onDismissRequest = { showAddMountDialog = false },

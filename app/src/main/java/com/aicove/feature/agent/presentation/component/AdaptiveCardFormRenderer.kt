@@ -30,7 +30,6 @@ import com.aicove.core.theme.Radius
 import com.aicove.core.theme.semanticColors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.compositionLocalOf
@@ -46,6 +45,7 @@ import compose.icons.feathericons.Play
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import compose.icons.FeatherIcons
+import com.aicove.core.ui.AppDropdownMenu
 
 internal val LocalCardFormState = compositionLocalOf<MutableMap<String, Any>?> { null }
 internal val LocalCardOnSubmit = compositionLocalOf<((String, String?, Map<String, Any>) -> Unit)?> { null }
@@ -125,7 +125,7 @@ internal fun RenderInputSelect(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            DropdownMenu(
+            AppDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.background(MaterialTheme.semanticColors.cardSurface)

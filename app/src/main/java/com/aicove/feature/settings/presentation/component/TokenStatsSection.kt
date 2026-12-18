@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -86,6 +85,7 @@ import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDropdownMenu
 
 private val INPUT_COLOR = TokenStatsPalette.Input
 private val OUTPUT_COLOR = TokenStatsPalette.Output
@@ -511,7 +511,7 @@ private fun CallFilterMenu(
             ),
             modifier = Modifier.fillMaxWidth()
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, labelRes) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(labelRes)) },
@@ -592,7 +592,7 @@ private fun TokenStatsFilterBar(
                     .fillMaxWidth()
                     .height(40.dp)
             )
-            DropdownMenu(
+            AppDropdownMenu(
                 expanded = providerMenuExpanded,
                 onDismissRequest = { providerMenuExpanded = false }
             ) {
@@ -662,7 +662,7 @@ private fun TokenStatsFilterBar(
                     .fillMaxWidth()
                     .height(40.dp)
             )
-            DropdownMenu(
+            AppDropdownMenu(
                 expanded = modelMenuExpanded,
                 onDismissRequest = { modelMenuExpanded = false }
             ) {

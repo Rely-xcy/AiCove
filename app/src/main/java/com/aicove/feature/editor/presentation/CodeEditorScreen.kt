@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -98,6 +97,7 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
+import com.aicove.core.ui.AppDropdownMenu
 
 /**
  * 独立代码编辑页（手机聊天区内嵌或平板右栏共用）。
@@ -491,7 +491,7 @@ fun CodeEditorScreen(
                                         contentDescription = stringResource(R.string.editor_lsp_more)
                                     )
                                 }
-                                DropdownMenu(
+                                AppDropdownMenu(
                                     expanded = showLspMenu,
                                     onDismissRequest = { showLspMenu = false }
                                 ) {

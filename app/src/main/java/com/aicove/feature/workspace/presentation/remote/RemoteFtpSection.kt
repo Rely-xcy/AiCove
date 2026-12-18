@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Info
 import compose.icons.feathericons.Share2
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDialog
 
 @Composable
 fun WiFiFtpServerSection(
@@ -279,7 +279,7 @@ fun WiFiFtpServerSection(
     }
 
     if (showAnonymousConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAnonymousConfirm = false },
             title = { Text(stringResource(R.string.ftp_anonymous_confirm_title)) },
             text = { Text(stringResource(R.string.ftp_anonymous_confirm_message)) },

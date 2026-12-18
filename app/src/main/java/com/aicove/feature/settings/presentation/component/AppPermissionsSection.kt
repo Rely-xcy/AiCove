@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.aicove.core.ui.AdaptiveModalBottomSheet
@@ -49,6 +48,7 @@ import compose.icons.feathericons.Shield
 import compose.icons.feathericons.Sun
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Zap
+import com.aicove.core.ui.AppDialog
 
 /**
  * 「软件权限」二级页：集中展示并管理系统级权限。
@@ -390,7 +390,7 @@ private fun PermissionDeniedDialog(
     onGoToSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },

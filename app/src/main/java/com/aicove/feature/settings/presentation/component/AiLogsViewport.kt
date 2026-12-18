@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.FileText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDialog
 
 /**
  * AI 请求日志卡片视口：
@@ -218,7 +218,7 @@ internal fun AiLogsViewport(
                 onDismiss = { detailSeq = null }
             )
         } else {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { detailSeq = null },
                 title = { Text(stringResource(R.string.log_detail_title)) },
                 text = {

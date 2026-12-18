@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +20,7 @@ import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
+import com.aicove.core.ui.AppDialog
 
 /** 粘贴标准 mcpServers JSON 批量导入 MCP 服务器的对话框。 */
 @Composable
@@ -32,7 +32,7 @@ internal fun McpJsonImportDialog(
 ) {
     var text by remember { mutableStateOf("") }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.mcp_json_import_title))

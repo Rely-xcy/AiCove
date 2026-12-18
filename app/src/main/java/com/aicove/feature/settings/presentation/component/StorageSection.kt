@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -57,6 +56,7 @@ import com.aicove.feature.settings.domain.model.StorageEntry
 import com.aicove.feature.settings.domain.model.formatStorageSize
 import com.aicove.feature.settings.presentation.StorageUiState
 import com.aicove.feature.settings.presentation.StorageViewModel
+import com.aicove.core.ui.AppDialog
 
 /** 分类色点缩进宽度：色点 10dp + 与标题的间距，明细行据此与标题左对齐。 */
 private val DetailIndent = 10.dp + Spacing.md
@@ -171,7 +171,7 @@ internal fun StorageSection(
     }
 
     pendingCleanup?.let { kinds ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingCleanup = null },
             title = { Text(stringResource(R.string.storage_clean_confirm_title)) },
             text = {

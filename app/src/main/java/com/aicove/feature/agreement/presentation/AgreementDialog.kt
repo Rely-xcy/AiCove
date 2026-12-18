@@ -1,6 +1,5 @@
 package com.aicove.feature.agreement.presentation
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +14,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import com.aicove.R
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.AppDialog
 
 @Composable
 fun AgreementDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
@@ -46,7 +46,7 @@ fun AgreementDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
         }
         append(stringResource(R.string.agreement_notice_suffix))
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.agreement_title)) },
         text = {

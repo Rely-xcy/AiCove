@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -114,6 +113,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicove.core.ui.AppDialog
 
 /**
  * 容器镜像二级页：所有容器（含内置 Alpine）统一管理——列表单选切换、编辑、重置、左滑删除；
@@ -380,7 +380,7 @@ internal fun ContainerSection(
     }
 
     deletingProfile?.let { deleting ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { deletingProfile = null },
             title = { Text(stringResource(R.string.container_delete_config)) },
             text = { Text(stringResource(R.string.container_delete_confirm, deleting.name, deleteHint(context, deleting))) },
@@ -396,7 +396,7 @@ internal fun ContainerSection(
     }
 
     pendingSwitch?.let { target ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingSwitch = null },
             title = { Text(stringResource(R.string.container_switch_image)) },
             text = { Text(stringResource(R.string.container_switch_confirm, target.name)) },
@@ -411,7 +411,7 @@ internal fun ContainerSection(
     }
 
     pendingPluginSwitch?.let { target ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingPluginSwitch = null },
             title = { Text(stringResource(R.string.container_switch_backend_title)) },
             text = { Text(stringResource(R.string.container_switch_confirm, target.displayName)) },
@@ -426,7 +426,7 @@ internal fun ContainerSection(
     }
 
     pendingReset?.let { target ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingReset = null },
             title = { Text(stringResource(R.string.container_reset_title)) },
             text = { Text(stringResource(R.string.container_reset_confirm, target.name)) },
@@ -443,7 +443,7 @@ internal fun ContainerSection(
 
     // 大容器删一遍要几十秒：删完前用不可取消的进度框占住界面，避免用户以为卡住或重复点。
     resetState?.let { state ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.container_resetting_title)) },
             text = {

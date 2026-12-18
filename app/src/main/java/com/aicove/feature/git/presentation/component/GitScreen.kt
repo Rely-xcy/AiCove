@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -89,6 +88,7 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.X
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -324,7 +324,7 @@ fun GitScreen(
     }
 
     if (showPullConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showPullConfirm = false },
             title = { Text(stringResource(R.string.git_pull)) },
             text = { Text(stringResource(R.string.git_pull_dirty_confirm)) },
@@ -343,7 +343,7 @@ fun GitScreen(
     }
 
     if (showMasterRenameConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showMasterRenameConfirm = false },
             title = { Text(stringResource(R.string.git_push_master_confirm_title)) },
             text = { Text(stringResource(R.string.git_push_master_confirm_desc)) },
@@ -668,7 +668,7 @@ private fun CloneRepoDialog(
 ) {
     var url by remember { mutableStateOf("") }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -727,7 +727,7 @@ private fun CommitDialog(
         listOf("feat", "fix", "refactor", "chore", "docs", "style", "perf", "test")
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(

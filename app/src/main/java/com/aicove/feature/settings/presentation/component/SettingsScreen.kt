@@ -28,10 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -140,6 +138,8 @@ import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
 import com.aicove.feature.settings.data.local.ProviderPreset
 import com.aicove.feature.terminal.presentation.component.TerminalSettingsSheet
+import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppDropdownMenu
 
 /** 使用手册在线文档站地址。 */
 private const val USER_GUIDE_DOCS_URL = "https://aicode.murk.top"
@@ -1148,7 +1148,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                DropdownMenu(
+                                AppDropdownMenu(
                                     expanded = showLogShareMenu,
                                     onDismissRequest = { showLogShareMenu = false }
                                 ) {
@@ -1210,7 +1210,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                DropdownMenu(
+                                AppDropdownMenu(
                                     expanded = showLogMoreMenu,
                                     onDismissRequest = { showLogMoreMenu = false }
                                 ) {
@@ -1526,7 +1526,7 @@ fun SettingsScreen(
                         onBatchDeleteFragments = promptsViewModel::deleteFragments
                     )
                     if (showResetPrompts) {
-                        AlertDialog(
+                        AppDialog(
                             onDismissRequest = { showResetPrompts = false },
                             title = { Text(stringResource(R.string.prompts_reset_custom)) },
                             text = { Text(stringResource(R.string.prompts_reset_confirm)) },
@@ -1996,7 +1996,7 @@ fun SettingsScreen(
     }
 
     if (showResetAppearance && section == SettingsSection.ThemePacks) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetAppearance = false },
             title = { Text(stringResource(R.string.appearance_pack_reset_title)) },
             text = { Text(stringResource(R.string.appearance_pack_reset_confirm)) },
@@ -2013,7 +2013,7 @@ fun SettingsScreen(
     }
 
     if (showResetTokenStats) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showResetTokenStats = false },
             title = { Text(stringResource(R.string.settings_token_stats_reset_title)) },
             text = { Text(stringResource(R.string.settings_token_stats_reset_confirm)) },
@@ -2041,7 +2041,7 @@ fun SettingsScreen(
     }
 
     if (showLogPathDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showLogPathDialog = false },
             title = { Text(stringResource(R.string.log_path_info)) },
             text = { Text(stringResource(R.string.log_path_info_body, context.packageName)) },
@@ -2054,7 +2054,7 @@ fun SettingsScreen(
     }
 
     clearLogsConfirmCurrentOnly?.let { currentOnly ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { clearLogsConfirmCurrentOnly = null },
             title = {
                 Text(
@@ -2097,7 +2097,7 @@ fun SettingsScreen(
         LaunchedEffect(deleteStarted, deleting) {
             if (deleteStarted && !deleting) skillToDelete = null
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { if (!deleting) skillToDelete = null },
             title = { Text(stringResource(R.string.skills_delete_confirm_title)) },
             text = { Text(stringResource(R.string.skills_delete_confirm_message, target.name)) },
@@ -2130,7 +2130,7 @@ fun SettingsScreen(
 
     if (showPluginUninstallConfirm) {
         selectedPlugin?.let { plugin ->
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { showPluginUninstallConfirm = false },
                 title = { Text(stringResource(R.string.plugins_uninstall_confirm_title)) },
                 text = {
@@ -2175,7 +2175,7 @@ fun SettingsScreen(
         LaunchedEffect(deleteStarted, deleting) {
             if (deleteStarted && !deleting) subAgentToDelete = null
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { if (!deleting) subAgentToDelete = null },
             title = { Text(stringResource(R.string.subagents_delete_confirm_title)) },
             text = { Text(stringResource(R.string.subagents_delete_confirm_message, target.name)) },
@@ -2354,7 +2354,7 @@ private fun SettingsDetailPlaceholder() {
 private fun SkillImportResultDialog(state: SkillImportState, onDismiss: () -> Unit) {
     when (state) {
         SkillImportState.Idle -> Unit
-        SkillImportState.Running -> AlertDialog(
+        SkillImportState.Running -> AppDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.skills_import_running)) },
             text = {
@@ -2366,7 +2366,7 @@ private fun SkillImportResultDialog(state: SkillImportState, onDismiss: () -> Un
         )
         is SkillImportState.Done -> {
             val report = state.report
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.skills_import_result_title)) },
                 text = {

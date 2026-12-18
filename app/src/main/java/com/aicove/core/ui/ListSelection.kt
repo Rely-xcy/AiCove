@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.aicove.core.theme.semanticColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.CheckSquare
 import compose.icons.feathericons.X
+import com.aicove.core.ui.AppDialog
 
 /**
  * 列表多选状态。key 由各页面自定义（提供商 id / `作用域:名称` / 提示词编号 / 镜像 id / 会话 id），
@@ -382,7 +382,7 @@ fun BatchDeleteConfirmDialog(
     inProgress: Boolean = false,
     progressText: String? = null
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!inProgress) onDismiss() },
         title = { Text(title) },
         text = {

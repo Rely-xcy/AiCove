@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import compose.icons.feathericons.Download
 import compose.icons.feathericons.PlayCircle
 import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Zap
+import com.aicove.core.ui.AppDialog
 
 /**
  * 编辑器底部状态条中的 LSP 部分。
@@ -270,7 +270,7 @@ internal fun LspProblemsDialog(
     val markers = remember(diagnostics, editorText) {
         lspDiagnosticMarkers(editorText, diagnostics)
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_lsp_problems_title)) },
         text = {
@@ -347,7 +347,7 @@ internal fun LspProblemsDialog(
 internal fun LspHoverDialog(text: String, onDismiss: () -> Unit) {
     val safe = remember(text) { sanitizeLspText(text, MAX_HOVER_CHARS) }
     val emptyText = stringResource(R.string.editor_lsp_hover_empty)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_lsp_hover_title)) },
         text = {
@@ -377,7 +377,7 @@ internal fun LspDefinitionDialog(
     onDismiss: () -> Unit,
     onSelect: (LspNavigationTarget) -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_lsp_definition_title)) },
         text = {
@@ -436,7 +436,7 @@ internal fun LspInstallDialog(
     onConfirm: () -> Unit
 ) {
     val command = server.install.orEmpty().joinToString(" ")
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_lsp_install_dialog_title)) },
         text = {
@@ -494,7 +494,7 @@ internal fun LspServerChooserDialog(
     onDismiss: () -> Unit,
     onChoose: (LspServerSpec) -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_lsp_server_dialog_title)) },
         text = {

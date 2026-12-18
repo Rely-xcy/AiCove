@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -124,6 +123,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aicove.R
+import com.aicove.core.ui.AppDialog
 
 /** 左侧工作区/会话跳转的统一意图：组内新建与打开会话都先切到目标 ref，再落到目标会话。 */
 private data class WorkspaceNavigation(
@@ -423,7 +423,7 @@ fun AppNavigation(
     }
 
     pendingWorkspaceNavigation?.let { nav ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingWorkspaceNavigation = null },
             title = { Text(stringResource(R.string.workspace_switch)) },
             text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -1236,7 +1236,7 @@ fun AppNavigation(
     }
 
     pendingPluginAction?.let { (entry, actionContext) ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingPluginAction = null },
             title = { Text(stringResource(R.string.plugins_action_confirm_title)) },
             text = {

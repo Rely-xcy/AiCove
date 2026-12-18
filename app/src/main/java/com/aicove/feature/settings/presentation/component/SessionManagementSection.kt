@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -107,6 +106,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aicove.core.ui.AppDialog
 
 internal sealed interface PendingConfirmMove {
     data class CrossEnv(
@@ -360,7 +360,7 @@ internal fun SessionManagementSectionHost(
 
     pendingConfirmMove?.let { confirm ->
         when (confirm) {
-            is PendingConfirmMove.CrossEnv -> AlertDialog(
+            is PendingConfirmMove.CrossEnv -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.session_mgmt_cross_env_title)) },
                 text = {
@@ -388,7 +388,7 @@ internal fun SessionManagementSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.SwitchWorkspace -> AlertDialog(
+            is PendingConfirmMove.SwitchWorkspace -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -404,7 +404,7 @@ internal fun SessionManagementSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.OpenInChat -> AlertDialog(
+            is PendingConfirmMove.OpenInChat -> AppDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -428,7 +428,7 @@ internal fun SessionManagementSectionHost(
         val title = if (ids.size == 1) {
             allRootSessions[ids.first()]?.title.orEmpty()
         } else ""
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDeleteIds = null },
             title = {
                 Text(
@@ -467,7 +467,7 @@ internal fun SessionManagementSectionHost(
 
     pendingRenameSession?.let { session ->
         var renameText by remember(session.id) { mutableStateOf(session.title) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingRenameSession = null },
             title = { Text(stringResource(R.string.chat_rename_session)) },
             text = {

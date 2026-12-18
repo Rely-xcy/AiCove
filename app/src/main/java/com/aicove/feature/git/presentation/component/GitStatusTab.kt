@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +81,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RotateCcw
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.UploadCloud
+import com.aicove.core.ui.AppDialog
 
 @Composable
 internal fun StatusTab(
@@ -476,7 +476,7 @@ internal fun StatusTab(
     }
 
     if (showAbortMergeConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAbortMergeConfirm = false },
             title = { Text(stringResource(R.string.git_action_abort_merge)) },
             text = { Text(stringResource(R.string.git_abort_merge_confirm)) },
@@ -493,7 +493,7 @@ internal fun StatusTab(
     }
 
     pendingDropStash?.let { index ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDropStash = null },
             title = { Text(stringResource(R.string.git_stash_drop)) },
             text = { Text(stringResource(R.string.git_stash_drop_confirm, index)) },
@@ -510,7 +510,7 @@ internal fun StatusTab(
     }
 
     if (showClearStashConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showClearStashConfirm = false },
             title = { Text(stringResource(R.string.git_stash_clear)) },
             text = { Text(stringResource(R.string.git_stash_clear_confirm)) },
@@ -532,7 +532,7 @@ internal fun StatusTab(
 
     pendingRevert?.let { target ->
         val titleRes = if (target.deleted) R.string.git_action_restore_file else R.string.git_action_revert
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingRevert = null },
             title = { Text(stringResource(titleRes)) },
             text = {
@@ -563,7 +563,7 @@ internal fun StatusTab(
     }
 
     pendingDelete?.let { path ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingDelete = null },
             title = {
                 Text(
@@ -586,7 +586,7 @@ internal fun StatusTab(
     }
 
     if (showRevertAllConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showRevertAllConfirm = false },
             title = { Text(stringResource(R.string.git_action_revert_all)) },
             text = { Text(stringResource(R.string.git_revert_all_confirm, status?.unstaged?.size ?: 0)) },
@@ -605,7 +605,7 @@ internal fun StatusTab(
     }
 
     if (showUnstageAllConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showUnstageAllConfirm = false },
             title = { Text(stringResource(R.string.git_action_unstage_all)) },
             text = { Text(stringResource(R.string.git_unstage_all_confirm)) },

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +74,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Settings
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicove.core.ui.AppDropdownMenu
 
 /**
  * 快捷功能栏的二级设置页：分组标签 + 当前分组的按键列表，支持新增、编辑、删除和长按拖动排序。
@@ -189,7 +189,7 @@ fun EditorShortcutBarSettingsScreen(
                                 contentDescription = stringResource(R.string.editor_shortcut_more)
                             )
                         }
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showOverflow,
                             onDismissRequest = { showOverflow = false }
                         ) {

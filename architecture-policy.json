@@ -54,6 +54,20 @@
       "reason": "模态一律用 core/ui/AdaptiveModalBottomSheet.kt：里面带了平板自适应宽度与拖拽 fling 修正，直接调原生会丢掉这两项，平板上会拉满全屏"
     },
     {
+      "id": "raw-alertdialog",
+      "symbol": "androidx.compose.material3.AlertDialog",
+      "scope": ["app/src/main/java/**/*.kt"],
+      "allow": ["app/src/main/java/com/aicove/core/ui/AppDialog.kt"],
+      "reason": "弹窗一律用 core/ui/AppDialog.kt：卡片底色、圆角与 tonal 抬升统一在这里，直接调原生 AlertDialog 每处一套观感"
+    },
+    {
+      "id": "raw-dropdown-menu",
+      "symbol": "androidx.compose.material3.DropdownMenu",
+      "scope": ["app/src/main/java/**/*.kt"],
+      "allow": ["app/src/main/java/com/aicove/core/ui/AppDropdownMenu.kt"],
+      "reason": "下拉菜单一律用 core/ui/AppDropdownMenu.kt：卡片底色、细描边、圆角统一在这里，直接调原生 DropdownMenu 每处一套观感"
+    },
+    {
       "id": "raw-swipe-to-dismiss",
       "symbol": "androidx.compose.material3.SwipeToDismiss",
       "scope": ["app/src/main/java/**/*.kt"],
