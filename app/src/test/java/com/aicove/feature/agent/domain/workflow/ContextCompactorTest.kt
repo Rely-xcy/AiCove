@@ -290,4 +290,61 @@ class ContextCompactorTest {
         assertFalse(result.compacted)
         assertSame(original, result.messages)
     }
+
+    @Test
+    fun enforceWindowLimitTruncatesOldestMessagesFirst() {
+        val huge = AgentMessage.ToolResultMessage(
+            id = "call",
+            toolName = "Bash",
+            result = "x".repeat(200_000)
+        )
+        val messages = listOf(
+            AgentMessage.UserMessage(id = "old", content = "汉".repeat(40_000)),
+            huge,
+            AgentMessage.UserMessage(id = "new", content = "short")
+        )
+        // 预算远小于当前估算：应当截断，且最后一条短消息原样保留
+        val budget = 5_000
+        val trimmed = compactor.enforceWindowLimit(messages, budget)
+        assertNotSame(messages, trimmed)
+        assertEquals(3, trimmed.size)
+        assertEquals("short", (trimmed.last() as AgentMessage.UserMessage).content)
+        val trimmedTokens = trimmed.sumOf { ContextTokenEstimator.estimate(it).toLong() }
+        val originalTokens = messages.sumOf { ContextTokenEstimator.estimate(it).toLong() }
+        assertTrue(trimmedTokens < originalTokens)
+        // 不动输入本身
+        assertEquals(40_000, (messages.first() as AgentMessage.UserMessage).content.length)
+    }
+
+    @Test
+    fun enforceWindowLimitIsNoOpWhenWithinBudget() {
+        val messages = listOf(AgentMessage.UserMessage(id = "a", content = "hi"))
+        assertSame(messages, compactor.enforceWindowLimit(messages, 100_000))
+    }
+
+    @Test
+    fun failedCompactionIsSuppressedUntilContextGrows() = runTest {
+        prepare()
+        val original = history()
+        val events = mutableListOf<AgentEvent>()
+        // 第一次：会话锚点缺失（relaxed dao 返回空表）→ 压缩失败并记下位点
+        compactor.compactIfNeeded(
+            original, provider, sessionId = "session-x", currentInputTokens = 99_999,
+            onEvent = { events.add(it) }
+        )
+        assertTrue(events.any { it is AgentEvent.CompactionFailed })
+        val firstRound = events.size
+        // 同一量级再调：被抑制，不再发起任何压缩事件
+        compactor.compactIfNeeded(
+            original, provider, sessionId = "session-x", currentInputTokens = 99_999,
+            onEvent = { events.add(it) }
+        )
+        assertEquals(firstRound, events.size)
+        // 上下文再长出来（+5% 以上）→ 解除抑制，再试一次
+        compactor.compactIfNeeded(
+            original, provider, sessionId = "session-x", currentInputTokens = 110_000,
+            onEvent = { events.add(it) }
+        )
+        assertTrue(events.size > firstRound)
+    }
 }

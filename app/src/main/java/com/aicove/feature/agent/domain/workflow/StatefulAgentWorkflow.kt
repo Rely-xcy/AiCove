@@ -820,13 +820,27 @@ class StatefulAgentWorkflow @Inject constructor(
         val requestEstimate = kotlinx.coroutines.withContext(Dispatchers.Default) {
             ContextTokenEstimator.estimate(systemPrompt, compactedMessages, tools)
         }
-        val predictedInput = ContextTokenEstimator.calibrated(
+        var predictedInput = ContextTokenEstimator.calibrated(
             requestEstimate,
             currentBaselineEstimate,
             currentBaselineUsage
         )
         val inputBudget = ModelContextPolicy.effectiveInputBudget(modelMetadata)
         sendEvent(AgentEvent.ContextUsage(predictedInput, inputBudget, true))
+        if (predictedInput >= inputBudget) {
+            // 兜底：压缩只能折叠历史，动不了「单条消息本身就超窗」。发送前对超长消息做一遍
+            // 硬截断再估一次，仍超才报错——比直接让请求撞上限强。
+            val trimmed = contextCompactor.enforceWindowLimit(compactedMessages, inputBudget)
+            if (trimmed !== compactedMessages) {
+                compactedMessages = trimmed
+                predictedInput = ContextTokenEstimator.calibrated(
+                    ContextTokenEstimator.estimate(systemPrompt, compactedMessages, tools),
+                    currentBaselineEstimate,
+                    currentBaselineUsage
+                )
+                sendEvent(AgentEvent.ContextUsage(predictedInput, inputBudget, true))
+            }
+        }
         if (predictedInput >= inputBudget) {
             return LlmCallResult(
                 currentState,
