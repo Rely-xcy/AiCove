@@ -196,6 +196,7 @@ private fun WebSearchResultItem(index: Int, item: ParsedWebSearchItem) {
     ) {
         Column(
             modifier = Modifier
+                .clip(RoundedCornerShape(Radius.sm))
                 .clickable {
                     if (item.url.isNotBlank()) {
                         runCatching {

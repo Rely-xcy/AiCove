@@ -572,6 +572,7 @@ internal fun WelcomeState(
                         ) {
                             Row(
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.sm))
                                     .clickable { onPluginEntry(entry) }
                                     .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                                 verticalAlignment = Alignment.CenterVertically,

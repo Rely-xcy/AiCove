@@ -280,6 +280,7 @@ private fun SubAgentDispatchItemCard(
     ) {
         Column(
             modifier = Modifier
+                .clip(RoundedCornerShape(Radius.sm))
                 .then(
                     if (hasSession) {
                         Modifier.clickable { onOpen(item.subSessionId!!) }

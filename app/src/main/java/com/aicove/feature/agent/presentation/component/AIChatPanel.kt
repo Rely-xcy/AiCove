@@ -1565,6 +1565,7 @@ fun AIChatPanel(
                 currentMode = currentMode,
                 onToggleMode = { viewModel.setSessionMode(it) },
                 currentGoal = currentGoal,
+                onSetGoal = { viewModel.setSessionGoal(it) },
                 onSetGoalPaused = { viewModel.setGoalPaused(it) },
                 onClearGoal = { viewModel.clearGoal() },
                 reasoningEffort = reasoningEffort,
@@ -1816,9 +1817,8 @@ private fun ScrollToBottomButton(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 6.dp,
-        modifier = modifier
-            .size(SCROLL_TO_BOTTOM_BTN_SIZE.dp)
-            .clickable(onClick = onClick)
+        onClick = onClick,
+        modifier = modifier.size(SCROLL_TO_BOTTOM_BTN_SIZE.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

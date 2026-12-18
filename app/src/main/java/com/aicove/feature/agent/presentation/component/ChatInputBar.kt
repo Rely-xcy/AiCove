@@ -171,6 +171,7 @@ internal fun ChatInputBar(
     currentMode: AgentMode,
     onToggleMode: (AgentMode) -> Unit,
     currentGoal: SessionGoalUi? = null,
+    onSetGoal: (String) -> Unit = {},
     onSetGoalPaused: (Boolean) -> Unit = {},
     onClearGoal: () -> Unit = {},
     reasoningEffort: ReasoningEffort,
@@ -571,41 +572,12 @@ internal fun ChatInputBar(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val colors = MaterialTheme.colorScheme
-                        val semantic = MaterialTheme.semanticColors
-                        val (modeColor, modeTextColor) = when (currentMode) {
-                            AgentMode.PLAN -> colors.primaryContainer to colors.onPrimaryContainer
-                            AgentMode.AUTO -> semantic.warningContainer to semantic.onWarningContainer
-                            AgentMode.BUILD -> semantic.successContainer to semantic.onSuccessContainer
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = modeColor,
-                            modifier = Modifier
-                                .clickable {
-                                    val nextMode = when (currentMode) {
-                                        AgentMode.BUILD -> AgentMode.PLAN
-                                        AgentMode.PLAN -> AgentMode.AUTO
-                                        AgentMode.AUTO -> AgentMode.BUILD
-                                    }
-                                    onToggleMode(nextMode)
-                                }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(46.dp)
-                                    .padding(vertical = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = currentMode.name,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = modeTextColor
-                                    )
-                                )
-                            }
-                        }
+                        ChatModeMenu(
+                            mode = currentMode,
+                            goal = currentGoal,
+                            onSelectMode = onToggleMode,
+                            onSetGoal = onSetGoal
+                        )
                         Spacer(Modifier.width(Spacing.xs))
 
                         ModelIconButton(

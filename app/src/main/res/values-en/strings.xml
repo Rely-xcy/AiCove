@@ -1193,6 +1193,11 @@
     <string name="chat_goal_pause">Pause goal</string>
     <string name="chat_goal_resume">Resume goal</string>
     <string name="chat_goal_clear">Clear goal</string>
+    <string name="chat_mode_managed">Managed</string>
+    <string name="chat_managed_goal_hint">Describe the goal; the AI will keep working toward it</string>
+    <string name="chat_managed_start">Start</string>
+    <string name="chat_managed_update">Update goal</string>
+    <string name="chat_managed_resume">Resume</string>
     <string name="chat_error_title">Request failed</string>
     <string name="network_error_dns">DNS resolution failed: the host has no usable address. Check your network, Wi-Fi DNS, or proxy settings</string>
     <string name="network_error_timeout">Request timed out: slow network or no response from the server</string>
