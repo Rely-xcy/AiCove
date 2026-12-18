@@ -115,6 +115,8 @@ import com.aicove.feature.settings.domain.model.ModelMetadata
 import com.aicove.feature.settings.domain.model.modelMetadataKey
 import com.aicove.feature.settings.domain.model.ProviderDashboardState
 import com.aicove.feature.settings.domain.model.ProviderType
+import com.aicove.feature.workspace.presentation.WorkspaceViewModel
+import com.aicove.feature.workspace.presentation.component.WorkspaceIconButton
 import com.aicove.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
@@ -147,6 +149,9 @@ private val INPUT_FIELD_MAX_HEIGHT = 140.dp
  */
 private val INPUT_FIELD_CONTENT_PADDING = 16.dp
 
+/** 输入岛圆角：视觉规范里的一体胶囊（22dp），比页面里普通卡片圆得多。 */
+private val INPUT_ISLAND_CORNER = 22.dp
+
 @Composable
 internal fun ChatInputBar(
     value: String,
@@ -156,6 +161,9 @@ internal fun ChatInputBar(
     enterToSend: Boolean = false,
     onStop: () -> Unit,
     isBusy: Boolean,
+    workspaceViewModel: WorkspaceViewModel? = null,
+    hasRunningSessions: () -> Boolean = { false },
+    onSwitchWorkspaceConfirmed: () -> Unit = {},
     activeProvider: AIProviderConfig?,
     providers: List<AIProviderConfig>,
     modelMetadata: Map<String, ModelMetadata>,
@@ -482,12 +490,12 @@ internal fun ChatInputBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(RoundedCornerShape(INPUT_ISLAND_CORNER))
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f))
                     .border(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(Radius.lg)
+                        RoundedCornerShape(INPUT_ISLAND_CORNER)
                     )
                     .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             ) {
@@ -611,6 +619,16 @@ internal fun ChatInputBar(
                             runModelTest = onRunModelTest,
                             modifier = Modifier.onboardingTarget(OnboardingStep.OPEN_MODEL_PICKER)
                         )
+
+                        if (workspaceViewModel != null) {
+                            WorkspaceIconButton(
+                                viewModel = workspaceViewModel,
+                                hasRunningSessions = hasRunningSessions,
+                                onSwitchConfirmed = onSwitchWorkspaceConfirmed,
+                                modifier = Modifier.size(36.dp),
+                                iconSize = 20.dp
+                            )
+                        }
 
                         // 思考能力与实际请求同源：已知就只列真实档位，未知（中转站改名 / 自定义模型）
                         // 才退回全部档位并由弹层标注「可能不生效」。
