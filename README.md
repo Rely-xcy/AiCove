@@ -17,41 +17,7 @@
 
 ---
 
-## ⚠️ 醒醒：AiCode 是免费的，别给人送钱
-
-**这软件开源、免费、功能全开，一分钱不收。没有会员，没有天卡，没有激活码，也不会哪天突然改成收费。**
-
-**发现有倒卖的可以提交** [Issues](https://github.com/jieapi/aicode/issues)。
-
-
-<p align="center">
-  <table>
-    <tr>
-      <td align="center"><img src="docs/notice/seller-profile.jpg" alt="售卖者 QQ 资料" width="220"/></td>
-      <td align="center"><img src="docs/notice/apk-info.jpg" alt="二次打包的套壳安装包信息" width="220"/></td>
-    </tr>
-    <tr>
-      <td align="center">售卖者 QQ 资料</td>
-      <td align="center">套壳安装包</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="docs/notice/group-info.jpg" alt="用于分发与售卖的 QQ 群" width="220"/></td>
-      <td align="center"><img src="docs/notice/price-list.jpg" alt="按天卡、月卡、年卡、永久卡售卖的价目表" width="220"/></td>
-    </tr>
-    <tr>
-      <td align="center">就在这种群里按天卖</td>
-      <td align="center">天卡 / 年卡 / 永久卡，卖的别人开源项目</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="docs/notice/app-shot-1.jpg" alt="套壳 App 运行截图一" width="220"/></td>
-      <td align="center"><img src="docs/notice/app-shot-2.jpg" alt="套壳 App 运行截图二" width="220"/></td>
-    </tr>
-    <tr>
-      <td align="center">套壳 App · 跑起来就是 AiCode</td>
-      <td align="center">APP截图</td>
-    </tr>
-  </table>
-</p>
+> 最近有点忙，回复可能不够及时。有问题请提交 [Issue](https://github.com/jieapi/aicode/issues)，过段时间我会统一处理，感谢理解与支持。
 
 ---
 
@@ -93,6 +59,7 @@ AiCode 是运行在 Android 上的通用 AI Coding Agent，把一套完整的 Li
 | 图标 | 描述 |
 |------|------|
 | <img src="https://www.rainyun.com/favicon.ico" width="24" alt="RainYun" /> | **[雨云](https://www.rainyun.com/logins_)** — 本项目服务器赞助商，国产云服务商，主营云服务器与游戏云（Minecraft 等预装服务端一键开服），兼有裸金属物理机与对象存储，新用户优惠 |
+| <img src="https://net.arsn.cn/favicon.png" width="24" alt="FlowLoss" /> | **[FlowLoss](https://net.arsn.cn/)** — 网络面板，提供流量消耗、网速测试、多地 IP 查询和实时延迟检测，帮助掌握网络连接质量与访问状态 |
 
 ## 广告
 
