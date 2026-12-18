@@ -357,6 +357,16 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideAgentFirstFileAccess(
+        remoteSftpFileAccess: RemoteSftpFileAccess,
+        remoteAgentHolder: com.aicove.feature.workspace.domain.remote.agent.RemoteAgentHolder
+    ): com.aicove.feature.workspace.domain.remote.agent.AgentFirstFileAccess =
+        com.aicove.feature.workspace.domain.remote.agent.AgentFirstFileAccess(remoteSftpFileAccess) {
+            remoteAgentHolder.sessionOrNull()
+        }
+
+    @Provides
+    @Singleton
     fun provideRemoteSftpFileAccess(
         connection: RemoteSshConnection,
         workspaceRepository: WorkspaceRepository,

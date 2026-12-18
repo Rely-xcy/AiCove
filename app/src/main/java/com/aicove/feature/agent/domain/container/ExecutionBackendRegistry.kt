@@ -85,7 +85,9 @@ class BuiltinRemoteSshBackend @Inject constructor(
     private val remoteEngine: Lazy<RemoteSshEngine>,
     private val remoteFileAccess: Lazy<RemoteSftpFileAccess>,
     private val remoteTerminalManager: Lazy<RemoteTerminalSessionManager>,
-    private val remoteSshConnection: RemoteSshConnection
+    private val remoteSshConnection: RemoteSshConnection,
+    /** 远程文件访问入口：agent 就绪走 agent，否则退回 SFTP（见 AgentFirstFileAccess）。 */
+    private val agentFileAccess: Lazy<com.aicove.feature.workspace.domain.remote.agent.AgentFirstFileAccess>
 ) : ExecutionBackend {
 
     constructor(
@@ -97,7 +99,11 @@ class BuiltinRemoteSshBackend @Inject constructor(
         Lazy { remoteEngine },
         Lazy { remoteFileAccess },
         Lazy { remoteTerminalManager },
-        remoteSshConnection
+        remoteSshConnection,
+        // 单测里没有 agent 会话，始终走 SFTP（与改动前一致）。
+        Lazy {
+            com.aicove.feature.workspace.domain.remote.agent.AgentFirstFileAccess(remoteFileAccess) { null }
+        }
     )
 
     override val id: String = ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID
@@ -130,7 +136,7 @@ class BuiltinRemoteSshBackend @Inject constructor(
         get() = remoteEngine.get()
 
     override val fileAccess: FileAccessProvider
-        get() = remoteFileAccess.get()
+        get() = agentFileAccess.get()
 
     override val terminalSessionProvider: TerminalSessionProvider
         get() = remoteTerminalManager.get()

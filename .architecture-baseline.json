@@ -41,7 +41,7 @@
     "feature/agent -> feature/plugin": 48,
     "feature/agent -> feature/settings": 161,
     "feature/agent -> feature/terminal": 19,
-    "feature/agent -> feature/workspace": 109,
+    "feature/agent -> feature/workspace": 111,
     "feature/backup -> feature/agent": 14,
     "feature/backup -> feature/settings": 21,
     "feature/credentials -> feature/agent": 3,
