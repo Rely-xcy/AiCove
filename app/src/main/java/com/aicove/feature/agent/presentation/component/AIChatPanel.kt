@@ -1281,6 +1281,7 @@ fun AIChatPanel(
                 onDismiss = { showWorkspaceSheet = false },
                 viewModel = workspaceViewModel,
                 hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
+                isWorkspaceBusy = { ws -> viewModel.isWorkspaceBusy(ws.ref, ws.path) },
                 onSwitchConfirmed = { viewModel.stopAllAndCloseTerminal() }
             )
         }
