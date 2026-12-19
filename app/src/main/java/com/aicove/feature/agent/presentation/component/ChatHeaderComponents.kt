@@ -172,12 +172,13 @@ internal fun ChatHeader(
                         )
                     }
                 }
-                IconButton(onClick = onNewChat) {
+                IconButton(onClick = onNewChat, modifier = Modifier.size(36.dp)) {
                     ThemeIcon(
                         key = "chat.new",
                         imageVector = FeatherIcons.Plus,
                         contentDescription = stringResource(R.string.chat_new_session),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 WorkbenchMenuButton(
