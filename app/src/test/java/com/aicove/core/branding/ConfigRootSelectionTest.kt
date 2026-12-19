@@ -3,6 +3,7 @@ package com.aicove.core.branding
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -25,8 +26,10 @@ class ConfigRootSelectionTest {
         assertTrue(result.completed)
         assertEquals(File(filesDir, BrandPaths.HOST_DIR_NAME), root)
         assertEquals("old settings", File(root, "settings").readText())
-        File(old, "write-through-old").writeText("shared")
-        assertEquals("shared", File(root, "write-through-old").readText())
+        // 迁移完成后旧名兼容软链接会被清掉：旧路径不再是入口，数据只在新目录。
+        assertFalse(Files.exists(old.toPath(), LinkOption.NOFOLLOW_LINKS))
+        File(root, "settings").writeText("shared")
+        assertEquals("shared", File(root, "settings").readText())
     }
 
     @Test
@@ -135,7 +138,7 @@ class ConfigRootSelectionTest {
     }
 
     @Test
-    fun everyProjectUsesItsOwnMigratedRootAndOldAlias() {
+    fun everyProjectUsesItsOwnMigratedRootAndDropsLegacyAlias() {
         val projects = listOf(temp.newFolder("project-one"), temp.newFolder("project-two"))
         projects.forEachIndexed { index, project ->
             val old = File(project, BrandPaths.Legacy.CONFIG_DIR_NAME).apply { mkdir() }
@@ -143,7 +146,7 @@ class ConfigRootSelectionTest {
             val root = BrandPaths.projectDirectory(project.path)
             assertEquals(File(project, BrandPaths.CONFIG_DIR_NAME), root)
             assertEquals("project $index", File(root, "settings").readText())
-            assertEquals(root.canonicalPath, old.canonicalPath)
+            assertFalse(Files.exists(old.toPath(), LinkOption.NOFOLLOW_LINKS))
         }
     }
 
