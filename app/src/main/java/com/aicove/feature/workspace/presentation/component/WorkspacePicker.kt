@@ -153,8 +153,9 @@ fun WorkspaceIconButton(
     val initError by viewModel.initError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(initError) {
-        if (initError != null) {
-            AppToast.show(context, initError, AppToast.LENGTH_LONG)
+        val message = initError
+        if (message != null) {
+            AppToast.show(context, message, AppToast.LENGTH_LONG)
             viewModel.consumeInitError()
         }
     }
@@ -1021,8 +1022,9 @@ private fun rememberExternalWorkspaceAdd(
 
     // 添加外部工作区失败提示：消费后清除，避免重复弹 Toast
     LaunchedEffect(addError, active) {
-        if (active && addError != null) {
-            AppToast.show(context, addError, AppToast.LENGTH_LONG)
+        val message = addError
+        if (active && message != null) {
+            AppToast.show(context, message, AppToast.LENGTH_LONG)
             viewModel.consumeAddError()
         }
     }

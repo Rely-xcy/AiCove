@@ -153,7 +153,7 @@ fun WiFiFtpServerSection(
                                         scope.launch {
                                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("ftp", serverUrl)))
                                         }
-                                        AppToast.show(context, context.getString(R.string.ftp_address_copied), AppAppToast.LENGTH_SHORT)
+                                        AppToast.show(context, context.getString(R.string.ftp_address_copied), AppToast.LENGTH_SHORT)
                                     }
                                     .padding(top = 2.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -266,7 +266,7 @@ fun WiFiFtpServerSection(
                     onClick = {
                         val p = editPort.toIntOrNull() ?: 2121
                         viewModel.saveFtpServerConfig(p, editUsername, editPassword, editAnonymous, editAutoStart)
-                        AppToast.show(context, context.getString(R.string.ftp_config_saved), AppAppToast.LENGTH_SHORT)
+                        AppToast.show(context, context.getString(R.string.ftp_config_saved), AppToast.LENGTH_SHORT)
                     },
                     modifier = Modifier
                         .fillMaxWidth()

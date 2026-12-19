@@ -154,7 +154,7 @@ fun SyncSettingsSheet(
                 onClick = {
                     onUseGitIgnoreChange(editUseGitIgnore)
                     onMaxSyncBatchSizeChange(maxBatchSizeText.toIntOrNull() ?: 50)
-                    AppToast.show(context, context.getString(R.string.sync_saved), AppAppToast.LENGTH_SHORT)
+                    AppToast.show(context, context.getString(R.string.sync_saved), AppToast.LENGTH_SHORT)
                     onDismiss()
                 },
                 modifier = Modifier

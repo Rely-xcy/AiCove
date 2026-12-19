@@ -383,7 +383,7 @@ fun AddRemoteConnectionDialog(
                             isTesting = true
                             onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                                 isTesting = false
-                                AppToast.show(context, msg, AppAppToast.LENGTH_LONG)
+                                AppToast.show(context, msg, AppToast.LENGTH_LONG)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -423,7 +423,7 @@ fun AddRemoteConnectionDialog(
                         isTesting = true
                         onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                             isTesting = false
-                            AppToast.show(context, msg, AppAppToast.LENGTH_LONG)
+                            AppToast.show(context, msg, AppToast.LENGTH_LONG)
                         }
                     },
                     onReject = {
@@ -602,7 +602,7 @@ fun AddRemoteMountDialog(
                         AppToast.show(
                             context,
                             context.getString(R.string.remote_mount_already_exists),
-                            AppAppToast.LENGTH_LONG
+                            AppToast.LENGTH_LONG
                         )
                     } else {
                         onAdd(selectedConnectionId, remotePath, selectedWorkspacePath, autoConnect)

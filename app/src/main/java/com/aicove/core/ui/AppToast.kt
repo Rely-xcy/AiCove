@@ -53,8 +53,8 @@ object AppToast {
     internal val events: SharedFlow<AppToastEvent> = _events
     private val sequence = AtomicLong(0)
 
-    fun show(context: Context, text: CharSequence, duration: Int = LENGTH_SHORT) {
-        emit(text.toString(), duration)
+    fun show(context: Context, text: CharSequence?, duration: Int = LENGTH_SHORT) {
+        emit(text?.toString().orEmpty(), duration)
     }
 
     fun show(context: Context, resId: Int, duration: Int = LENGTH_SHORT) {
