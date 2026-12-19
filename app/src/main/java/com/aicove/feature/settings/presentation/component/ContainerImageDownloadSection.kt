@@ -2,7 +2,6 @@ package com.aicove.feature.settings.presentation.component
 
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +70,7 @@ import compose.icons.feathericons.HardDrive
 import java.io.File
 import kotlinx.coroutines.launch
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /** 字节数转可读体积；容器镜像下载与更新包下载共用（同包内 internal，避免各写一份）。 */
 internal fun formatBytes(bytes: Long): String = when {
@@ -229,11 +229,11 @@ internal fun ContainerImageDownloadSection(
             onCancel = onCancel,
             onImport = { fileUri ->
                 onImport(entry.id, fileUri)
-                Toast.makeText(
+                AppToast.show(
                     context,
                     context.getString(R.string.container_download_imported_toast),
-                    Toast.LENGTH_SHORT
-                ).show()
+                    AppToast.LENGTH_SHORT
+                )
             },
             onDismiss = { detailEntry = null }
         )

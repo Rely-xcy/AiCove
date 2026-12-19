@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
-import android.widget.Toast
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.container.CommandEngine
 import com.aicove.feature.agent.domain.session.AgentRunEvent
@@ -55,6 +54,7 @@ import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import com.aicove.core.ui.AppToast
 
 /**
  * 插件 HTML 页面与宿主之间的桥。
@@ -386,7 +386,7 @@ class PluginWebBridge(
             }
             "toast" -> {
                 val message = PluginHostPaths.requireString(params, "message")
-                mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                mainHandler.post { AppToast.show(context, message, AppToast.LENGTH_SHORT) }
                 buildJsonObject { put("ok", true) }
             }
             "ui.close" -> {

@@ -2,7 +2,6 @@ package com.aicove.feature.settings.presentation.component
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -140,6 +139,7 @@ import com.aicove.feature.settings.data.local.ProviderPreset
 import com.aicove.feature.terminal.presentation.component.TerminalSettingsSheet
 import com.aicove.core.ui.AppDialog
 import com.aicove.core.ui.AppDropdownMenu
+import com.aicove.core.ui.AppToast
 
 /** 使用手册在线文档站地址。 */
 private const val USER_GUIDE_DOCS_URL = "https://aicode.murk.top"
@@ -346,7 +346,7 @@ fun SettingsScreen(
         appearanceBusy = true
         appearanceScope.launch {
             try {
-                if (!action()) Toast.makeText(context, errorRes, Toast.LENGTH_SHORT).show()
+                if (!action()) AppToast.show(context, errorRes, AppToast.LENGTH_SHORT)
             } finally {
                 appearanceBusy = false
             }
@@ -1167,7 +1167,7 @@ fun SettingsScreen(
                                                     )
                                                 },
                                                 onError = { msg ->
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    AppToast.show(context, msg, AppToast.LENGTH_SHORT)
                                                 }
                                             )
                                         }
@@ -1186,7 +1186,7 @@ fun SettingsScreen(
                                                     )
                                                 },
                                                 onError = { msg ->
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    AppToast.show(context, msg, AppToast.LENGTH_SHORT)
                                                 }
                                             )
                                         }
@@ -2074,7 +2074,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     logViewer.clearLogs(currentSourceOnly = currentOnly)
                     clearLogsConfirmCurrentOnly = null
-                    Toast.makeText(context, R.string.log_cleared, Toast.LENGTH_SHORT).show()
+                    AppToast.show(context, R.string.log_cleared, AppToast.LENGTH_SHORT)
                 }) {
                     Text(
                         text = stringResource(R.string.common_delete),

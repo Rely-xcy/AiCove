@@ -1,7 +1,6 @@
 package com.aicove.feature.backup.presentation
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -87,6 +86,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /**
  * 备份与还原整页：底部悬浮 tab 分「本地备份 / 网络备份」两页。
@@ -155,7 +155,7 @@ internal fun BackupScreen(
                 if (os != null) {
                     viewModel.export(pw, opts, os, pluginIds)
                 } else {
-                    Toast.makeText(context, context.getString(R.string.backup_write_failed, uri.toString()), Toast.LENGTH_LONG).show()
+                    AppToast.show(context, context.getString(R.string.backup_write_failed, uri.toString()), AppToast.LENGTH_LONG)
                     viewModel.reset()
                 }
             }
@@ -381,11 +381,11 @@ internal fun BackupScreen(
     LaunchedEffect(networkState) {
         val done = networkState as? NetworkBackupState.UploadDone
         if (done != null) {
-            Toast.makeText(
+            AppToast.show(
                 context,
                 context.getString(R.string.backup_net_upload_done, done.targetName),
-                Toast.LENGTH_SHORT
-            ).show()
+                AppToast.LENGTH_SHORT
+            )
             viewModel.dismissNetworkState()
         }
     }
@@ -434,7 +434,7 @@ internal fun BackupScreen(
     // 导出完成 → 提示并复位
     LaunchedEffect(state) {
         if (state is BackupState.ExportDone) {
-            Toast.makeText(context, context.getString(R.string.backup_exported), Toast.LENGTH_SHORT).show()
+            AppToast.show(context, context.getString(R.string.backup_exported), AppToast.LENGTH_SHORT)
             viewModel.reset()
         }
     }

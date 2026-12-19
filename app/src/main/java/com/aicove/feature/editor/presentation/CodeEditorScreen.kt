@@ -5,7 +5,6 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -98,6 +97,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 import com.aicove.core.ui.AppDropdownMenu
+import com.aicove.core.ui.AppToast
 
 /**
  * 独立代码编辑页（手机聊天区内嵌或平板右栏共用）。
@@ -351,7 +351,7 @@ fun CodeEditorScreen(
                 if (!viewModel.isCurrentDocument(documentId)) return@launch
                 val safe = result?.let { sanitizeLspText(it, MAX_HOVER_CHARS) }
                 if (safe.isNullOrBlank()) {
-                    Toast.makeText(context, R.string.editor_lsp_hover_empty, Toast.LENGTH_SHORT).show()
+                    AppToast.show(context, R.string.editor_lsp_hover_empty, AppToast.LENGTH_SHORT)
                 } else {
                     hoverText = safe
                 }
@@ -378,11 +378,11 @@ fun CodeEditorScreen(
                     .take(MAX_DEFINITION_TARGETS)
                 if (!viewModel.isCurrentDocument(documentId)) return@launch
                 when {
-                    targets.isEmpty() -> Toast.makeText(
+                    targets.isEmpty() -> AppToast.show(
                         context,
                         R.string.editor_lsp_definition_empty,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        AppToast.LENGTH_SHORT
+                    )
                     targets.size == 1 -> navigateToDefinition(targets.first())
                     else -> {
                         definitionTargets = targets

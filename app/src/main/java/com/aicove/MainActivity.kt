@@ -50,6 +50,7 @@ import com.aicove.core.theme.AIEditorTheme
 import com.aicove.core.theme.AppThemePreset
 import com.aicove.core.theme.ThemeIconSet
 import com.aicove.core.theme.ThemePackSlot
+import com.aicove.core.ui.AppToastHost
 import com.aicove.core.ui.TouchLockOverlay
 import com.aicove.core.ui.resolveTouchLockTargetBrightness
 import com.aicove.feature.agreement.presentation.AgreementGate
@@ -333,6 +334,8 @@ class MainActivity : ComponentActivity() {
                                 onUnlock = { touchLockActiveFlow.value = false }
                             )
                         }
+                        // 应用内提示（替代系统 Toast）：放在最上层，不拦截触摸。
+                        AppToastHost()
                     }
                 }
             }

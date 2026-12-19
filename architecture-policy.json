@@ -68,6 +68,13 @@
       "reason": "下拉菜单一律用 core/ui/AppDropdownMenu.kt：卡片底色、细描边、圆角统一在这里，直接调原生 DropdownMenu 每处一套观感"
     },
     {
+      "id": "raw-toast",
+      "symbol": "android.widget.Toast",
+      "scope": ["app/src/main/java/**/*.kt"],
+      "allow": ["app/src/main/java/com/aicove/core/ui/AppToast.kt"],
+      "reason": "提示统一走 core/ui/AppToast.kt（Compose 自绘的胶囊提示条）：系统 Toast 的底色、圆角与字体不跟主题，暗色与换肤下与界面割裂"
+    },
+    {
       "id": "raw-swipe-to-dismiss",
       "symbol": "androidx.compose.material3.SwipeToDismiss",
       "scope": ["app/src/main/java/**/*.kt"],

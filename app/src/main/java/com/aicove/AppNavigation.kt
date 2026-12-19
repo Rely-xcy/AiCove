@@ -1,6 +1,5 @@
 package com.aicove
 
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -124,6 +123,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aicove.R
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /** 左侧工作区/会话跳转的统一意图：组内新建与打开会话都先切到目标 ref，再落到目标会话。 */
 private data class WorkspaceNavigation(
@@ -303,14 +303,14 @@ fun AppNavigation(
                 val os = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri) }
                 if (os != null) {
                     agentViewModel.exportSession(sessionId, os) { success ->
-                        Toast.makeText(
+                        AppToast.show(
                             context,
                             context.getString(if (success) R.string.chat_export_session_done else R.string.chat_export_session_failed),
-                            if (success) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
-                        ).show()
+                            if (success) AppToast.LENGTH_SHORT else AppToast.LENGTH_LONG
+                        )
                     }
                 } else {
-                    Toast.makeText(context, context.getString(R.string.chat_export_session_failed), Toast.LENGTH_LONG).show()
+                    AppToast.show(context, context.getString(R.string.chat_export_session_failed), AppToast.LENGTH_LONG)
                 }
                 pendingExportSessionId = null
             }
@@ -393,7 +393,7 @@ fun AppNavigation(
     fun applyWorkspaceNavigation(nav: WorkspaceNavigation, stopBeforeSwitch: Boolean = false) {
         val targetRef = nav.ref ?: return
         if (workspaceViewModel.workspaces.value.none { it.ref == targetRef && it.available }) {
-            Toast.makeText(context, R.string.chat_workspace_unavailable, Toast.LENGTH_SHORT).show()
+            AppToast.show(context, R.string.chat_workspace_unavailable, AppToast.LENGTH_SHORT)
             return
         }
         val switching = currentWorkspace?.ref != targetRef
@@ -565,7 +565,7 @@ fun AppNavigation(
     }
     val showPluginActionResult: (PluginEntryContext, PluginUiActionResult) -> Unit = { entryContext, result ->
         if (!result.message.isNullOrBlank()) {
-            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+            AppToast.show(context, result.message, AppToast.LENGTH_SHORT)
         }
         if (result.edits.isNotEmpty()) {
             val message = when (editorEditSessions.apply(
@@ -576,7 +576,7 @@ fun AppNavigation(
                 EditorEditSessionRegistry.ApplyResult.INVALID -> R.string.plugin_action_invalid_edits
                 EditorEditSessionRegistry.ApplyResult.NO_SESSION -> R.string.plugin_action_no_editor
             }
-            message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            message?.let { AppToast.show(context, it, AppToast.LENGTH_SHORT) }
         }
     }
     val runPluginAction: (PluginUiEntry, PluginEntryContext) -> Unit = { entry, entryContext ->
@@ -1424,7 +1424,7 @@ fun AppNavigation(
 
 /** 侧边栏文件页写操作失败提示（新建 / 重命名 / 删除共用）。 */
 private fun toastFileOpFailed(context: android.content.Context, messageRes: Int) {
-    Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
+    AppToast.show(context, context.getString(messageRes), AppToast.LENGTH_SHORT)
 }
 
 /**

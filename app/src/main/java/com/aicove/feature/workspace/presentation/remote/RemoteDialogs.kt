@@ -77,6 +77,7 @@ import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
 import compose.icons.feathericons.Folder
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /** 弹窗内统一输入框：使用全局 AppTextField 组件。 */
 @Composable
@@ -382,7 +383,7 @@ fun AddRemoteConnectionDialog(
                             isTesting = true
                             onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                                 isTesting = false
-                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                                AppToast.show(context, msg, AppAppToast.LENGTH_LONG)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -422,7 +423,7 @@ fun AddRemoteConnectionDialog(
                         isTesting = true
                         onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                             isTesting = false
-                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                            AppToast.show(context, msg, AppAppToast.LENGTH_LONG)
                         }
                     },
                     onReject = {
@@ -598,11 +599,11 @@ fun AddRemoteMountDialog(
                             it.localMountPath == selectedWorkspacePath
                     }
                     if (duplicate) {
-                        android.widget.Toast.makeText(
+                        AppToast.show(
                             context,
                             context.getString(R.string.remote_mount_already_exists),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
+                            AppAppToast.LENGTH_LONG
+                        )
                     } else {
                         onAdd(selectedConnectionId, remotePath, selectedWorkspacePath, autoConnect)
                     }

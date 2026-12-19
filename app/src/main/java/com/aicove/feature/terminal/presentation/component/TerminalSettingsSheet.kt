@@ -1,6 +1,5 @@
 package com.aicove.feature.terminal.presentation.component
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -67,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.aicove.core.ui.AppToast
 
 /**
  * 终端设置底部抽屉面板：配色主题、字号大小、字体与光标样式，提供即时预览。
@@ -256,7 +256,7 @@ private fun TerminalFontSection(
         scope.launch {
             val imported = withContext(Dispatchers.IO) { TerminalFontManager.importFont(context, uri) }
             if (imported == null) {
-                Toast.makeText(context, R.string.terminal_font_import_failed, Toast.LENGTH_SHORT).show()
+                AppToast.show(context, R.string.terminal_font_import_failed, AppToast.LENGTH_SHORT)
             } else {
                 fonts = TerminalFontManager.listFonts(context)
                 onChangeFontPath(imported.path)

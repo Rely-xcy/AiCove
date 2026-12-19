@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.widget.Toast
 import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
@@ -68,6 +67,7 @@ import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,7 +154,7 @@ fun WorkspaceIconButton(
     val context = LocalContext.current
     LaunchedEffect(initError) {
         if (initError != null) {
-            Toast.makeText(context, initError, Toast.LENGTH_LONG).show()
+            AppToast.show(context, initError, AppToast.LENGTH_LONG)
             viewModel.consumeInitError()
         }
     }
@@ -321,11 +321,11 @@ internal fun WorkspaceSelectionHost(
         viewModel = viewModel,
         active = visible && isLocalMode,
         onAdded = { created ->
-            Toast.makeText(
+            AppToast.show(
                 context,
                 context.getString(R.string.workspace_external_added, created.name),
-                Toast.LENGTH_LONG
-            ).show()
+                AppToast.LENGTH_LONG
+            )
             onDismiss()
             select(created)
         }
@@ -1022,7 +1022,7 @@ private fun rememberExternalWorkspaceAdd(
     // 添加外部工作区失败提示：消费后清除，避免重复弹 Toast
     LaunchedEffect(addError, active) {
         if (active && addError != null) {
-            Toast.makeText(context, addError, Toast.LENGTH_LONG).show()
+            AppToast.show(context, addError, AppToast.LENGTH_LONG)
             viewModel.consumeAddError()
         }
     }

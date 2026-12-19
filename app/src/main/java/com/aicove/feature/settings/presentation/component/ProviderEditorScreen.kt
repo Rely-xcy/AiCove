@@ -125,7 +125,6 @@ import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
-import android.widget.Toast
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Cpu
@@ -147,6 +146,7 @@ import com.aicove.R
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -354,11 +354,11 @@ fun ProviderEditorScreen(
         if (stale.isNotEmpty()) {
             models.removeAll(stale)
             saveCurrent()
-            Toast.makeText(
+            AppToast.show(
                 context,
                 context.getString(R.string.provider_models_aligned_removed, stale.size),
-                Toast.LENGTH_SHORT
-            ).show()
+                AppToast.LENGTH_SHORT
+            )
         }
     }
 
@@ -1429,7 +1429,7 @@ private fun RawOutputBottomSheet(
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("rawOutput", rawOutput)))
                         }
                         copied = true
-                        Toast.makeText(context, context.getString(R.string.common_copy_success), Toast.LENGTH_SHORT).show()
+                        AppToast.show(context, context.getString(R.string.common_copy_success), AppToast.LENGTH_SHORT)
                     },
                     modifier = Modifier.size(36.dp)
                 ) {

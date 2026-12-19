@@ -56,7 +56,6 @@ import com.aicove.core.theme.semanticColors
 import com.aicove.feature.settings.data.remote.ModelTestResult
 import com.aicove.feature.settings.domain.model.ModelMetadata
 import compose.icons.FeatherIcons
-import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -68,6 +67,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.AppToast
 
 private val ModelLogoSize = 40.dp
 private val ModelTestButtonWidth = 56.dp
@@ -446,7 +446,7 @@ internal fun ModelTestDetailBottomSheet(
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("debug_log", buildFullDebugLog())))
                         }
                         copied = true
-                        Toast.makeText(context, context.getString(R.string.common_copy_success), Toast.LENGTH_SHORT).show()
+                        AppToast.show(context, context.getString(R.string.common_copy_success), AppToast.LENGTH_SHORT)
                     },
                     modifier = Modifier.size(36.dp)
                 ) {

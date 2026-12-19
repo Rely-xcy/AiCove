@@ -67,6 +67,7 @@ import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Server
 import com.aicove.core.ui.AppDropdownMenu
+import com.aicove.core.ui.AppToast
 
 /** 同步设置底部弹窗（右上角齿轮打开）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,7 +154,7 @@ fun SyncSettingsSheet(
                 onClick = {
                     onUseGitIgnoreChange(editUseGitIgnore)
                     onMaxSyncBatchSizeChange(maxBatchSizeText.toIntOrNull() ?: 50)
-                    android.widget.Toast.makeText(context, context.getString(R.string.sync_saved), android.widget.Toast.LENGTH_SHORT).show()
+                    AppToast.show(context, context.getString(R.string.sync_saved), AppAppToast.LENGTH_SHORT)
                     onDismiss()
                 },
                 modifier = Modifier

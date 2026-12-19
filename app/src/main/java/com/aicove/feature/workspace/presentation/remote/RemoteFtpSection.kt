@@ -50,6 +50,7 @@ import compose.icons.feathericons.Info
 import compose.icons.feathericons.Share2
 import kotlinx.coroutines.launch
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 @Composable
 fun WiFiFtpServerSection(
@@ -152,7 +153,7 @@ fun WiFiFtpServerSection(
                                         scope.launch {
                                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("ftp", serverUrl)))
                                         }
-                                        android.widget.Toast.makeText(context, context.getString(R.string.ftp_address_copied), android.widget.Toast.LENGTH_SHORT).show()
+                                        AppToast.show(context, context.getString(R.string.ftp_address_copied), AppAppToast.LENGTH_SHORT)
                                     }
                                     .padding(top = 2.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -265,7 +266,7 @@ fun WiFiFtpServerSection(
                     onClick = {
                         val p = editPort.toIntOrNull() ?: 2121
                         viewModel.saveFtpServerConfig(p, editUsername, editPassword, editAnonymous, editAutoStart)
-                        android.widget.Toast.makeText(context, context.getString(R.string.ftp_config_saved), android.widget.Toast.LENGTH_SHORT).show()
+                        AppToast.show(context, context.getString(R.string.ftp_config_saved), AppAppToast.LENGTH_SHORT)
                     },
                     modifier = Modifier
                         .fillMaxWidth()

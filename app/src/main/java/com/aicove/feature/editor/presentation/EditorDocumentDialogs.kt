@@ -1,6 +1,5 @@
 package com.aicove.feature.editor.presentation
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +25,7 @@ import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.util.LineDiff
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /**
  * 根级编辑器确认与提示。
@@ -50,7 +50,7 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
                 EditorEvent.FileUnavailable -> unavailableText
                 EditorEvent.EditsChanged -> editsChangedText
             }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            AppToast.show(context, message, AppToast.LENGTH_LONG)
         }
     }
 

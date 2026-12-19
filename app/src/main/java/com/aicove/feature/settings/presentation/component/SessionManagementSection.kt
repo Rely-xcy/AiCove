@@ -1,7 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -107,6 +106,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 internal sealed interface PendingConfirmMove {
     data class CrossEnv(
@@ -166,16 +166,16 @@ internal fun SessionManagementSectionHost(
                 val os = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri) }
                 if (os != null) {
                     viewModel.exportSession(sid, os) { ok ->
-                        Toast.makeText(
+                        AppToast.show(
                             context,
                             context.getString(
                                 if (ok) R.string.chat_export_session_done else R.string.chat_export_session_failed
                             ),
-                            if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
-                        ).show()
+                            if (ok) AppToast.LENGTH_SHORT else AppToast.LENGTH_LONG
+                        )
                     }
                 } else {
-                    Toast.makeText(context, context.getString(R.string.chat_export_session_failed), Toast.LENGTH_LONG).show()
+                    AppToast.show(context, context.getString(R.string.chat_export_session_failed), AppToast.LENGTH_LONG)
                 }
             }
         }
@@ -197,7 +197,7 @@ internal fun SessionManagementSectionHost(
 
     fun handleMoveOutcome(outcome: MoveSessionsOutcome, targetBucket: WorkspaceBucket) {
         if (outcome.movedCount == 0 && outcome.skippedRunningCount > 0) {
-            Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+            AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             return
         }
         if (outcome.movedCount == 0) return
@@ -222,7 +222,7 @@ internal fun SessionManagementSectionHost(
             else ->
                 context.getString(R.string.chat_move_done_multiple, outcome.movedCount, targetBucket.name)
         }
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        AppToast.show(context, msg, AppToast.LENGTH_SHORT)
     }
 
     fun executeMove(ids: Set<String>, targetBucket: WorkspaceBucket, stopRunningFirst: Boolean) {
@@ -240,7 +240,7 @@ internal fun SessionManagementSectionHost(
         if (movable.isEmpty()) return
         val idle = movable.filterNot { it in activeOrQueuedIds }.toSet()
         if (idle.isEmpty()) {
-            Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+            AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             return
         }
         if (viewModel.isCrossEnvironmentMove(idle, targetBucket)) {
@@ -277,7 +277,7 @@ internal fun SessionManagementSectionHost(
         onBatchDelete = {
             val deletable = selection.selectedKeys.filterNot { it in activeOrQueuedIds }.toSet()
             if (deletable.isEmpty()) {
-                Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+                AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             } else {
                 pendingDeleteIds = deletable
             }
@@ -309,7 +309,7 @@ internal fun SessionManagementSectionHost(
             onMoveToWorkspace = {
                 menuSession = null
                 if (session.id in activeOrQueuedIds) {
-                    Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+                    AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
                 } else {
                     pendingMoveIds = setOf(session.id)
                 }
@@ -335,7 +335,7 @@ internal fun SessionManagementSectionHost(
             onDelete = {
                 menuSession = null
                 if (session.id in activeOrQueuedIds) {
-                    Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+                    AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
                 } else {
                     pendingDeleteIds = setOf(session.id)
                 }

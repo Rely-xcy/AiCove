@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -81,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aicove.core.ui.AppDialog
+import com.aicove.core.ui.AppToast
 
 /** 会话内容详情页：展示本地/远程会话的完整聊天记录，支持只读查看、复制、切换打开及移动到其他工作区。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,13 +116,13 @@ internal fun SessionDetailSectionHost(
                 val os = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri) }
                 if (os != null) {
                     viewModel.exportSession(sid, os) { ok ->
-                        Toast.makeText(
+                        AppToast.show(
                             context,
                             context.getString(
                                 if (ok) R.string.chat_export_session_done else R.string.chat_export_session_failed
                             ),
-                            if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
-                        ).show()
+                            if (ok) AppToast.LENGTH_SHORT else AppToast.LENGTH_LONG
+                        )
                     }
                 }
             }
@@ -147,7 +147,7 @@ internal fun SessionDetailSectionHost(
         if (stopRunningFirst) onStopAllAndCloseTerminal()
         viewModel.moveSessions(setOf(session.id), targetBucket) { outcome ->
             if (outcome.movedCount == 0 && outcome.skippedRunningCount > 0) {
-                Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+                AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             } else if (outcome.movedCount > 0) {
                 onSessionsMutated()
                 val followedWs = outcome.followedWorkspace
@@ -155,12 +155,12 @@ internal fun SessionDetailSectionHost(
                 if (followedWs != null && followedSid != null) {
                     onFollowMovedSession(followedWs, followedSid)
                 }
-                Toast.makeText(
+                AppToast.show(
                     context,
                     if (followedWs != null) context.getString(R.string.chat_move_done_followed, followedWs.name)
                     else context.getString(R.string.chat_move_done_single, targetBucket.name),
-                    Toast.LENGTH_SHORT
-                ).show()
+                    AppToast.LENGTH_SHORT
+                )
             }
         }
     }
@@ -179,7 +179,7 @@ internal fun SessionDetailSectionHost(
             }
         } else null,
         onMove = {
-            if (isBusy) Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+            if (isBusy) AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             else showMoveSheet = true
         },
         onRename = { showRenameDialog = true },
@@ -189,13 +189,13 @@ internal fun SessionDetailSectionHost(
             exportLauncher.launch("aicode-session-$safeTitle-${System.currentTimeMillis()}.tar.gz")
         },
         onDelete = {
-            if (isBusy) Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
+            if (isBusy) AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
             else showDeleteConfirm = true
         },
         onCopyMessage = { text ->
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("message", text))
-            Toast.makeText(context, context.getString(R.string.chat_copied), Toast.LENGTH_SHORT).show()
+            AppToast.show(context, context.getString(R.string.chat_copied), AppToast.LENGTH_SHORT)
         }
     )
 

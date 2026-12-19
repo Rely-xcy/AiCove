@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -59,6 +58,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
+import com.aicove.core.ui.AppToast
 
 /**
  * 位于聊天输入框上方的自定义面板栏。
@@ -178,14 +178,14 @@ fun ProviderDashboardBar(
                                     }
                                     context.startActivity(intent)
                                 }.onFailure {
-                                    Toast.makeText(context, context.getString(R.string.common_open_link_failed), Toast.LENGTH_SHORT).show()
+                                    AppToast.show(context, context.getString(R.string.common_open_link_failed), AppToast.LENGTH_SHORT)
                                 }
                             }
                             is AdaptiveCardAction.CopyToClipboard -> {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val clip = ClipData.newPlainText(action.title, action.value)
                                 clipboard?.setPrimaryClip(clip)
-                                Toast.makeText(context, context.getString(R.string.common_copied_with_title, action.title), Toast.LENGTH_SHORT).show()
+                                AppToast.show(context, context.getString(R.string.common_copied_with_title, action.title), AppToast.LENGTH_SHORT)
                             }
                         }
                     }

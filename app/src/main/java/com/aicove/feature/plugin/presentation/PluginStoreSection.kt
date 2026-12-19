@@ -1,6 +1,5 @@
 package com.aicove.feature.plugin.presentation
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,6 +111,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import com.aicove.core.ui.AppToast
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
@@ -144,7 +144,7 @@ internal fun PluginStoreSection(
             } else {
                 context.getString(R.string.plugins_store_refresh_done)
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppToast.show(context, message, AppToast.LENGTH_SHORT)
         }
     }
 
