@@ -215,7 +215,7 @@ class LinuxContainerEngine @Inject constructor(
          * 标记文件由脚本自身写入（内容为下方版本号，或自定义镜像用户选择手动安装时的跳过标记
          * provision-script-skipped），App 端仅读它判断是否完成。
          */
-        private const val PROVISION_VERSION = "provision-script-v11"
+        private const val PROVISION_VERSION = "provision-script-v12"
     }
 
     /** 标记基础包已按 [PROVISION_VERSION] 配置完成（内容为版本号，或用户手动安装的跳过标记），按当前 profile 的 rootfs 目录存放（内置/自定义各自独立）。 */
@@ -656,10 +656,7 @@ class LinuxContainerEngine @Inject constructor(
                     "nativeLibDir=${containerInstaller.prootBin.parentFile?.absolutePath} 可用空间=${space}MB " +
                     "/dev/ptmx(可读=${ptmx.canRead()},可写=${ptmx.canWrite()})"
             )
-            // 初始化脚本现在把日志写在 logs/ 子目录；旧位置仍读一次，兼容还没跑过新脚本的存量设备。
-            val provisionLog = java.io.File(containerInstaller.aicodeDir, "logs/provision.log")
-                .takeIf { it.isFile }
-                ?: java.io.File(containerInstaller.aicodeDir, "provision.log")
+            val provisionLog = java.io.File(containerInstaller.aicodeDir, "provision.log")
             if (provisionLog.isFile) {
                 val tail = runCatching { provisionLog.readLines().takeLast(20).joinToString(" | ") }.getOrDefault("")
                 FileLogger.i(TAG, "provision 日志尾部（$reason）：$tail")
