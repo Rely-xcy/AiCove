@@ -3,7 +3,9 @@ package com.aicove.core.branding
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -24,6 +26,34 @@ class BrandPathsTest {
         assertEquals(selected, BrandPaths.hostDirectory(filesDir))
         assertEquals(listOf("${selected.absolutePath}:/root/.aicove", "${selected.absolutePath}:/root/.aicode"),
             BrandPaths.containerBindings(selected))
+    }
+
+    @Test
+    fun legacyAliasIsRemovedAfterHostMigration() {
+        val filesDir = temporary.root
+        val legacy = File(filesDir, "aicode").apply { mkdir() }
+        File(legacy, "fixture.txt").writeText("fixture")
+        val selected = BrandPaths.hostDirectory(filesDir)
+        // 内容已并进新目录
+        assertEquals("fixture", File(selected, "fixture.txt").readText())
+        // 兼容软链接已被清掉，且再次调用不会装回来
+        val legacyPath = File(filesDir, "aicode").toPath()
+        assertFalse(Files.exists(legacyPath, LinkOption.NOFOLLOW_LINKS))
+        assertEquals(selected, BrandPaths.hostDirectory(filesDir))
+        assertFalse(Files.exists(legacyPath, LinkOption.NOFOLLOW_LINKS))
+    }
+
+    @Test
+    fun legacyAliasIsRemovedAfterProjectMigration() {
+        val workspace = temporary.newFolder("ws")
+        val legacy = File(workspace, ".aicode").apply { mkdir() }
+        File(legacy, "tools.json").writeText("{}")
+        val selected = BrandPaths.projectDirectory(workspace.path)
+        assertEquals("{}", File(selected, "tools.json").readText())
+        val legacyPath = File(workspace, ".aicode").toPath()
+        assertFalse(Files.exists(legacyPath, LinkOption.NOFOLLOW_LINKS))
+        assertEquals(selected, BrandPaths.projectDirectory(workspace.path))
+        assertFalse(Files.exists(legacyPath, LinkOption.NOFOLLOW_LINKS))
     }
 
     @Test

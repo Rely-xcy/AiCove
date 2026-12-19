@@ -64,7 +64,14 @@ object BrandPaths {
                 throw IOException("Configuration root link does not point to its companion directory")
             }
         }
-        return if (migrate) localRoots.select(old.path, new.path) else localRoots.existing(old.path, new.path)
+        if (migrate && new.isDirectory && !existsNoFollow(old)) {
+            // 旧名已不存在、新目录就位：迁移早已完成且兼容链接已被清掉，直接复用新目录。
+            // 再走一次迁移只会把 alias 重新装回去，目录里就永远多出一个名字。
+            return ConfigMigrationResult(ConfigMigrationStatus.ALREADY_MIGRATED, new.canonicalPath)
+        }
+        val result = if (migrate) localRoots.select(old.path, new.path) else localRoots.existing(old.path, new.path)
+        if (migrate && result.completed) removeLegacyAlias(old, new)
+        return result
     }
 
     fun hostDirectory(filesDir: File): File = File(prepareHostDirectory(filesDir).physicalRoot)
@@ -79,10 +86,40 @@ object BrandPaths {
         return path.removePrefix(root).removePrefix("/")
     }
 
-    fun prepareProjectDirectory(workspacePath: String): ConfigMigrationResult = localRoots.select(
-        File(workspacePath, Legacy.CONFIG_DIR_NAME).absolutePath,
-        File(workspacePath, CONFIG_DIR_NAME).absolutePath
-    )
+    fun prepareProjectDirectory(workspacePath: String): ConfigMigrationResult {
+        val legacy = File(workspacePath, Legacy.CONFIG_DIR_NAME)
+        val current = File(workspacePath, CONFIG_DIR_NAME)
+        if (current.isDirectory && !existsNoFollow(legacy)) {
+            // 同 [prepareHostDirectory]：旧名已清掉就别再让迁移把链接装回来。
+            return ConfigMigrationResult(ConfigMigrationStatus.ALREADY_MIGRATED, current.canonicalPath)
+        }
+        val result = localRoots.select(legacy.absolutePath, current.absolutePath)
+        if (result.completed) removeLegacyAlias(legacy, current)
+        return result
+    }
+
+    /** 判断路径本身是否存在（不跟随符号链接：悬空链接也算存在，交给迁移去校验）。 */
+    private fun existsNoFollow(file: File): Boolean =
+        Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+
+    /**
+     * 迁移完成后清掉旧品牌名指向新目录的兼容软链接。
+     *
+     * 迁移已把旧目录内容合进新目录（冲突以新目录为准，旧内容另留 `.aicove-legacy-*` 归档），
+     * 这一层 alias 只是给旧代码路径兜底；本版本所有读取都走 [hostDirectory] / [projectDirectory]
+     * 的物理根，留着它只会让数据目录多出一个名字、工作区里多一个符号链接。
+     *
+     * 只删「符号链接且指向新目录」的那一个：真实目录（不支持 symlink 的平台产出的兼容副本）
+     * 一律不动，避免误删用户数据。
+     */
+    private fun removeLegacyAlias(legacy: File, current: File) {
+        val legacyPath = legacy.toPath()
+        if (!Files.isSymbolicLink(legacyPath)) return
+        val resolved = runCatching { legacyPath.toRealPath() }.getOrNull() ?: return
+        val target = runCatching { current.toPath().toRealPath() }.getOrNull() ?: return
+        if (resolved != target) return
+        runCatching { Files.deleteIfExists(legacyPath) }
+    }
 
     fun projectDirectory(workspacePath: String): File = File(prepareProjectDirectory(workspacePath).physicalRoot)
 }
