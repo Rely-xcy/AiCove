@@ -11,13 +11,14 @@
 # 注意：apk 源分支 v3.21 需与 assets 内 alpine-rootfs 的 Alpine 分支一致（见 ContainerInstaller.ROOTFS_ASSET_VERSION）。
 # 不用 ContainerInstaller.INSTALL_VERSION 对照：那是「是否需要重装」的标记，刻意与 assets 的 Alpine 版本解耦。
 
-PROVISION_VERSION="provision-script-v12"
+PROVISION_VERSION="provision-script-v13"
 PROVISION_SKIPPED="provision-script-skipped"
 MARKER="/.provisioned"
 
-# ── 载入公共库（包名映射/换源/场景等）。按脚本自身所在目录定位：生产脚本在 /root/.aicode/provision.sh、
+# ── 定位公共库（包名映射/换源/场景等）。按脚本自身所在目录定位：生产脚本在 /root/.aicode/provision.sh、
 # 库在 /root/.aicode/lib/；工作区草稿副本（aicode-env/）结构相同，故同一份脚本两处都能跑。
-# 缺失时不阻塞：提示重启 App 重新提取后重进终端。──
+# 只定位、不立即载入：正常设备每次进终端都会跑本脚本，已初始化时只是「读标记 → 退出」，
+# 没必要为此解析六百多行库并做五次包管理器探测。──
 SELF_DIR=$(dirname "$0")
 [ "${SELF_DIR#/}" = "$SELF_DIR" ] && SELF_DIR="$(pwd)/$SELF_DIR"
 AICODE_LIB_DIR="$SELF_DIR/lib"
@@ -26,13 +27,44 @@ if [ ! -f "$LIB_FILE" ]; then
     AICODE_LIB_DIR="${HOME:-/root}/.aicode/lib"
     LIB_FILE="$AICODE_LIB_DIR/env-common.sh"
 fi
-if [ ! -f "$LIB_FILE" ]; then
-    echo "环境工具未就绪，请重启 App 后重新进入终端" >&2
-    exit 0
-fi
-. "$LIB_FILE"
 
-detect_pmgr
+# 载入公共库并探测包管理器。库缺失不阻塞：提示重启 App 重新提取后重进终端。
+load_env_lib() {
+    if [ ! -f "$LIB_FILE" ]; then
+        echo "环境工具未就绪，请重启 App 后重新进入终端" >&2
+        return 1
+    fi
+    . "$LIB_FILE"
+    detect_pmgr
+}
+
+# ── 宿主 supplementary gid 修复 ──
+# proot 会把宿主进程的补充组（Android AID 3003 inet、9997 everybody、App 自身 uid 派生 gid 等）透传进容器，
+# /etc/group 查不到名字会让 groups 等命令报警（cannot find name for group ID xxx）。做法是给缺失的 gid 补一行
+# `gid_<n>:x:<n>:`；历史行先清再补防残留，gid 变化自动跟上。全部静默失败，不阻塞进入 shell。
+# 优化：先比对「现有 gid_ 行」与「本次需要的 gid_ 行」，一致就直接返回——已配置设备每次进终端不再重写
+# /etc/group（少一次写盘，也少一次 sed -i 的临时文件替换）。
+GROUP_FILE="${GROUP_FILE:-/etc/group}"
+host_gids() { id -G 2>/dev/null; }
+sync_host_gids() {
+    [ -f "$GROUP_FILE" ] || return 0
+    gids=$(host_gids) || return 0
+    [ -n "$gids" ] || return 0
+    # 已登记的具名组（排除本脚本写的 gid_ 行）：用一次 grep 取出，循环里用 case 匹配，避免每个 gid 一个进程。
+    named=$(grep -v '^gid_' "$GROUP_FILE" 2>/dev/null)
+    want=""
+    for g in $gids; do
+        case "
+$named
+" in *":x:$g:"*) ;; *) want="$want$g " ;; esac
+    done
+    have=$(sed -n 's/^gid_\([0-9][0-9]*\):x:\1:$/\1/p' "$GROUP_FILE" 2>/dev/null | tr '\n' ' ')
+    [ "$have" = "$want" ] && return 0
+    sed -i '/^gid_/d' "$GROUP_FILE" 2>/dev/null
+    # 末尾缺换行时先补一个，否则新行会粘到最后一行上（手工编辑过的 /etc/group 会这样）。
+    [ -n "$(tail -c 1 "$GROUP_FILE" 2>/dev/null)" ] && echo >> "$GROUP_FILE" 2>/dev/null
+    for g in $want; do echo "gid_$g:x:$g:" >> "$GROUP_FILE" 2>/dev/null; done
+}
 
 # ── 已安装运行时一览（环境安装菜单用）──
 list_installed() {
@@ -119,7 +151,8 @@ env_install_menu() {
 }
 
 # ══ 入口 2：`aicode`（provision.sh --env）→ 直接打开环境安装菜单，不受初始化标记影响 ══
-if [ "$1" = "--env" ]; then
+if [ "${1:-}" = "--env" ]; then
+    load_env_lib || exit 0
     plog "aicode 打开环境安装菜单：PMGR=${PMGR:-未识别}"
     if [ -z "$PMGR" ]; then
         echo "${C_RED}未识别的包管理器（apk/apt-get/dnf/yum/pacman），无法安装依赖。${C_RESET}"
@@ -130,26 +163,19 @@ if [ "$1" = "--env" ]; then
 fi
 
 # ══ 入口 1：首次进入终端的初始化流程 ══
-plog "provision.sh 启动：version=$PROVISION_VERSION HOME=$HOME uid=$(id -u 2>/dev/null)"
+# gid 修复在标记检查之前：已配置设备的 gid 也可能随宿主配置变化，仍要跟上。
+sync_host_gids
 
-# ── 宿主 supplementary gid 修复：proot 会把宿主进程的补充组（Android AID 3003 inet、
-# 9997 everybody、App 自身 uid 派生 gid 等）透传进容器，/etc/group 查不到名字会让
-# groups 等命令报警（cannot find name for group ID xxx）。幂等补行：gid_ 命名空间先清再补
-# 防历史残留；位于 MARKER 检查之前，每次进终端都执行（已配置设备同样生效），gid 变化自动跟上。
-# 全部静默失败，不阻塞进入 shell。
-sed -i '/^gid_/d' /etc/group 2>/dev/null
-for g in $(id -G 2>/dev/null); do
-    grep -q ":x:$g:" /etc/group 2>/dev/null || echo "gid_$g:x:$g:" >> /etc/group 2>/dev/null
-done
+# 已按当前版本完成或用户选择手动安装（跳过）则直接退出。跳过路径不写日志：
+# 这是每次进终端都会走的分支，记下来只会把 provision.log 刷满。
+state=""
+[ -f "$MARKER" ] && { read -r state < "$MARKER" 2>/dev/null || true; }
+case "$state" in
+    "$PROVISION_VERSION"|"$PROVISION_SKIPPED") exit 0 ;;
+esac
 
-# 已按当前版本完成或用户选择手动安装（跳过）则直接退出
-if [ -f "$MARKER" ]; then
-    state=$(cat "$MARKER" 2>/dev/null)
-    if [ "$state" = "$PROVISION_VERSION" ]; then plog "标记已是 $PROVISION_VERSION，跳过菜单"; exit 0; fi
-    if [ "$state" = "$PROVISION_SKIPPED" ]; then plog "用户曾选择手动安装，跳过菜单"; exit 0; fi
-fi
-
-plog "显示初始化菜单：PMGR=${PMGR:-未识别}"
+load_env_lib || exit 0
+plog "显示初始化菜单：version=$PROVISION_VERSION PMGR=${PMGR:-未识别}"
 
 while :; do
     echo ""
