@@ -245,7 +245,9 @@ private fun WorkbenchMenuButton(
         val moreBtnInteraction = remember { MutableInteractionSource() }
         val moreBtnPressed by moreBtnInteraction.collectIsPressedAsState()
         val moreBtnScale by animateFloatAsState(
-            targetValue = if (moreBtnPressed) 0.92f else 1f,
+            // 菜单弹出后不再按「按下」处理：Popup 是 focusable 的，抬起事件会被弹层拿走，
+            // 交互源收不到 Release，按钮会一直卡在缩小状态缩不回去。
+            targetValue = if (moreBtnPressed && !expanded) 0.92f else 1f,
             animationSpec = if (moreBtnPressed) {
                 tween(durationMillis = 70, easing = FastOutLinearInEasing)
             } else {
