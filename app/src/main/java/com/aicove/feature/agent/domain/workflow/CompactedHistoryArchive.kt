@@ -20,7 +20,7 @@ internal val COMPACTED_HISTORY_PATH_REGEX =
     Regex(
         "(?:" + Regex.escape(COMPACTED_HISTORY_CONTAINER_DIR) + "|" +
             Regex.escape(BrandPaths.Legacy.CONFIG_ROOT + "/" + COMPACTED_HISTORY_DIR_NAME) +
-            ")" + """"/([A-Za-z0-9._-]+\.md)""""
+            ")/([A-Za-z0-9._-]+\\.md)"
     )
 
 /**
