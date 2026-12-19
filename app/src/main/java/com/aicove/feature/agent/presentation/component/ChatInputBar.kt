@@ -813,11 +813,11 @@ internal fun SendButton(
         showStop -> colors.error
         isBusy -> Brand.Orange
         canSend -> colors.primary
-        else -> colors.onSurface.copy(alpha = 0.08f)
+        else -> colors.surfaceVariant
     }
     // 相对亮度约 0.18 时黑白前景的对比度相等，不用 App 明暗模式判断按钮图标颜色。
     val iconTint = when {
-        !clickable -> colors.onSurface.copy(alpha = 0.38f)
+        !clickable -> colors.onSurfaceVariant
         buttonColor.luminance() >= 0.18f -> Color.Black
         else -> Color.White
     }
