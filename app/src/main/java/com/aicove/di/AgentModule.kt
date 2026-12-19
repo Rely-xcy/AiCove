@@ -20,6 +20,7 @@ import com.aicove.feature.agent.data.remote.gemini.GeminiApi
 import com.aicove.feature.agent.data.remote.openai.ChatCompletionRequestConverterFactory
 import com.aicove.feature.agent.data.remote.openai.OpenAIApi
 import com.aicove.feature.agent.domain.container.CommandEngine
+import com.aicove.feature.agent.domain.container.ContainerInstaller
 import com.aicove.feature.agent.domain.container.DelegatingCommandEngine
 import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.container.LinuxContainerEngine
@@ -49,6 +50,8 @@ import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicove.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicove.feature.agent.domain.workflow.AgentWorkflow
+import com.aicove.feature.agent.domain.workflow.CompactedHistoryArchive
+import com.aicove.feature.agent.domain.workflow.FileCompactedHistoryArchive
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.permission.ToolPermissionPolicyEngine
 import com.aicove.feature.agent.domain.tool.ToolRegistry
@@ -109,6 +112,12 @@ import com.aicove.feature.workspace.data.repository.WorkspaceRepository
 @Module
 @InstallIn(SingletonComponent::class)
 object AgentModule {
+
+    /** 压缩归档：接口 + 文件实现，单测能以假实现替掉。 */
+    @Provides
+    @Singleton
+    fun provideCompactedHistoryArchive(containerInstaller: ContainerInstaller): CompactedHistoryArchive =
+        FileCompactedHistoryArchive(containerInstaller)
 
     @Provides
     @Singleton

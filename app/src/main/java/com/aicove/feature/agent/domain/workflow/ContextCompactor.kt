@@ -48,7 +48,8 @@ class ContextCompactor @Inject constructor(
     private val systemPromptProvider: SystemPromptProvider,
     private val llmCallRecordDao: LlmCallRecordDao,
     private val generalSettingsRepository: GeneralSettingsRepository,
-    private val messagePersistenceUseCase: MessagePersistenceUseCase
+    private val messagePersistenceUseCase: MessagePersistenceUseCase,
+    private val compactedHistoryArchive: CompactedHistoryArchive
 ) {
     private companion object {
         const val TAG = "ContextCompactor"
@@ -277,9 +278,12 @@ class ContextCompactor @Inject constructor(
             check(!summary.isNullOrBlank()) { "Summary is empty" }
             val markerId = UUID.randomUUID().toString()
             val summaryId = UUID.randomUUID().toString()
+            // 原文归档：被折叠的 head 先写进 compacted-history/，路径附在摘要末尾。
+            // 存档失败不影响压缩（降级为不提示路径），但不能因此把摘要写坏。
+            val archivedSummary = archiveFoldedHistory(sessionId, head, summary)
             val compacted = listOf(
                 AgentMessage.UserMessage(id = markerId, content = CONTEXT_COMPACTION_MARKER),
-                AgentMessage.AssistantMessage(id = summaryId, content = summary)
+                AgentMessage.AssistantMessage(id = summaryId, content = archivedSummary)
             ) + tail
             val compactedTokens = ContextTokenEstimator.estimate(systemPrompt, compacted, tools)
             // 摘要由模型生成，长度不受控：短历史里摘要可能比被替换的原消息更长，压缩没有收益。
@@ -304,14 +308,14 @@ class ContextCompactor @Inject constructor(
                         AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
                             content = CONTEXT_COMPACTION_MARKER, timestamp = requireNotNull(markerTimestamp), isCompactionMarker = true),
                         AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
-                            content = summary, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
+                            content = archivedSummary, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
                     ),
                     summaryId = summaryId,
                     expectedHistory = requireNotNull(expectedHistory)
                 )
                 messagePersistenceUseCase.invalidateHistory(sessionId)
             } else if (persistence != null) {
-                persistence.publishTransientInstruction(summaryId, summary)
+                persistence.publishTransientInstruction(summaryId, archivedSummary)
             }
             FileLogger.i(TAG, "上下文压缩完成：$block 块，$estimatedTokens → $compactedTokens tokens")
             return CompactionResult(compacted, compacted = true)
@@ -326,6 +330,24 @@ class ContextCompactor @Inject constructor(
             aiProvider.maxOutputTokens = originalOutputLimit
             onEvent(AgentEvent.CompactionFinished)
         }
+    }
+
+    /**
+     * 把被折叠的历史原文存档，并把容器内路径追到摘要末尾。摘要正文是路径的唯一权威来源，
+     * 链式摘要会带着它往下传；保留策略按正文里的引用避让，不另建索引。
+     */
+    private suspend fun archiveFoldedHistory(
+        sessionId: String?,
+        head: List<AgentMessage>,
+        summary: String
+    ): String {
+        val path = runCatching {
+            val referenced = runCatching { agentMessageDao.getActiveSummaryContents() }
+                .getOrNull()
+                ?.let(::referencedArchiveFileNames)
+            compactedHistoryArchive.archive(sessionId, head, referenced)
+        }.getOrNull() ?: return summary
+        return "$summary\n\n（被折叠的历史原文已存档：$path ，需要核对更早的细节时可读取该文件。）"
     }
 
     private suspend fun summarize(

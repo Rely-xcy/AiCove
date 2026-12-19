@@ -31,7 +31,8 @@ class ContextCompactorTest {
     private val settings = mockk<GeneralSettingsRepository>()
     private val persistence = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
-    private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence)
+    private val archive = mockk<CompactedHistoryArchive>(relaxed = true)
+    private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence, archive)
 
     private fun prepare(context: Int = 16_000) {
         every { provider.providerId } returns "provider"

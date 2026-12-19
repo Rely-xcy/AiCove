@@ -71,6 +71,10 @@ interface AgentMessageDao {
     @Query("SELECT * FROM agent_messages WHERE sessionId = :sessionId AND isCompacted = 0 AND isContextExcluded = 0 ORDER BY timestamp ASC, id ASC")
     suspend fun getCompactionCandidates(sessionId: String): List<AgentMessageEntity>
 
+    /** 所有会话里仍活跃的摘要正文（压缩归档的保留策略据此避让仍被引用的文件）。 */
+    @Query("SELECT content FROM agent_messages WHERE isContextSummary = 1 AND isCompacted = 0 AND isContextExcluded = 0")
+    suspend fun getActiveSummaryContents(): List<String>
+
     @Query("UPDATE agent_messages SET isCompacted = 1, compactedBySummaryId = :summaryId WHERE sessionId = :sessionId AND id IN (:headIds) AND isCompacted = 0 AND isContextExcluded = 0")
     suspend fun markMessagesCompactedByIds(sessionId: String, headIds: List<String>, summaryId: String): Int
 
