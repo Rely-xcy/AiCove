@@ -18,7 +18,8 @@ BASE_PKGS="bash curl ripgrep git"
 # ── 诊断日志：写入宿主可见的 $HOME/.aicode/provision.log（容器内 /root/.aicode 绑定到 App 私有目录）。
 # 终端 PTY 起不来或卡住时，App 侧「容器诊断」会把本文件尾部一并打进日志，用于判断脚本执行到了哪一步、
 # 菜单有没有弹出来。超过 256KB 只保留尾部 64KB，避免每次进终端追加一行而无限增长。全部静默失败，不阻塞初始化。
-LOG_FILE="$HOME/.aicode/provision.log"
+LOG_FILE="$HOME/.aicode/logs/provision.log"
+mkdir -p "$HOME/.aicode/logs" 2>/dev/null
 # 距上次体积检查还差几次写入（见 plog 里的说明）。
 PLOG_WRITES=0
 plog() {

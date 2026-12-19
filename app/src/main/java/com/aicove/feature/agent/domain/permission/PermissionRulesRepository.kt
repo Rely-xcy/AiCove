@@ -2,6 +2,7 @@ package com.aicove.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicove.core.branding.BrandPaths
+import com.aicove.core.branding.HostDataLayout
 import com.aicove.core.util.FileLogger
 import com.aicove.core.watch.FileChangeBatch
 import com.aicove.core.watch.FileChangeHub
@@ -71,9 +72,9 @@ class PermissionRulesRepository @Inject constructor(
         val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
     }
 
-    /** 全局权限文件：`filesDir/aicode/permissions.json`，与 mcp.json 同级。 */
+    /** 全局权限文件：`filesDir/aicove/config/permissions.json`（宿主私有，容器里没人读它）。 */
     private val globalFile: File
-        get() = File(BrandPaths.hostDirectory(context.filesDir), PERMISSIONS_FILE)
+        get() = HostDataLayout.configFile(BrandPaths.hostDirectory(context.filesDir), PERMISSIONS_FILE)
 
     /** 当前工作区的项目级权限文件：`workspacePath/.aicode/permissions.json`。 */
     private fun projectFileForPath(workspacePath: String): File =
@@ -96,8 +97,11 @@ class PermissionRulesRepository @Inject constructor(
      */
     fun startWatching() {
         watchScope.launch {
+            // 全局文件在 config/ 子目录里：watchAicode 默认只看顶层，得单独订阅这一层。
+            HostDataLayout.configFile(BrandPaths.hostDirectory(context.filesDir), PERMISSIONS_FILE)
             merge(
                 fileChangeHub.watchAicode(),
+                fileChangeHub.watchAicode(HostDataLayout.CONFIG_DIR),
                 fileChangeHub.watchWorkspace("${FileChangeHub.CONTAINER_ROOT}/$AICODE_DIR_NAME")
             ).collect { batch -> refreshFromDisk(batch) }
         }
