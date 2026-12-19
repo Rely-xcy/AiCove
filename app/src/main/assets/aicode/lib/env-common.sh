@@ -19,12 +19,25 @@ BASE_PKGS="bash curl ripgrep git"
 # 终端 PTY 起不来或卡住时，App 侧「容器诊断」会把本文件尾部一并打进日志，用于判断脚本执行到了哪一步、
 # 菜单有没有弹出来。超过 256KB 只保留尾部 64KB，避免每次进终端追加一行而无限增长。全部静默失败，不阻塞初始化。
 LOG_FILE="$HOME/.aicode/provision.log"
+# 距上次体积检查还差几次写入（见 plog 里的说明）。
+PLOG_WRITES=0
 plog() {
     [ -n "$HOME" ] || return 0
+    # 同一句连续重复就不再写：容器每个终端会话都会跑一遍 provision.sh，
+    # 启动行、「标记已是…跳过菜单」这类固定内容会把日志刷满，诊断时反而看不出变化。
+    if [ -f "$LOG_FILE" ]; then
+        last=$(tail -n 1 "$LOG_FILE" 2>/dev/null | sed 's/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] //')
+        [ "$last" = "$*" ] && return 0
+    fi
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$LOG_FILE" 2>/dev/null || return 0
-    sz=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
-    if [ "$sz" -gt 262144 ] 2>/dev/null; then
-        tail -c 65536 "$LOG_FILE" > "$LOG_FILE.tmp" 2>/dev/null && mv "$LOG_FILE.tmp" "$LOG_FILE" 2>/dev/null
+    # 体积检查不必每次写都做：日志上限只有 256KB，攒够 8 条查一次就够，少两次 fork。
+    PLOG_WRITES=$((PLOG_WRITES + 1))
+    if [ "$PLOG_WRITES" -ge 8 ]; then
+        PLOG_WRITES=0
+        sz=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
+        if [ "$sz" -gt 262144 ] 2>/dev/null; then
+            tail -c 65536 "$LOG_FILE" > "$LOG_FILE.tmp" 2>/dev/null && mv "$LOG_FILE.tmp" "$LOG_FILE" 2>/dev/null
+        fi
     fi
     return 0
 }

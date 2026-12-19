@@ -11,7 +11,7 @@
 # 注意：apk 源分支 v3.21 需与 assets 内 alpine-rootfs 的 Alpine 分支一致（见 ContainerInstaller.ROOTFS_ASSET_VERSION）。
 # 不用 ContainerInstaller.INSTALL_VERSION 对照：那是「是否需要重装」的标记，刻意与 assets 的 Alpine 版本解耦。
 
-PROVISION_VERSION="provision-script-v9"
+PROVISION_VERSION="provision-script-v10"
 PROVISION_SKIPPED="provision-script-skipped"
 MARKER="/.provisioned"
 
@@ -130,7 +130,7 @@ if [ "$1" = "--env" ]; then
 fi
 
 # ══ 入口 1：首次进入终端的初始化流程 ══
-plog "provision.sh 启动：version=$PROVISION_VERSION HOME=$HOME uid=$(id -u 2>/dev/null) PATH=$PATH"
+plog "provision.sh 启动：version=$PROVISION_VERSION HOME=$HOME uid=$(id -u 2>/dev/null)"
 
 # ── 宿主 supplementary gid 修复：proot 会把宿主进程的补充组（Android AID 3003 inet、
 # 9997 everybody、App 自身 uid 派生 gid 等）透传进容器，/etc/group 查不到名字会让
