@@ -199,7 +199,7 @@ class AIEditorApp : Application(), Configuration.Provider {
             if (!configRoot.completed) FileLogger.w(TAG, "配置目录迁移未完成：${configRoot.failureCode}")
             // 目录归类：把扁平时期的宿主私有文件（权限规则、初始化日志）挪进 config/ 与 logs/，
             // 迁移残留收进 archive/。目标已存在就保留两份，绝不覆盖。
-            HostDataLayout.migrate(File(configRoot.physicalRoot))
+            HostDataLayout.migrateOnce(File(configRoot.physicalRoot))
         }
         // 全局代理入口：必须在任何 Hilt 注入 / OkHttpClient 构建之前设置，
         // 使 App 侧全部 HTTP 链路（对话、MCP、更新检查等）按需走全局/提供商代理。

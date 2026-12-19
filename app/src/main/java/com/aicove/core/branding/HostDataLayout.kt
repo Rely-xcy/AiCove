@@ -27,6 +27,9 @@ object HostDataLayout {
 
     private const val TAG = "HostDataLayout"
 
+    /** 整理只做一次：标记写在宿主数据根下，之后每次启动直接跳过。 */
+    private const val LAYOUT_MARKER = ".layout-v1"
+
     /** 扁平时期的位置 → 新分类目录。只列宿主私有项。 */
     private val legacyPlacements = listOf(
         "permissions.json" to CONFIG_DIR,
@@ -44,10 +47,14 @@ object HostDataLayout {
     /**
      * 把扁平时期的宿主私有文件挪进分类目录，并在归档目录里收拢迁移残留。
      *
-     * @return 实际移动的条数（0 表示已经整理过）。
+     * 这是一次性迁移：第一次跑完写 `.layout-v1` 标记，之后每次启动直接跳过，
+     * 不再每次开机都去列目录、判文件。没必要为一次布局调整长期付启动开销。
+     *
+     * @return 实际移动的条数（0 表示没有可整理项，或之前已经整理过）。
      */
-    fun migrate(hostDirectory: File): Int {
+    fun migrateOnce(hostDirectory: File): Int {
         if (!hostDirectory.isDirectory) return 0
+        if (File(hostDirectory, LAYOUT_MARKER).isFile) return 0
         var moved = 0
         legacyPlacements.forEach { (name, dirName) ->
             val source = File(hostDirectory, name)
@@ -64,6 +71,9 @@ object HostDataLayout {
                 .onFailure { FileLogger.w(TAG, "旧文件归位失败: ${source.absolutePath}", it) }
         }
         moved += archiveLegacyDirs(hostDirectory)
+        // 不论这次有没有搬东西都写标记：新装用户本来就没有旧文件，之后也不必再检查。
+        runCatching { File(hostDirectory, LAYOUT_MARKER).writeText("1") }
+            .onFailure { FileLogger.w(TAG, "写目录整理标记失败", it) }
         return moved
     }
 

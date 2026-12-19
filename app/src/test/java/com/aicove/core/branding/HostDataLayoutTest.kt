@@ -17,7 +17,7 @@ class HostDataLayoutTest {
         File(host, "permissions.json").writeText("rules")
         File(host, "provision.log").writeText("boot")
 
-        val moved = HostDataLayout.migrate(host)
+        val moved = HostDataLayout.migrateOnce(host)
 
         assertEquals(2, moved)
         assertEquals("rules", File(host, "config/permissions.json").readText())
@@ -33,7 +33,7 @@ class HostDataLayoutTest {
         File(host, "config").mkdirs()
         File(host, "config/permissions.json").writeText("current")
 
-        val moved = HostDataLayout.migrate(host)
+        val moved = HostDataLayout.migrateOnce(host)
 
         assertEquals(0, moved)
         // 旧文件保留原处，新位置不被覆盖
@@ -48,7 +48,7 @@ class HostDataLayoutTest {
         val legacy = File(base, ".aicove-legacy-abc").apply { mkdirs() }
         File(legacy, "settings").writeText("v1")
 
-        val moved = HostDataLayout.migrate(host)
+        val moved = HostDataLayout.migrateOnce(host)
 
         assertEquals(1, moved)
         assertEquals("v1", File(host, "archive/.aicove-legacy-abc/settings").readText())
@@ -64,10 +64,22 @@ class HostDataLayoutTest {
     }
 
     @Test
+    fun layoutMigrationRunsOnlyOnce() {
+        val host = temporary.newFolder("aicove")
+        File(host, "permissions.json").writeText("rules")
+        assertEquals(1, HostDataLayout.migrateOnce(host))
+        // 整理过一次后，旧位置再出现文件也不再搬：这是布局迁移，不该长期挂在启动路径上。
+        File(host, "provision.log").writeText("boot")
+        assertEquals(0, HostDataLayout.migrateOnce(host))
+        assertTrue(File(host, "provision.log").isFile)
+        assertTrue(File(host, ".layout-v1").isFile)
+    }
+
+    @Test
     fun secondRunIsNoOp() {
         val host = temporary.newFolder("aicove")
         File(host, "permissions.json").writeText("rules")
-        assertEquals(1, HostDataLayout.migrate(host))
-        assertEquals(0, HostDataLayout.migrate(host))
+        assertEquals(1, HostDataLayout.migrateOnce(host))
+        assertEquals(0, HostDataLayout.migrateOnce(host))
     }
 }
