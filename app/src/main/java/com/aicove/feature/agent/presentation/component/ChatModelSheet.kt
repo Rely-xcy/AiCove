@@ -74,7 +74,7 @@ internal fun ModelIconButton(
     var showSheet by remember { mutableStateOf(false) }
     val effectiveShowSheet = showSheet || forceOpenSheet
 
-    IconButton(onClick = { showSheet = true }, modifier = modifier.size(36.dp)) {
+    IconButton(onClick = { showSheet = true }, modifier = modifier.size(40.dp)) {
         ModelLogoIcon(modelName = provider?.effectiveModel.orEmpty(), size = 20.dp)
     }
 

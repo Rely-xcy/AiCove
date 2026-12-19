@@ -549,7 +549,7 @@ internal fun ChatInputBar(
                     if (inputOverflows) {
                         IconButton(
                             onClick = { showFullScreenInput = true },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             ThemeIcon(
                                 key = "chat.expandInput",
@@ -597,7 +597,7 @@ internal fun ChatInputBar(
                                 viewModel = workspaceViewModel,
                                 hasRunningSessions = hasRunningSessions,
                                 onSwitchConfirmed = onSwitchWorkspaceConfirmed,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(40.dp),
                                 iconSize = 20.dp
                             )
                         }
@@ -772,7 +772,7 @@ internal fun UploadIconButton(
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(36.dp)
+        modifier = Modifier.size(40.dp)
     ) {
         val tint = MaterialTheme.colorScheme.onSurfaceVariant
         if (iconKey != null && enabled) {
@@ -863,12 +863,19 @@ internal fun SendButton(
         }
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .background(buttonColor)
+                // 点击面扩到外圈 44dp：可见圆只有 36dp，但按钮周围的余量看着也像按钮的一部分，
+                // 点在那儿没反应就会被当作“点不动”。视觉不变，只是把整圈都变成热区。
                 .clickable(enabled = clickable, onClick = if (showStop) onStop else onSend),
             contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(buttonColor)
+            ) {
             if (isBusy) {
                 Icon(
                     imageVector = if (showStop) FeatherIcons.Square else FeatherIcons.ArrowUp,
@@ -886,6 +893,7 @@ internal fun SendButton(
                     role = if (canSend) ThemeIconRole.NORMAL else ThemeIconRole.MUTED
                 )
             }
+        }
         }
     }
 }
