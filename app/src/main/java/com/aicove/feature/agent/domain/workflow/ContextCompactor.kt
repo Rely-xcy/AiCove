@@ -346,7 +346,7 @@ class ContextCompactor @Inject constructor(
                 .getOrNull()
                 ?.let(::referencedArchiveFileNames)
             compactedHistoryArchive.archive(sessionId, head, referenced)
-        }.getOrNull() ?: return summary
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return summary
         return "$summary\n\n（被折叠的历史原文已存档：$path ，需要核对更早的细节时可读取该文件。）"
     }
 

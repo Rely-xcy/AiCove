@@ -261,7 +261,9 @@ class AgentMessageDaoRewindTest {
         coEvery { settings.compactionThresholdPercent() } returns 70
         val prompts = mockk<SystemPromptProvider>()
         every { prompts.resolvePrompt(any()) } returns "{{INSTRUCTION}}"
-        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence, mockk(relaxed = true))
+        val archive = mockk<CompactedHistoryArchive>()
+        every { archive.archive(any(), any(), any()) } returns null
+        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence, archive)
     }
 
     private fun summaryProvider(): AIProvider = mockk<AIProvider>().also { provider ->
