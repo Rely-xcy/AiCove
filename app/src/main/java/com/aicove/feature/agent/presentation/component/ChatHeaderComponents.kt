@@ -258,7 +258,7 @@ private fun WorkbenchMenuButton(
         IconButton(
             onClick = { expanded = !expanded },
             modifier = Modifier
-                .size(40.dp)
+                .size(36.dp)
                 .graphicsLayer { scaleX = moreBtnScale; scaleY = moreBtnScale },
             interactionSource = moreBtnInteraction
         ) {
