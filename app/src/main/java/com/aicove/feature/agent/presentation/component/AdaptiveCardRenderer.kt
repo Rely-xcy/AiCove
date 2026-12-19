@@ -1290,7 +1290,7 @@ private fun RenderCodeBlock(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF1E1E1E))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(Spacing.md)
     ) {
         Text(
@@ -1300,7 +1300,7 @@ private fun RenderCodeBlock(
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             ),
-            color = Color(0xFFD4D4D4)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

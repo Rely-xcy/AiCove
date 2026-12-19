@@ -92,8 +92,6 @@ private val OUTPUT_COLOR = TokenStatsPalette.Output
 private val CACHE_COLOR = TokenStatsPalette.Cache
 private val ERROR_COLOR = TokenStatsPalette.Error
 private val CANCELLED_COLOR = TokenStatsPalette.Cancelled
-private val SUCCESS_COLOR = Color(0xFF2E7D32)
-private val WARNING_COLOR = Color(0xFFE65100)
 
 private fun formatRate(value: Double): String =
     "${value.roundToInt().coerceAtLeast(1)} t/s"
@@ -948,8 +946,8 @@ private fun RequestHealthTimeline(trend: List<DayCallStats>, period: TokenStatsP
                 fontWeight = FontWeight.Bold,
                 color = when {
                     completedCalls == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
-                    totalErrors == 0 -> SUCCESS_COLOR
-                    else -> WARNING_COLOR
+                    totalErrors == 0 -> MaterialTheme.semanticColors.success
+                    else -> MaterialTheme.semanticColors.warning
                 }
             )
             Text(
@@ -988,7 +986,7 @@ private fun RequestHealthTimeline(trend: List<DayCallStats>, period: TokenStatsP
                             .padding(horizontal = 1.dp)
                             .size(9.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(lerp(ERROR_COLOR, SUCCESS_COLOR, fraction))
+                            .background(lerp(ERROR_COLOR, MaterialTheme.semanticColors.success, fraction))
                     )
                 }
                 Spacer(Modifier.width(Spacing.xs))
@@ -1009,7 +1007,7 @@ private fun HealthDot(point: DayCallStats, size: androidx.compose.ui.unit.Dp) {
             .size(size)
             .clip(CircleShape)
             .background(
-                successRate?.let { lerp(ERROR_COLOR, SUCCESS_COLOR, it) }
+                successRate?.let { lerp(ERROR_COLOR, MaterialTheme.semanticColors.success, it) }
                     ?: MaterialTheme.semanticColors.subtleBorder
             )
     )
@@ -1062,7 +1060,11 @@ private fun ProviderStatsRow(
 ) {
     val successRateFloat = if (p.calls > 0) (p.calls - p.errors).toFloat() / p.calls else 0f
     val successRatePercent = String.format(Locale.getDefault(), "%.1f%%", successRateFloat * 100f)
-    val successColor = if (successRateFloat >= 0.95f) SUCCESS_COLOR else WARNING_COLOR
+    val successColor = if (successRateFloat >= 0.95f) {
+        MaterialTheme.semanticColors.success
+    } else {
+        MaterialTheme.semanticColors.warning
+    }
 
     val backgroundColor = if (isSelected) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
@@ -1296,7 +1298,7 @@ private fun CallRecordRow(call: RecentCallRecord, cost: Double?) {
     val statusColor = when (record.status) {
         "error" -> ERROR_COLOR
         "cancelled" -> CANCELLED_COLOR
-        else -> SUCCESS_COLOR
+        else -> MaterialTheme.semanticColors.success
     }
     val statusLabel = when (record.status) {
         "error" -> stringResource(R.string.settings_token_stats_status_error)

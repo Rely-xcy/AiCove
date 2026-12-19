@@ -428,6 +428,7 @@ internal fun SectionHeader(text: String) {
  * 冲突=紫红、类型变更=青。仅取首字符判定，porcelain 的 X/Y 两列统一映射。
  * 前景色根据背景亮度自适应，避免浅灰等高明度背景配白字导致对比度不足。
  */
+@Composable
 private fun statusColor(code: String): Pair<Color, Color> {
     val bg = when (code.firstOrNull()) {
         'A' -> GitStatusColors.Added            // 新增
@@ -439,7 +440,7 @@ private fun statusColor(code: String): Pair<Color, Color> {
         'T' -> GitStatusColors.TypeChanged      // 类型变更
         else -> GitStatusColors.Default         // 兜底
     }
-    val fg = if (bg.luminance() > 0.45f) Color(0xFF0F172A) else Color.White
+    val fg = if (bg.luminance() > 0.45f) MaterialTheme.colorScheme.scrim else Color.White
     return bg to fg
 }
 

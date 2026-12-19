@@ -181,8 +181,8 @@ fun FloatingTabBar(
                 .shadow(
                     elevation = 8.dp,
                     shape = RoundedCornerShape(Radius.pill),
-                    ambientColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color(0xFF040A14).copy(alpha = 0.35f),
-                    spotColor = if (isLight) Color.Black.copy(alpha = 0.14f) else Color(0xFF040A14).copy(alpha = 0.50f)
+                    ambientColor = if (isLight) Color.Black.copy(alpha = 0.08f) else MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
+                    spotColor = if (isLight) Color.Black.copy(alpha = 0.14f) else MaterialTheme.colorScheme.scrim.copy(alpha = 0.50f)
                 )
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(glassBackgroundBrush)
@@ -465,8 +465,8 @@ fun FloatingTabBar(
                 .shadow(
                     elevation = 8.dp,
                     shape = RoundedCornerShape(Radius.pill),
-                    ambientColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color(0xFF040A14).copy(alpha = 0.35f),
-                    spotColor = if (isLight) Color.Black.copy(alpha = 0.14f) else Color(0xFF040A14).copy(alpha = 0.50f)
+                    ambientColor = if (isLight) Color.Black.copy(alpha = 0.08f) else MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
+                    spotColor = if (isLight) Color.Black.copy(alpha = 0.14f) else MaterialTheme.colorScheme.scrim.copy(alpha = 0.50f)
                 )
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(glassBackgroundBrush)

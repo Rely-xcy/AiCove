@@ -115,8 +115,12 @@ fun SwipeToDeleteRow(
     val offsetX = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
     // 不可删除时按钮呈灰色，与可删状态区分
-    val buttonBg = if (deleteEnabled) Color(0xFFEF4444) else Color(0xFF9CA3AF)
-    val buttonBorder = if (deleteEnabled) Color(0xFFF87171) else Color(0xFFD1D5DB)
+    val buttonBg = if (deleteEnabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+    val buttonBorder = if (deleteEnabled) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    }
 
     Box(modifier = modifier.fillMaxWidth()) {
         // 底层删除按钮：宽度固定，露出程度/缩放/透明度全部在 graphicsLayer 里按动画值现算。

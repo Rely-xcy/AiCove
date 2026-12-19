@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.ThemeIcon
+import com.aicove.core.theme.semanticColors
 import com.aicove.feature.agent.presentation.BrowseClipboard
 import com.aicove.feature.agent.presentation.FileBrowseState
 import com.aicove.feature.agent.presentation.FileTreeNode
@@ -649,7 +650,7 @@ private fun FileTreeRow(
     val isDotfile = node.root == null && node.entry.name.startsWith(".")
     val decorationColor: Color? = when {
         node.hasError -> MaterialTheme.colorScheme.error
-        node.ignored -> FileTreeIgnoredColor
+        node.ignored -> fileTreeIgnoredColor()
         isDotfile -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
         else -> null
     }
@@ -755,8 +756,9 @@ private fun FileTreeIcon(node: FileTreeNode, decorationColor: Color?) {
     )
 }
 
-/** .gitignore 命中条目的弱化色（橙，类 VSCode）。 */
-private val FileTreeIgnoredColor = Color(0xFFCC8844)
+/** .gitignore 命中条目的弱化色（警告色，类 VSCode 的橙）。 */
+@Composable
+private fun fileTreeIgnoredColor(): Color = MaterialTheme.semanticColors.warning
 
 /** 文件树一行的显示名：根节点用根标签（工作区根 `workspace` / 当前容器名），其余用条目名。 */
 private val FileTreeNode.displayName: String get() = root?.label ?: entry.name

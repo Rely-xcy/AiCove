@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
@@ -42,13 +41,10 @@ fun AppSwitch(
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-
     // 轨道颜色
     val targetTrackColor = when {
         checked -> MaterialTheme.colorScheme.primary
-        isLight -> Color(0xFFE2E8F0)
-        else -> Color(0xFF334155)
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val animatedTrackColor by animateColorAsState(
         targetValue = targetTrackColor,
@@ -56,8 +52,8 @@ fun AppSwitch(
         label = "switchTrackColor"
     )
 
-    // 滑块颜色
-    val thumbColor = if (isLight) Color.White else Color(0xFFF8FAFC)
+    // 滑块颜色：明暗两套本来都是近白，直接用白色
+    val thumbColor = Color.White
 
     // 滑块位移（轨道宽 42dp，内边距 2dp，滑块 20dp，位移范围 2dp -> 20dp）
     val thumbOffset by animateDpAsState(
