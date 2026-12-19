@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -121,7 +122,7 @@ internal fun ChatModeMenu(
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = accentText,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = Spacing.xs)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
         }
@@ -129,7 +130,7 @@ internal fun ChatModeMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            Column(modifier = Modifier.width(168.dp).padding(vertical = 4.dp)) {
+            Column(modifier = Modifier.widthIn(min = 124.dp).padding(vertical = 4.dp)) {
                 AgentMode.entries.forEach { option ->
                     ModeMenuItem(
                         label = option.name,
@@ -226,7 +227,7 @@ private fun ModeMenuItem(
             .background(pressedBackground)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .padding(horizontal = 10.dp, vertical = 11.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(8.dp).background(dotColor, CircleShape))
