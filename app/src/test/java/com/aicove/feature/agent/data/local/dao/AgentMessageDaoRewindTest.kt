@@ -14,6 +14,7 @@ import com.aicove.feature.agent.domain.provider.AIProvider
 import com.aicove.feature.agent.domain.provider.AIResponse
 import com.aicove.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicove.feature.agent.domain.workflow.AgentEvent
+import com.aicove.feature.agent.domain.workflow.CompactedHistoryArchive
 import com.aicove.feature.agent.domain.workflow.ContextCompactor
 import com.aicove.feature.agent.domain.workflow.TurnPersistence
 import com.aicove.feature.settings.data.remote.ModelMetadataService
