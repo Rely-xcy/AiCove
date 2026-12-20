@@ -40,8 +40,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -89,6 +87,8 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.ThemeIcon
 import com.aicove.core.theme.ThemeIconRole
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.appTextFieldColors
+import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.rememberImeBottomInset
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
@@ -504,7 +504,7 @@ internal fun ChatInputBar(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
                 ) {
-                    TextField(
+                    AppTextField(
                         value = inputFieldValue,
                         onValueChange = { new ->
                             inputFieldValue = new
@@ -514,7 +514,7 @@ internal fun ChatInputBar(
                             .weight(1f)
                             .heightIn(min = INPUT_FIELD_MIN_HEIGHT, max = INPUT_FIELD_MAX_HEIGHT)
                             .onSizeChanged { inputFieldWidthPx = it.width },
-                        placeholder = {
+                        placeholderComposable = {
                             Text(
                                 stringResource(if (isBusy) R.string.chat_queue_hint else R.string.chat_input_placeholder),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -531,13 +531,14 @@ internal fun ChatInputBar(
                         } else {
                             KeyboardActions.Default
                         },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
+                        singleLine = false,
+                        maxLines = Int.MAX_VALUE,
+                        textStyle = inputTextStyle,
+                        shape = RoundedCornerShape(0.dp),
+                        colors = appTextFieldColors(
                             unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
+                            focusedContainerColor = Color.Transparent,
+                            borderless = true
                         )
                     )
 
@@ -721,26 +722,27 @@ private fun FullScreenInputDialog(
                     }
                 }
 
-                TextField(
+                AppTextField(
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .focusRequester(focusRequester),
-                    placeholder = {
+                    placeholderComposable = {
                         Text(
                             placeholder,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
+                    singleLine = false,
+                    maxLines = Int.MAX_VALUE,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    shape = RoundedCornerShape(0.dp),
+                    colors = appTextFieldColors(
                         unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
+                        focusedContainerColor = Color.Transparent,
+                        borderless = true
                     )
                 )
             }
