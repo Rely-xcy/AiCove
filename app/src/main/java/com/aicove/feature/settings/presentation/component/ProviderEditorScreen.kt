@@ -1716,8 +1716,7 @@ private fun ProviderHeadersSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
+    val headersScrollState = rememberScrollState()
     AdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1727,7 +1726,7 @@ private fun ProviderHeadersSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = screenHeight * 0.88f)
+                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.88f)
                 .imePadding()
         ) {
             // 顶部标题栏：居中标题 + 右侧关闭。
@@ -1771,7 +1770,7 @@ private fun ProviderHeadersSheet(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(headersScrollState)
                     .padding(horizontal = 20.dp)
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1848,6 +1847,7 @@ private fun ProviderHeadersSheet(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                HeaderTemplateRow(headers = headers, isScrolling = headersScrollState.isScrollInProgress)
                 Surface(
                     onClick = { headers.add("" to "") },
                     shape = RoundedCornerShape(Radius.md),
