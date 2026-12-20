@@ -65,7 +65,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aicove.core.theme.Radius
 import com.aicove.core.theme.ThemePackSlot
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
@@ -335,6 +334,7 @@ fun SettingsScreen(
         com.aicove.core.util.LanguageRegistry.languages.firstOrNull { it.tag == languageTag }?.displayName
             ?: stringResource(R.string.language_follow_system)
     }
+
 
     var section by remember { mutableStateOf(SettingsSection.Menu) }
     var logReturnSection by remember { mutableStateOf(SettingsSection.Menu) }
@@ -2210,7 +2210,7 @@ fun SettingsScreen(
         }
         Dialog(onDismissRequest = dismiss) {
             Surface(
-                shape = RoundedCornerShape(Radius.xl),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2258,7 +2258,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .height(44.dp)
                             .padding(top = 4.dp),
-                        shape = RoundedCornerShape(Radius.mdLarge)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(stringResource(R.string.container_announcement_got_it))
                     }
@@ -2275,7 +2275,7 @@ fun SettingsScreen(
         }
         Dialog(onDismissRequest = dismiss) {
             Surface(
-                shape = RoundedCornerShape(Radius.xl),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2323,7 +2323,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .height(44.dp)
                             .padding(top = 4.dp),
-                        shape = RoundedCornerShape(Radius.mdLarge)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(stringResource(R.string.common_got_it))
                     }
