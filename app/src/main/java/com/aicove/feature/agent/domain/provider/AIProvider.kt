@@ -285,19 +285,15 @@ private val VERSION_SEGMENT_REGEX = Regex("""^v\d+.*$""", RegexOption.IGNORE_CAS
 
 /**
  * 把提供商自定义请求头中的占位符替换为运行时值后返回最终待写出的 Header 表。
- * 目前支持 `{{SESSION_ID}}`（当前会话 id，无会话时替换为空串）与 `{{API_KEY}}`（本次实际取用的 Key）。
- * 空 Header 名在保存侧已被清洗，这里再防御性跳过一次。
+ *
+ * 实现放在 [com.aicove.core.util.resolveCustomHeaders]，以便 settings 层的模型测试
+ * 也能复用同一套占位符规则而不引入 feature 间反向依赖。
  */
 fun resolveCustomHeaders(
     customHeaders: Map<String, String>,
     sessionId: String?,
     apiKey: String
-): Map<String, String> = customHeaders
-    .filterKeys { it.isNotBlank() }
-    .mapValues { (_, raw) ->
-        raw.replace("{{SESSION_ID}}", sessionId ?: "")
-            .replace("{{API_KEY}}", apiKey)
-    }
+): Map<String, String> = com.aicove.core.util.resolveCustomHeaders(customHeaders, sessionId, apiKey)
 
 /** 官方给出推荐采样温度、填别的值会明显掉效果的 Gemini 世代；其余 Gemini 不发温度。 */
 private val GEMINI_MODELS_WITH_SAMPLING_DEFAULTS = listOf(

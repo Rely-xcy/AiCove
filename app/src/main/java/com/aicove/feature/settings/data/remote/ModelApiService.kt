@@ -2,6 +2,7 @@ package com.aicove.feature.settings.data.remote
 
 import android.content.Context
 import com.aicove.R
+import com.aicove.core.util.resolveCustomHeaders
 import com.aicove.core.util.toUserMessage
 import com.aicove.feature.agent.domain.provider.joinUrl
 import com.aicove.feature.settings.domain.model.ProviderType
@@ -82,7 +83,7 @@ class ModelApiService @Inject constructor(
             val request = Request.Builder()
                 .url(url)
                 .applyAuth(apiKey, type)
-                .applyCustomHeaders(customHeaders)
+                .applyCustomHeaders(customHeaders, apiKey)
                 .get()
                 .build()
 
@@ -251,7 +252,7 @@ class ModelApiService @Inject constructor(
             val request = Request.Builder()
                 .url(url)
                 .applyAuth(apiKey, type)
-                .applyCustomHeaders(customHeaders)
+                .applyCustomHeaders(customHeaders, apiKey)
                 .post(payload.toRequestBody("application/json".toMediaType()))
                 .build()
             capturedUrl = url
@@ -333,8 +334,13 @@ class ModelApiService @Inject constructor(
             else -> this.header("Authorization", "Bearer $apiKey")
         }
 
-    private fun Request.Builder.applyCustomHeaders(customHeaders: Map<String, String>): Request.Builder =
-        this.apply { customHeaders.forEach { (name, value) -> if (name.isNotBlank()) header(name, value) } }
+    private fun Request.Builder.applyCustomHeaders(
+        customHeaders: Map<String, String>,
+        apiKey: String
+    ): Request.Builder = this.apply {
+        resolveCustomHeaders(customHeaders, sessionId = null, apiKey = apiKey)
+            .forEach { (name, value) -> if (name.isNotBlank()) header(name, value) }
+    }
 
     /** 转成安全的 JSON 字符串字面量（含引号、正确转义）。 */
     private fun String.jsonStr(): String = JsonPrimitive(this).toString()
