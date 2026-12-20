@@ -238,7 +238,7 @@ internal fun BranchesTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 ) { Text(stringResource(R.string.common_create)) }
             }
         }

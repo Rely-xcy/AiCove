@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,7 +90,7 @@ internal fun ProviderPresetSheet(
                 item(key = "__custom__") {
                     Surface(
                         onClick = onSelectCustom,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(Radius.mdLarge),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -141,7 +142,7 @@ internal fun ProviderPresetSheet(
                     items(officialPresets, key = { it.id }) { preset ->
                         Surface(
                             onClick = { onSelectOfficial(preset) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(Radius.mdLarge),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -210,7 +211,7 @@ internal fun ProviderPresetSheet(
                                         onClick = {
                                             runCatching { uriHandler.openUri(preset.websiteUrl) }
                                         },
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = RoundedCornerShape(Radius.sm),
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                     ) {
                                         Row(

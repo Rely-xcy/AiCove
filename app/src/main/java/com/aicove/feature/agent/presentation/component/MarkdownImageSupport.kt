@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.LocalImageViewer
 import com.aicove.core.ui.MARKDOWN_MAX_EDGE
 import com.aicove.core.ui.decodeSampledBitmap
@@ -67,7 +68,7 @@ internal class MarkdownImageTransformer(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = MAX_HEIGHT_DP)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(Radius.sm))
                 .clickable(onClickLabel = clickLabel) { viewer.show(markdownViewerRequest(link)) }
         }
         return ImageData(painter = p, modifier = modifier, contentScale = ContentScale.Fit)

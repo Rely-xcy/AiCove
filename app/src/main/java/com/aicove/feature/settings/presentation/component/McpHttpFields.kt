@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.SegmentedTabs
 import com.aicove.feature.agent.domain.mcp.McpTransportType
@@ -90,7 +91,7 @@ internal fun McpHttpFields(
     } else {
         headers.forEachIndexed { index, (k, v) ->
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -142,7 +143,7 @@ internal fun McpHttpFields(
     Row {
         Surface(
             onClick = { headers.add("" to "") },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(Radius.mdLarge),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         ) {
             Row(

@@ -333,7 +333,7 @@ private fun DevHeaderCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = MaterialTheme.semanticColors.cardSurface
     ) {
         Row(
@@ -347,7 +347,7 @@ private fun DevHeaderCard(
                     .size(48.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -355,7 +355,7 @@ private fun DevHeaderCard(
                     icon = installed?.content?.icon,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     iconSize = 26.dp,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 )
             }
             Spacer(modifier = Modifier.width(Spacing.lg))

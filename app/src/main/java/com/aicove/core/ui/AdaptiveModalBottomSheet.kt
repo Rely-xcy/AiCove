@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 
 /**
@@ -140,7 +141,7 @@ fun AdaptiveModalBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.lg, vertical = Spacing.xl)
                     .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.85f).dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(Radius.xl),
                 color = containerColor,
                 contentColor = contentColor,
                 tonalElevation = tonalElevation

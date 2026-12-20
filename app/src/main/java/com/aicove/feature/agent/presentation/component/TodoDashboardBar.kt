@@ -121,7 +121,7 @@ fun TodoDashboardBar(
 
                 // 进度胶囊或当前进行中的任务简述
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(Radius.xs),
                     color = if (completedCount == totalCount && totalCount > 0) {
                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
                     } else {

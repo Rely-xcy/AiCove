@@ -705,7 +705,7 @@ private fun BackupTargetCard(
                     onClick = onUpload,
                     enabled = !working,
                     modifier = Modifier.weight(1f).height(32.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(Radius.sm)
                 ) {
                     Text(
                         text = stringResource(R.string.backup_net_upload_short),
@@ -717,7 +717,7 @@ private fun BackupTargetCard(
                     onClick = onRestore,
                     enabled = !working,
                     modifier = Modifier.weight(1f).height(32.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(Radius.sm),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.primary
                     )
@@ -742,7 +742,7 @@ private fun TargetIconBox(type: BackupTargetType) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.sm))
     ) {
         Icon(
             imageVector = icon,

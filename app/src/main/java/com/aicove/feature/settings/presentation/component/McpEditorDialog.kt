@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import com.aicove.core.ui.AppSwitch
 import androidx.compose.material3.Text
@@ -282,7 +283,7 @@ fun McpServerEditDialog(
 
                             // 是否启用 Card
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(Radius.mdLarge),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -451,7 +452,7 @@ fun McpServerEditDialog(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(RoundedCornerShape(Radius.xs))
                                             .clickable { disabledToolsSet.clear() }
                                             .padding(horizontal = 6.dp, vertical = 4.dp)
                                     )
@@ -460,7 +461,7 @@ fun McpServerEditDialog(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(RoundedCornerShape(Radius.xs))
                                             .clickable {
                                                 disabledToolsSet.clear()
                                                 disabledToolsSet.addAll(tools.map { it.name })
@@ -500,7 +501,7 @@ fun McpServerEditDialog(
                                     var descriptionExpanded by remember(tool.name) { mutableStateOf(false) }
 
                                     Card(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(Radius.mdLarge),
                                         colors = CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                                         ),
@@ -599,7 +600,7 @@ fun McpServerEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ) {
                         Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))

@@ -297,7 +297,7 @@ internal fun ModelTestResultLine(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(Radius.xs))
             .clickable { showDetail = true }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
@@ -425,7 +425,7 @@ internal fun ModelTestDetailBottomSheet(
                         )
                         Spacer(Modifier.width(Spacing.sm))
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
+                            shape = RoundedCornerShape(Radius.xs),
                             color = if (result.success) MaterialTheme.semanticColors.success.copy(alpha = 0.15f)
                             else MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
                         ) {
@@ -476,7 +476,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = bgCardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -501,7 +501,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = bgCardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -529,7 +529,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = bgCardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -555,7 +555,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = bgCardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -583,7 +583,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = bgCardColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -608,7 +608,7 @@ internal fun ModelTestDetailBottomSheet(
                             color = MaterialTheme.colorScheme.error
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
                             modifier = Modifier.fillMaxWidth()
                         ) {

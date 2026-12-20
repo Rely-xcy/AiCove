@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AppTextField
 import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
@@ -76,7 +77,7 @@ internal fun GitUserIdentityCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(Radius.mdLarge),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary

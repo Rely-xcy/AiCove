@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -183,7 +184,7 @@ internal fun TodoItemRow(item: ParsedTodoItem) {
         if (isInProgress) {
             Spacer(Modifier.width(Spacing.xs))
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = RoundedCornerShape(Radius.xs),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(

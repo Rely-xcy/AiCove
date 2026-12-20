@@ -33,6 +33,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -144,7 +145,7 @@ private fun CompactSegments(
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(Radius.mdLarge)
             )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -154,7 +155,7 @@ private fun CompactSegments(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Radius.sm))
                     .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
                     .clickable { onSelect(index) }
                     .padding(vertical = 8.dp),
@@ -193,7 +194,7 @@ private fun SheetSaveButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(Radius.mdLarge)
         ) {
             Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))

@@ -733,7 +733,7 @@ private fun CapabilityGroupRow(group: PluginCapabilityGroup, active: Boolean) {
                     .size(32.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(Radius.sm)
                     ),
                 contentAlignment = Alignment.Center
             ) {

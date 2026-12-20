@@ -723,7 +723,7 @@ private fun TokenStatsFilterBar(
 private fun SummaryCard(label: String, value: String, sub: String? = null, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = MaterialTheme.semanticColors.cardSurface
     ) {
         Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = 12.dp)) {

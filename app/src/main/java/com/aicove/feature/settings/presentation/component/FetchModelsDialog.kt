@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import com.aicove.core.theme.Radius
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
 import androidx.compose.foundation.clickable
@@ -217,7 +218,7 @@ internal fun FetchModelsDialog(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(Radius.sm))
                                         .then(
                                             if (debugInfo != null) Modifier.clickable { showDebugSheet = true } else Modifier
                                         )
@@ -392,7 +393,7 @@ private fun FetchModelsSkeleton() {
                             .padding(horizontal = Spacing.lg, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SkeletonBlock(width = 24.dp, height = 24.dp, color = block, shape = RoundedCornerShape(8.dp))
+                        SkeletonBlock(width = 24.dp, height = 24.dp, color = block, shape = RoundedCornerShape(Radius.sm))
                         Spacer(Modifier.width(Spacing.md))
                         Column(
                             modifier = Modifier.weight(1f),
@@ -414,7 +415,7 @@ private fun SkeletonBlock(
     width: Dp,
     height: Dp,
     color: Color,
-    shape: Shape = RoundedCornerShape(4.dp),
+    shape: Shape = RoundedCornerShape(Radius.xs),
     modifier: Modifier = Modifier
 ) {
     Box(

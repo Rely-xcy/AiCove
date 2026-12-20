@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AdaptiveModalBottomSheet
@@ -244,7 +245,7 @@ fun BrowserScreen(
             // 错误提示
             if (activeTab?.error != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.mdLarge),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier
                         .align(Alignment.Center)

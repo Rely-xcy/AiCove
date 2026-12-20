@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.R
 import com.aicove.core.theme.LogLevelColors
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import com.aicove.core.util.LogLevel
@@ -484,11 +485,11 @@ private fun GroupedLogItemView(
                     Spacer(Modifier.width(6.dp))
                     val tag = entry.tag
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(Radius.xs),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Radius.xs))
                             .then(
                                 if (onTagClick != null) Modifier.clickable { onTagClick(tag) }
                                 else Modifier
@@ -610,7 +611,7 @@ private fun LogLetterBadge(level: LogLevel) {
     Box(
         modifier = Modifier
             .size(width = 18.dp, height = 16.dp)
-            .background(color.copy(alpha = 0.16f), RoundedCornerShape(4.dp)),
+            .background(color.copy(alpha = 0.16f), RoundedCornerShape(Radius.xs)),
         contentAlignment = Alignment.Center
     ) {
         Text(

@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AppTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -67,7 +68,7 @@ internal fun McpStdioFields(
     } else {
         args.forEachIndexed { index, value ->
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -110,7 +111,7 @@ internal fun McpStdioFields(
     Row {
         Surface(
             onClick = { args.add("") },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(Radius.mdLarge),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         ) {
             Row(
@@ -150,7 +151,7 @@ internal fun McpStdioFields(
     } else {
         env.forEachIndexed { index, (k, v) ->
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -202,7 +203,7 @@ internal fun McpStdioFields(
     Row {
         Surface(
             onClick = { env.add("" to "") },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(Radius.mdLarge),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         ) {
             Row(

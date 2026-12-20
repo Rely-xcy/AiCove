@@ -284,7 +284,7 @@ private fun AiLogBlockCard(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(Radius.xs),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 ) {
                     Text(
@@ -317,7 +317,7 @@ private fun AiLogBlockCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(Radius.xs),
                     color = statusColor.copy(alpha = 0.14f)
                 ) {
                     Text(
@@ -443,7 +443,7 @@ private fun AiLogSectionBlock(
                     onCopy()
                     copied = true
                 },
-                shape = RoundedCornerShape(4.dp),
+                shape = RoundedCornerShape(Radius.xs),
                 color = MaterialTheme.semanticColors.cardSurface
             ) {
                 Row(

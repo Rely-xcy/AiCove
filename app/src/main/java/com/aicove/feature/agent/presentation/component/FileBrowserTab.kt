@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -657,7 +658,7 @@ private fun FileTreeRow(
     Row(
         modifier = modifier
             .width(rowWidth)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = Spacing.xs + 2.dp)
             .padding(start = Spacing.sm, end = Spacing.md),

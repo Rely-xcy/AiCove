@@ -139,7 +139,7 @@ private fun ProjectHeaderCard(
                     .size(36.dp)
                     .background(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(Radius.sm)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -209,7 +209,7 @@ private fun ToolListItemRow(
                     .size(40.dp)
                     .background(
                         color = iconColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radius.md)
                     ),
                 contentAlignment = Alignment.Center
             ) {

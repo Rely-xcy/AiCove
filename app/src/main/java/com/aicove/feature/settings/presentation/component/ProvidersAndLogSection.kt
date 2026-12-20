@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.BatchDeleteConfirmDialog
@@ -128,7 +129,7 @@ internal fun ProvidersSection(
                         label = "providerDragElevation"
                     )
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radius.lg),
                         color = MaterialTheme.semanticColors.cardSurface,
                         shadowElevation = dragElevation,
                         modifier = Modifier
@@ -278,7 +279,7 @@ fun ProviderItem(
                         .size(40.dp)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(Radius.sm)
                         )
                 ) {
                     ProviderLogoIcon(

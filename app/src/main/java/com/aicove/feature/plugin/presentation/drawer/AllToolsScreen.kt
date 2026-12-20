@@ -241,7 +241,7 @@ private fun AllToolCard(
                     .size(44.dp)
                     .background(
                         color = iconColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(Radius.md)
                     ),
                 contentAlignment = Alignment.Center
             ) {

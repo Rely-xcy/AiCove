@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.ChevronRotationStyle
 import com.aicove.core.ui.ExpandableChevronIcon
 import androidx.compose.ui.graphics.Color
@@ -120,7 +121,7 @@ internal fun SettingsGroup(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = MaterialTheme.semanticColors.cardSurface,
         shadowElevation = 0.dp
     ) {
@@ -143,7 +144,7 @@ internal fun LazyGroupItem(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(MaterialTheme.semanticColors.cardSurface)
     ) {
         content()

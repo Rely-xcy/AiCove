@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.core.theme.AIEditorTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import compose.icons.FeatherIcons
@@ -275,7 +276,7 @@ private fun CrashScreen(
                     OutlinedButton(
                         onClick = onCopy,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ) {
                         Icon(FeatherIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(Spacing.xs))
@@ -284,7 +285,7 @@ private fun CrashScreen(
                     Button(
                         onClick = onRestart,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ) {
                         Icon(FeatherIcons.RefreshCw, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(Spacing.xs))
@@ -306,7 +307,7 @@ private fun CrashScreen(
             // 顶部提示条：温和提示异常已被安全隔离
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
             ) {
                 Row(
@@ -343,7 +344,7 @@ private fun CrashScreen(
             CrashSectionHeader(text = stringResource(R.string.crash_section_environment))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = cardBg,
                 shadowElevation = 0.dp
             ) {
@@ -391,7 +392,7 @@ private fun CrashScreen(
             CrashSectionHeader(text = stringResource(R.string.crash_section_stack))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = cardBg,
                 shadowElevation = 0.dp
             ) {
@@ -399,7 +400,7 @@ private fun CrashScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 140.dp, max = 300.dp)
-                        .background(MaterialTheme.semanticColors.mutedSurface, RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.semanticColors.mutedSurface, RoundedCornerShape(Radius.lg))
                         .padding(Spacing.md)
                 ) {
                     Text(

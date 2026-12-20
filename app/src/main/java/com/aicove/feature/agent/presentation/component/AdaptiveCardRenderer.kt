@@ -1289,7 +1289,7 @@ private fun RenderCodeBlock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(Spacing.md)
     ) {

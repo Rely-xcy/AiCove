@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -248,7 +249,7 @@ internal fun AddModelSheet(
 
                 SectionLabel(stringResource(R.string.provider_model_capabilities))
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.mdLarge),
                     colors = CardDefaults.cardColors(
                         // 中性浅灰，避免 surfaceVariant 在蓝调主题下偏蓝。
                         containerColor = MaterialTheme.semanticColors.mutedSurface
@@ -284,7 +285,7 @@ internal fun AddModelSheet(
 
                 SectionLabel(stringResource(R.string.provider_model_section_reasoning))
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.mdLarge),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.semanticColors.mutedSurface
                     ),
@@ -364,7 +365,7 @@ internal fun AddModelSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 ) {
                     Icon(FeatherIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))

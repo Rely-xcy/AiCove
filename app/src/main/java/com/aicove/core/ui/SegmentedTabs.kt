@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.semanticColors
 
 /**
@@ -59,7 +60,7 @@ fun SegmentedTabs(
         modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.mdLarge))
             .background(trackColor)
             .padding(3.dp)
             .alpha(if (enabled) 1f else 0.55f)

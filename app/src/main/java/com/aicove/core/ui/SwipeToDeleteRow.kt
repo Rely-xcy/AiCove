@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import compose.icons.FeatherIcons
@@ -142,9 +143,9 @@ fun SwipeToDeleteRow(
                         scaleX = (0.4f + 0.6f * progress).coerceIn(0f, 1f)
                         scaleY = (0.7f + 0.3f * progress).coerceIn(0f, 1f)
                     }
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(Radius.md))
                     .background(buttonBg)
-                    .border(1.dp, buttonBorder, RoundedCornerShape(10.dp))
+                    .border(1.dp, buttonBorder, RoundedCornerShape(Radius.md))
                     .clickable(enabled = deleteEnabled) {
                         coroutineScope.launch {
                             offsetX.animateTo(0f)

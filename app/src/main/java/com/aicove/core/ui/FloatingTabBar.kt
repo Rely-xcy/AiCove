@@ -313,7 +313,7 @@ fun FloatingTabBar(
                                 scaleX = tabScale
                                 scaleY = tabScale
                             }
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(Radius.xl))
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
@@ -578,7 +578,7 @@ fun FloatingTabBar(
                                 scaleX = tabScale
                                 scaleY = tabScale
                             }
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(Radius.xl))
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,

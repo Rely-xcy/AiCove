@@ -160,7 +160,7 @@ fun SyncSettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(Radius.mdLarge)
             ) {
                 Text(stringResource(R.string.sync_save_settings))
             }
@@ -189,7 +189,7 @@ private fun RowIconBox(icon: androidx.compose.ui.graphics.vector.ImageVector) {
             .size(40.dp)
             .background(
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(Radius.sm)
             )
     ) {
         Icon(
@@ -359,7 +359,7 @@ fun RemoteMountCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(32.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(Radius.sm),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
                         )
@@ -371,7 +371,7 @@ fun RemoteMountCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(32.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(Radius.sm)
                     ) {
                         Text(
                             stringResource(R.string.sync_upload_changes),
@@ -384,7 +384,7 @@ fun RemoteMountCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(32.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(Radius.sm)
                     ) {
                         Text(
                             stringResource(R.string.sync_download_all),
@@ -430,7 +430,7 @@ fun RemoteMountCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ) {
                         Icon(FeatherIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))

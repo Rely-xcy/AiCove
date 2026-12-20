@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.SwipeToDeleteRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -180,7 +181,7 @@ internal fun ProviderKeysPage(
                             label = "providerKeyDragElevation"
                         )
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radius.lg),
                             color = MaterialTheme.semanticColors.cardSurface,
                             shadowElevation = dragElevation,
                             modifier = Modifier

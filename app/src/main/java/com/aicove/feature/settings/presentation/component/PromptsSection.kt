@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AppSwitch
@@ -222,7 +223,7 @@ private fun PromptList(
                     label = "promptDragElevation"
                 )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = MaterialTheme.semanticColors.cardSurface,
                     shadowElevation = dragElevation,
                     modifier = Modifier
@@ -297,7 +298,7 @@ private fun PromptRow(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.sm)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

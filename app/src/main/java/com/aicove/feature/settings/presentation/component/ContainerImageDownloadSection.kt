@@ -24,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.aicove.core.theme.Radius
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -263,7 +264,7 @@ private fun StatusBadge(text: String, color: Color) {
     Box(
         modifier = Modifier
             .padding(start = 6.dp)
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.xs))
             .padding(horizontal = 6.dp, vertical = 1.dp)
     ) {
         Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
@@ -338,7 +339,7 @@ private fun DownloadImageRow(
                     .size(40.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(Radius.sm)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -471,7 +472,7 @@ private fun ImageDetailSheet(
                         .size(44.dp)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(Radius.md)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -599,14 +600,14 @@ private fun ImageDetailSheet(
                         OutlinedButton(
                             onClick = onDownload,
                             modifier = Modifier.weight(1f).height(44.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(Radius.mdLarge)
                         ) {
                             Text(stringResource(R.string.container_download_redownload))
                         }
                         Button(
                             onClick = { onImport(record!!.fileUri) },
                             modifier = Modifier.weight(1f).height(44.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(Radius.mdLarge)
                         ) {
                             Text(stringResource(R.string.container_download_import))
                         }
@@ -623,7 +624,7 @@ private fun ImageDetailSheet(
                         Button(
                             onClick = onDownload,
                             modifier = Modifier.fillMaxWidth().height(44.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(Radius.mdLarge)
                         ) {
                             Text(stringResource(R.string.container_download_redownload))
                         }
@@ -642,7 +643,7 @@ private fun ImageDetailSheet(
                         onClick = onDownload,
                         enabled = !sourceUnavailable,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(Radius.mdLarge)
                     ) {
                         Text(stringResource(R.string.container_download_start))
                     }

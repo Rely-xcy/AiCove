@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import compose.icons.FeatherIcons
@@ -46,7 +47,7 @@ fun PluginTipBanner(
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg)
             .padding(bottom = Spacing.xs),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
         tonalElevation = 2.dp
     ) {

@@ -1444,7 +1444,7 @@ private fun RawOutputBottomSheet(
 
             // 原始输出内容容器
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(Radius.mdLarge),
                 color = MaterialTheme.semanticColors.mutedSurface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1517,7 +1517,7 @@ private fun DashboardTestResultBox(
         if (lastSuccessResult != null) {
             val card = lastSuccessResult!!.card
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(Radius.mdLarge),
                 color = MaterialTheme.semanticColors.mutedSurface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1528,7 +1528,7 @@ private fun DashboardTestResultBox(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Radius.mdLarge))
                             .clickable { isExpanded = true }
                             .padding(start = Spacing.md, top = 8.dp, bottom = 8.dp, end = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically
@@ -1630,7 +1630,7 @@ private fun DashboardTestResultBox(
         } else if (lastError != null) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(Radius.mdLarge),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(Spacing.md)) {
@@ -1788,7 +1788,7 @@ private fun ProviderHeadersSheet(
                 } else {
                     headers.forEachIndexed { index, (name, value) ->
                         Card(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(Radius.mdLarge),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                             ),
@@ -1850,7 +1850,7 @@ private fun ProviderHeadersSheet(
             ) {
                 Surface(
                     onClick = { headers.add("" to "") },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radius.md),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1878,7 +1878,7 @@ private fun ProviderHeadersSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 ) {
                     Text(stringResource(R.string.common_done))
                 }
@@ -1967,7 +1967,7 @@ private fun ProviderScriptParamsSheet(
                 } else {
                     params.forEachIndexed { index, (k, v) ->
                         Card(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(Radius.mdLarge),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                             ),
@@ -2029,7 +2029,7 @@ private fun ProviderScriptParamsSheet(
             ) {
                 Surface(
                     onClick = { params.add("" to "") },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(Radius.md),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2057,7 +2057,7 @@ private fun ProviderScriptParamsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(Radius.mdLarge)
                 ) {
                     Text(stringResource(R.string.common_done))
                 }

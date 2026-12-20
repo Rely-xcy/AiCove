@@ -213,7 +213,7 @@ internal fun StatusTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.mdLarge),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -868,7 +868,7 @@ private fun ActionButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.mdLarge),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = bgColor,
             contentColor = contentColor,

@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.aicove.core.theme.Radius
 
 /**
  * 全局统一的精致紧凑型开关组件：
@@ -83,7 +84,7 @@ fun AppSwitch(
             .alpha(if (enabled) 1f else 0.4f)
             .then(toggleModifier)
             .size(width = 42.dp, height = 24.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.mdLarge))
             .background(animatedTrackColor),
         contentAlignment = Alignment.CenterStart
     ) {

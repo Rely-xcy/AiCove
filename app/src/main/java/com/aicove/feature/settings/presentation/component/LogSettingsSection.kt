@@ -272,7 +272,7 @@ internal fun LogSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = MaterialTheme.semanticColors.cardSurface,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
             ) {
@@ -366,7 +366,7 @@ private fun LogFilePickerPill(
         onClick = onClick,
         enabled = hasFiles,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.mdLarge),
         color = MaterialTheme.semanticColors.cardSurface
     ) {
         Row(
@@ -418,7 +418,7 @@ private fun LogLevelPill(
     val color = logLevelColor(level)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.mdLarge),
         color = MaterialTheme.semanticColors.cardSurface,
         border = BorderStroke(0.5.dp, color.copy(alpha = 0.35f))
     ) {
