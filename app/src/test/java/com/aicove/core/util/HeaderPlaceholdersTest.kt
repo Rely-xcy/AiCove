@@ -98,8 +98,9 @@ class HeaderPlaceholdersTest {
         )
 
         val hex = Regex("^[0-9a-f]+$")
-        assertEquals(8, resolved.getValue("r8").length)
-        assertEquals(16, resolved.getValue("r16").length)
+        // randomHex(bytes) 产出 bytes*2 个十六进制字符
+        assertEquals(16, resolved.getValue("r8").length)
+        assertEquals(32, resolved.getValue("r16").length)
         assertTrue(hex.matches(resolved.getValue("r8")))
         assertTrue(hex.matches(resolved.getValue("r16")))
     }
