@@ -10,6 +10,7 @@ import com.aicove.feature.agent.domain.model.AgentMessage
 import com.aicove.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicove.feature.agent.domain.model.CONTEXT_SUMMARY_LEGACY_PREFIX
 import com.aicove.feature.agent.domain.model.id
+import com.aicove.feature.agent.domain.memory.MemoryExtractor
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicove.feature.agent.domain.provider.AIProvider
 import com.aicove.feature.agent.domain.provider.AIResponse
@@ -49,7 +50,8 @@ class ContextCompactor @Inject constructor(
     private val llmCallRecordDao: LlmCallRecordDao,
     private val generalSettingsRepository: GeneralSettingsRepository,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
-    private val compactedHistoryArchive: CompactedHistoryArchive
+    private val compactedHistoryArchive: CompactedHistoryArchive,
+    private val memoryExtractor: MemoryExtractor
 ) {
     private companion object {
         const val TAG = "ContextCompactor"
@@ -248,6 +250,11 @@ class ContextCompactor @Inject constructor(
             if (!force && currentTokens < inputBudget && retainedTokens >= threshold) return unchanged
 
             val headIds = head.map { it.id }.filter { expectedHistory == null || it in persistedIds }.distinct()
+            // 文件账本：从被折叠工具调用里提取涉及文件，作为摘要请求的附加输入，并把固定小节附在摘要末尾。
+            val ledgerEntries = buildFileLedger(material)
+            val ledgerSection = renderFileLedger(ledgerEntries)
+            // 折叠前先固化：这段历史马上离开上下文，里面的稳定用户结论应该进记忆库而不是只被摘要吞掉。
+            extractMemoriesBeforeFold(aiProvider, material)
             val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, inferProviderType(aiProvider), aiProvider.model)
             val summaryContext = summaryMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
             val outputLimit = minOf(
@@ -266,7 +273,7 @@ class ContextCompactor @Inject constructor(
             var block = 0
             while (!cursor.finished) {
                 check(block < MAX_SUMMARY_BLOCKS) { "History exceeds the $MAX_SUMMARY_BLOCKS summary block limit" }
-                val instruction = prompt.replace("{{INSTRUCTION}}", buildSummaryInstruction(summary))
+                val instruction = prompt.replace("{{INSTRUCTION}}", buildSummaryInstruction(summary) + fileLedgerPrompt(ledgerEntries))
                 val overhead = CompactionText.tokens(SUMMARY_SYSTEM) + CompactionText.tokens(instruction) + 64
                 val available = ((summaryBudget - overhead) * ModelContextPolicy.COMPACTION_BUDGET_RATIO).toInt()
                 check(available > 0) { "Summary instructions and previous summary exceed the input budget" }
@@ -281,9 +288,11 @@ class ContextCompactor @Inject constructor(
             // 原文归档：被折叠的 head 先写进 compacted-history/，路径附在摘要末尾。
             // 存档失败不影响压缩（降级为不提示路径），但不能因此把摘要写坏。
             val archivedSummary = archiveFoldedHistory(sessionId, head, summary)
+            // 文件账本固定小节放最末：由代码生成，不依赖模型输出。
+            val summaryForStorage = if (ledgerSection.isBlank()) archivedSummary else "$archivedSummary\n\n$ledgerSection"
             val compacted = listOf(
                 AgentMessage.UserMessage(id = markerId, content = CONTEXT_COMPACTION_MARKER),
-                AgentMessage.AssistantMessage(id = summaryId, content = archivedSummary)
+                AgentMessage.AssistantMessage(id = summaryId, content = summaryForStorage)
             ) + tail
             val compactedTokens = ContextTokenEstimator.estimate(systemPrompt, compacted, tools)
             // 摘要由模型生成，长度不受控：短历史里摘要可能比被替换的原消息更长，压缩没有收益。
@@ -308,14 +317,14 @@ class ContextCompactor @Inject constructor(
                         AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
                             content = CONTEXT_COMPACTION_MARKER, timestamp = requireNotNull(markerTimestamp), isCompactionMarker = true),
                         AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
-                            content = archivedSummary, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
+                            content = summaryForStorage, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
                     ),
                     summaryId = summaryId,
                     expectedHistory = requireNotNull(expectedHistory)
                 )
                 messagePersistenceUseCase.invalidateHistory(sessionId)
             } else if (persistence != null) {
-                persistence.publishTransientInstruction(summaryId, archivedSummary)
+                persistence.publishTransientInstruction(summaryId, summaryForStorage)
             }
             FileLogger.i(TAG, "上下文压缩完成：$block 块，$estimatedTokens → $compactedTokens tokens")
             return CompactionResult(compacted, compacted = true)
@@ -329,6 +338,30 @@ class ContextCompactor @Inject constructor(
         } finally {
             aiProvider.maxOutputTokens = originalOutputLimit
             onEvent(AgentEvent.CompactionFinished)
+        }
+    }
+
+    /**
+     * 折叠前记忆抽取：从即将离开上下文的历史里捞稳定用户结论。抽取失败只记日志，不影响压缩。
+     */
+    private suspend fun extractMemoriesBeforeFold(provider: AIProvider, material: List<AgentMessage>) {
+        if (material.isEmpty()) return
+        try {
+            val systemPrompt = withContext(Dispatchers.IO) {
+                systemPromptProvider.resolvePrompt(MemoryExtractor.PROMPT_FILE).replace(LEADING_COMMENT, "")
+            }
+            val written = memoryExtractor.extract(material) { userPrompt ->
+                provider.complete(
+                    systemPrompt = systemPrompt,
+                    messages = listOf(AgentMessage.UserMessage(content = userPrompt)),
+                    tools = emptyList()
+                ).content
+            }
+            if (written > 0) FileLogger.i(TAG, "折叠前从被压缩历史里捞出 $written 条长期记忆")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "折叠前记忆抽取失败，继续压缩", e)
         }
     }
 

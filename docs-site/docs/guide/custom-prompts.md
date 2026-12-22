@@ -136,6 +136,7 @@ AiCode 的系统提示词由按编号排列的 Markdown 片段组成。默认片
 - `subagent-base.md`：子代理基础运行规范。
 - `subagent-context.md`：子代理运行期上下文（身份、工作区与时间）。
 - `compact-summary.md`：长对话上下文压缩。
+- `memory-distiller.md`：压缩前从即将折叠的历史中抽取长期记忆。
 - `title-generator.md`：会话标题生成。
 - `commit-generator.md`：根据 Git 差异生成 Conventional Commits 提交信息。
 - `goal.md`：目标自主循环的持续推进、完成审计与受阻判断。

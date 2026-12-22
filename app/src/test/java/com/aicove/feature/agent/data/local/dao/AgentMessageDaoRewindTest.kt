@@ -264,7 +264,7 @@ class AgentMessageDaoRewindTest {
         every { prompts.resolvePrompt(any()) } returns "{{INSTRUCTION}}"
         val archive = mockk<CompactedHistoryArchive>()
         every { archive.archive(any(), any(), any()) } returns null
-        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence, archive)
+        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence, archive, mockk(relaxed = true))
     }
 
     private fun summaryProvider(): AIProvider = mockk<AIProvider>().also { provider ->

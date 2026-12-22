@@ -5,6 +5,7 @@ import com.aicove.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicove.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicove.feature.agent.domain.model.AgentImage
+import com.aicove.feature.agent.domain.memory.MemoryExtractor
 import com.aicove.feature.agent.domain.model.AgentMessage
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicove.feature.agent.domain.provider.AIProvider
@@ -32,7 +33,8 @@ class ContextCompactorTest {
     private val persistence = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val provider = mockk<AIProvider>(relaxed = true)
     private val archive = mockk<CompactedHistoryArchive>(relaxed = true)
-    private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence, archive)
+    private val memoryExtractor = mockk<MemoryExtractor>(relaxed = true)
+    private val compactor = ContextCompactor(dao, metadata, prompts, records, settings, persistence, archive, memoryExtractor)
 
     private fun prepare(context: Int = 16_000) {
         every { provider.providerId } returns "provider"
@@ -347,5 +349,21 @@ class ContextCompactorTest {
             onEvent = { events.add(it) }
         )
         assertTrue(events.size > firstRound)
+    }
+
+    @Test
+    fun compactionExtractsMemoriesFromFoldedHistory() = runTest {
+        prepare()
+        val result = compactor.compactIfNeeded(history(), provider, force = true)
+        assertTrue(result.compacted)
+        coVerify(exactly = 1) { memoryExtractor.extract(any(), any()) }
+    }
+
+    @Test
+    fun memoryExtractionFailureDoesNotBlockCompaction() = runTest {
+        prepare()
+        coEvery { memoryExtractor.extract(any(), any()) } throws IllegalStateException("memory failed")
+        val result = compactor.compactIfNeeded(history(), provider, force = true)
+        assertTrue(result.compacted)
     }
 }
