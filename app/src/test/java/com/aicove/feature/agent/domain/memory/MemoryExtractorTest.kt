@@ -2,7 +2,6 @@ package com.aicove.feature.agent.domain.memory
 
 import com.aicove.feature.agent.domain.model.AgentMessage
 import io.mockk.every
-import io.mockk.isNull
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
