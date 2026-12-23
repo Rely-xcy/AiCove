@@ -79,6 +79,7 @@ import compose.icons.feathericons.FolderPlus
 import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
+import compose.icons.feathericons.Scissors
 import compose.icons.feathericons.Server
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.Upload

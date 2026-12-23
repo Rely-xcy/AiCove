@@ -86,6 +86,7 @@ import com.aicove.feature.settings.presentation.WorkspaceBucketSource
 import com.aicove.feature.workspace.domain.model.Workspace
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowRight
+import compose.icons.feathericons.Bookmark
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight

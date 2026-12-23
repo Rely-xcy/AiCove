@@ -119,6 +119,7 @@ import com.aicove.feature.workspace.presentation.component.WorkspaceSidebarDialo
 import com.aicove.core.ui.ChevronRotationStyle
 import com.aicove.core.ui.ExpandableChevronIcon
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Bookmark
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.CheckSquare

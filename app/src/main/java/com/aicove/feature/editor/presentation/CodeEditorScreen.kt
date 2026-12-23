@@ -75,6 +75,8 @@ import com.aicove.feature.plugin.presentation.PluginTextEdit
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Menu
 import compose.icons.feathericons.MoreVertical
+import compose.icons.feathericons.RotateCcw
+import compose.icons.feathericons.RotateCw
 import compose.icons.feathericons.Save
 import compose.icons.feathericons.X
 import io.github.rosemoe.sora.event.ContentChangeEvent
