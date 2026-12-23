@@ -61,7 +61,7 @@ import com.aicove.core.theme.semanticColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.CheckSquare
 import compose.icons.feathericons.X
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /**
  * 列表多选状态。key 由各页面自定义（提供商 id / `作用域:名称` / 提示词编号 / 镜像 id / 会话 id），
@@ -382,7 +382,7 @@ fun BatchDeleteConfirmDialog(
     inProgress: Boolean = false,
     progressText: String? = null
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = { if (!inProgress) onDismiss() },
         title = { Text(title) },
         text = {

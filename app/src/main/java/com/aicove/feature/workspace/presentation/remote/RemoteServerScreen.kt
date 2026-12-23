@@ -72,7 +72,7 @@ import compose.icons.feathericons.UploadCloud
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -328,7 +328,7 @@ fun RemoteServerScreen(
     }
 
     pendingDeleteConnection?.let { conn ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDeleteConnection = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = { Text(stringResource(R.string.remote_delete_connection_confirm, conn.name)) },
@@ -345,7 +345,7 @@ fun RemoteServerScreen(
     }
 
     pendingDeleteMount?.let { mount ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDeleteMount = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = {
@@ -393,7 +393,7 @@ fun RemoteServerScreen(
 
     if (showAddMountDialog) {
         if (uiState.connections.isEmpty()) {
-            AppDialog(
+            AlertDialog(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
                 onDismissRequest = { showAddMountDialog = false },

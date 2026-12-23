@@ -81,7 +81,8 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RotateCcw
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.UploadCloud
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
 
 @Composable
 internal fun StatusTab(
@@ -476,7 +477,7 @@ internal fun StatusTab(
     }
 
     if (showAbortMergeConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showAbortMergeConfirm = false },
             title = { Text(stringResource(R.string.git_action_abort_merge)) },
             text = { Text(stringResource(R.string.git_abort_merge_confirm)) },
@@ -493,7 +494,7 @@ internal fun StatusTab(
     }
 
     pendingDropStash?.let { index ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDropStash = null },
             title = { Text(stringResource(R.string.git_stash_drop)) },
             text = { Text(stringResource(R.string.git_stash_drop_confirm, index)) },
@@ -510,7 +511,7 @@ internal fun StatusTab(
     }
 
     if (showClearStashConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showClearStashConfirm = false },
             title = { Text(stringResource(R.string.git_stash_clear)) },
             text = { Text(stringResource(R.string.git_stash_clear_confirm)) },
@@ -532,7 +533,7 @@ internal fun StatusTab(
 
     pendingRevert?.let { target ->
         val titleRes = if (target.deleted) R.string.git_action_restore_file else R.string.git_action_revert
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingRevert = null },
             title = { Text(stringResource(titleRes)) },
             text = {
@@ -563,7 +564,7 @@ internal fun StatusTab(
     }
 
     pendingDelete?.let { path ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = {
                 Text(
@@ -586,7 +587,7 @@ internal fun StatusTab(
     }
 
     if (showRevertAllConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showRevertAllConfirm = false },
             title = { Text(stringResource(R.string.git_action_revert_all)) },
             text = { Text(stringResource(R.string.git_revert_all_confirm, status?.unstaged?.size ?: 0)) },
@@ -605,7 +606,7 @@ internal fun StatusTab(
     }
 
     if (showUnstageAllConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showUnstageAllConfirm = false },
             title = { Text(stringResource(R.string.git_action_unstage_all)) },
             text = { Text(stringResource(R.string.git_unstage_all_confirm)) },
@@ -702,24 +703,18 @@ private fun StatusOverview(status: GitStatus?, clean: Boolean) {
 /** 领先/落后远程的同步状态胶囊。 */
 @Composable
 private fun SyncPill(ahead: Int, behind: Int) {
-    Surface(
-        color = MaterialTheme.semanticColors.mutedSurface,
-        shape = RoundedCornerShape(Radius.pill)
-    ) {
-        Text(
-            text = buildString {
-                if (ahead > 0) append(stringResource(R.string.git_ahead_count, ahead))
-                if (behind > 0) {
-                    if (isNotEmpty()) append("  ")
-                    append(stringResource(R.string.git_behind_count, behind))
-                }
-            },
-            style = MaterialTheme.typography.labelMedium,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-        )
-    }
+    AppStatusPill(
+        text = buildString {
+            if (ahead > 0) append(stringResource(R.string.git_ahead_count, ahead))
+            if (behind > 0) {
+                if (isNotEmpty()) append("  ")
+                append(stringResource(R.string.git_behind_count, behind))
+            }
+        },
+        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        backgroundColor = MaterialTheme.semanticColors.mutedSurface,
+        textStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
+    )
 }
 
 /** 分组小标题 + 右侧操作（已暂存组的「全部取消暂存」）。 */

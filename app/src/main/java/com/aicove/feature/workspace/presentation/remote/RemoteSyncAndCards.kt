@@ -1,4 +1,5 @@
 package com.aicove.feature.workspace.presentation.remote
+import android.widget.Toast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,8 +67,8 @@ import compose.icons.feathericons.Folder
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Server
-import com.aicove.core.ui.AppDropdownMenu
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.DropdownMenu
+import com.aicove.core.ui.AppStatusPill
 
 /** 同步设置底部弹窗（右上角齿轮打开）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +155,7 @@ fun SyncSettingsSheet(
                 onClick = {
                     onUseGitIgnoreChange(editUseGitIgnore)
                     onMaxSyncBatchSizeChange(maxBatchSizeText.toIntOrNull() ?: 50)
-                    AppToast.show(context, context.getString(R.string.sync_saved), AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, context.getString(R.string.sync_saved), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 },
                 modifier = Modifier
@@ -210,17 +211,7 @@ private fun ProtocolBadge(protocol: RemoteProtocol) {
         RemoteProtocol.SFTP -> MaterialTheme.colorScheme.primary
         RemoteProtocol.FTP -> MaterialTheme.colorScheme.tertiary
     }
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.pill))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = protocol.name,
-            style = MaterialTheme.typography.labelSmall,
-            color = color
-        )
-    }
+    AppStatusPill(text = protocol.name, textColor = color, backgroundColor = color.copy(alpha = 0.12f))
 }
 
 /**
@@ -323,18 +314,12 @@ fun RemoteMountCard(
                         else -> stringResource(R.string.status_disconnected) to MaterialTheme.semanticColors.warning
                     }
                     Spacer(modifier = Modifier.width(Spacing.xs))
-                    Surface(
-                        shape = RoundedCornerShape(Radius.pill),
-                        color = statusColor.copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = statusColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                    AppStatusPill(
+                        text = statusText,
+                        textColor = statusColor,
+                        backgroundColor = statusColor.copy(alpha = 0.15f),
+                        textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
+                    )
                 }
                 Text(
                     text = stringResource(R.string.sync_path_mapping, mount.localMountPath, mount.remotePath),
@@ -404,7 +389,7 @@ fun RemoteMountCard(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        AppDropdownMenu(
+                        DropdownMenu(
                             expanded = actionsExpanded,
                             onDismissRequest = { actionsExpanded = false }
                         ) {

@@ -85,7 +85,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
 
 @Composable
 internal fun LogTab(
@@ -342,19 +343,12 @@ private fun GraphCommitRow(
                         )
                         Spacer(Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                color = nodeColor.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(Radius.pill)
-                            ) {
-                                Text(
-                                    text = commit.shortHash,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = nodeColor,
-                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
-                                    maxLines = 1
-                                )
-                            }
+                            AppStatusPill(
+                                text = commit.shortHash,
+                                textColor = nodeColor,
+                                backgroundColor = nodeColor.copy(alpha = 0.15f),
+                                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                            )
                             Spacer(Modifier.width(Spacing.sm))
                             Text(
                                 text = commit.author,
@@ -711,7 +705,7 @@ private fun CommitDetailSheet(
     var resetMode by remember { mutableStateOf("mixed") }
 
     if (showCreateBranchDialog) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showCreateBranchDialog = false },
             title = { Text(stringResource(R.string.git_create_branch_from_commit)) },
             text = {
@@ -747,7 +741,7 @@ private fun CommitDetailSheet(
     }
 
     if (showCreateTagDialog) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showCreateTagDialog = false },
             title = { Text(stringResource(R.string.git_create_tag_at_commit)) },
             text = {
@@ -782,7 +776,7 @@ private fun CommitDetailSheet(
     }
 
     if (showResetDialog) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(R.string.git_reset_to_commit)) },
             text = {

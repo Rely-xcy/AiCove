@@ -66,7 +66,7 @@ import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 @Composable
 internal fun ThemePackSettingsSection(
@@ -372,7 +372,7 @@ private fun ThemePackDropdown(
                 )
             }
         )
-        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
                     text = {

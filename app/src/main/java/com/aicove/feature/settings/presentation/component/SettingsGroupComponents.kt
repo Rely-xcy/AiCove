@@ -251,7 +251,7 @@ internal fun ModelSearchField(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(Radius.pill),
         color = containerColor
     ) {
         Row(

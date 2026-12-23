@@ -373,7 +373,7 @@ private fun SourceBadge(source: PromptFragmentSource) {
         style = MaterialTheme.typography.labelSmall,
         color = color,
         modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.sm))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )
 }

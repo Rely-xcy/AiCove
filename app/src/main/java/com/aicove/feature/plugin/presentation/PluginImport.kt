@@ -39,7 +39,7 @@ import com.aicove.feature.plugin.domain.PluginErrorCode
 import com.aicove.feature.settings.presentation.component.SettingsGroup
 import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
 import java.net.URI
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /** 单次最多逐条列出的导入问题数，其余折叠成「还有 N 个问题」。 */
 private const val MAX_LISTED_ERRORS = 5
@@ -82,7 +82,7 @@ internal fun PluginImportHost(viewModel: PluginsViewModel) {
 
 @Composable
 private fun ProgressDialog(@StringRes titleRes: Int) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(titleRes)) },
         text = { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) },
@@ -92,7 +92,7 @@ private fun ProgressDialog(@StringRes titleRes: Int) {
 
 @Composable
 private fun ImportFailedDialog(errors: List<PluginError>, onDismiss: () -> Unit) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.plugins_import_failed_title)) },
         text = {

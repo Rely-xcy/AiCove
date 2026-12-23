@@ -77,7 +77,7 @@ import com.aicove.feature.plugin.domain.PluginMcpServer
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.plugin.runtime.PluginRuntimeStatus
 import com.aicove.feature.settings.presentation.component.LazyGroupItem
-import com.aicove.feature.settings.presentation.component.McpPill
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.presentation.component.ModelSearchField
 import com.aicove.feature.settings.presentation.component.SettingsDivider
 import com.aicove.feature.settings.presentation.component.SettingsEmptyState
@@ -103,7 +103,7 @@ import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Tool
 import compose.icons.feathericons.Users
 import compose.icons.feathericons.Zap
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 /** 当前界面语言标签，用于挑选插件自带的多语言文本。 */
 @Composable
@@ -470,7 +470,7 @@ internal fun PluginRuntimeStatusAction(status: PluginRuntimeStatus?, onRefresh: 
             )
         }
 
-        AppDropdownMenu(
+        DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
@@ -664,7 +664,7 @@ private fun PluginRow(
             ) {
                 if (publisher != null) {
                     val (publisherBackground, publisherContent) = plugin.publisherBadgeColors()
-                    McpPill(
+                    AppStatusPill(
                         text = publisher,
                         textColor = publisherContent,
                         backgroundColor = publisherBackground,

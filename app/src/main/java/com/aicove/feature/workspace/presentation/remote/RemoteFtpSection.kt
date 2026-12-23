@@ -1,6 +1,7 @@
 package com.aicove.feature.workspace.presentation.remote
 
 import android.content.ClipData
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,8 +51,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Info
 import compose.icons.feathericons.Share2
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 @Composable
 fun WiFiFtpServerSection(
@@ -149,12 +149,12 @@ fun WiFiFtpServerSection(
                         if (isRunning) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Radius.sm))
                                     .clickable {
                                         scope.launch {
                                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("ftp", serverUrl)))
                                         }
-                                        AppToast.show(context, context.getString(R.string.ftp_address_copied), AppToast.LENGTH_SHORT)
+                                        Toast.makeText(context, context.getString(R.string.ftp_address_copied), Toast.LENGTH_SHORT).show()
                                     }
                                     .padding(top = 2.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -267,7 +267,7 @@ fun WiFiFtpServerSection(
                     onClick = {
                         val p = editPort.toIntOrNull() ?: 2121
                         viewModel.saveFtpServerConfig(p, editUsername, editPassword, editAnonymous, editAutoStart)
-                        AppToast.show(context, context.getString(R.string.ftp_config_saved), AppToast.LENGTH_SHORT)
+                        Toast.makeText(context, context.getString(R.string.ftp_config_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -281,7 +281,7 @@ fun WiFiFtpServerSection(
     }
 
     if (showAnonymousConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showAnonymousConfirm = false },
             title = { Text(stringResource(R.string.ftp_anonymous_confirm_title)) },
             text = { Text(stringResource(R.string.ftp_anonymous_confirm_message)) },

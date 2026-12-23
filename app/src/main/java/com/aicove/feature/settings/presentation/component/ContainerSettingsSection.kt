@@ -113,7 +113,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
 
 /**
  * 容器镜像二级页：所有容器（含内置 Alpine）统一管理——列表单选切换、编辑、重置、左滑删除；
@@ -380,7 +381,7 @@ internal fun ContainerSection(
     }
 
     deletingProfile?.let { deleting ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { deletingProfile = null },
             title = { Text(stringResource(R.string.container_delete_config)) },
             text = { Text(stringResource(R.string.container_delete_confirm, deleting.name, deleteHint(context, deleting))) },
@@ -396,7 +397,7 @@ internal fun ContainerSection(
     }
 
     pendingSwitch?.let { target ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingSwitch = null },
             title = { Text(stringResource(R.string.container_switch_image)) },
             text = { Text(stringResource(R.string.container_switch_confirm, target.name)) },
@@ -411,7 +412,7 @@ internal fun ContainerSection(
     }
 
     pendingPluginSwitch?.let { target ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingPluginSwitch = null },
             title = { Text(stringResource(R.string.container_switch_backend_title)) },
             text = { Text(stringResource(R.string.container_switch_confirm, target.displayName)) },
@@ -426,7 +427,7 @@ internal fun ContainerSection(
     }
 
     pendingReset?.let { target ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingReset = null },
             title = { Text(stringResource(R.string.container_reset_title)) },
             text = { Text(stringResource(R.string.container_reset_confirm, target.name)) },
@@ -443,7 +444,7 @@ internal fun ContainerSection(
 
     // 大容器删一遍要几十秒：删完前用不可取消的进度框占住界面，避免用户以为卡住或重复点。
     resetState?.let { state ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.container_resetting_title)) },
             text = {
@@ -602,17 +603,7 @@ private fun ContainerRow(
 /** 来源徽章：主题色浅底胶囊小字，按来源类型传入不同颜色。 */
 @Composable
 private fun SourceBadge(text: String, color: Color) {
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.pill))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = color
-        )
-    }
+    AppStatusPill(text = text, textColor = color, backgroundColor = color.copy(alpha = 0.12f))
 }
 
 /** 镜像列表项副标题：本地镜像（内置/自定义）统一显示生效 shell，不区分来源；远程 SSH 显示通道名。 */

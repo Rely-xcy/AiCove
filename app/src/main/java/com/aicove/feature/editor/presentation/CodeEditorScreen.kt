@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,9 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,8 +94,7 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
-import com.aicove.core.ui.AppDropdownMenu
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.DropdownMenu
 
 /**
  * 独立代码编辑页（手机聊天区内嵌或平板右栏共用）。
@@ -351,7 +348,7 @@ fun CodeEditorScreen(
                 if (!viewModel.isCurrentDocument(documentId)) return@launch
                 val safe = result?.let { sanitizeLspText(it, MAX_HOVER_CHARS) }
                 if (safe.isNullOrBlank()) {
-                    AppToast.show(context, R.string.editor_lsp_hover_empty, AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, R.string.editor_lsp_hover_empty, Toast.LENGTH_SHORT).show()
                 } else {
                     hoverText = safe
                 }
@@ -378,11 +375,11 @@ fun CodeEditorScreen(
                     .take(MAX_DEFINITION_TARGETS)
                 if (!viewModel.isCurrentDocument(documentId)) return@launch
                 when {
-                    targets.isEmpty() -> AppToast.show(
+                    targets.isEmpty() -> Toast.makeText(
                         context,
                         R.string.editor_lsp_definition_empty,
-                        AppToast.LENGTH_SHORT
-                    )
+                        Toast.LENGTH_SHORT
+                    ).show()
                     targets.size == 1 -> navigateToDefinition(targets.first())
                     else -> {
                         definitionTargets = targets
@@ -454,7 +451,7 @@ fun CodeEditorScreen(
                                     enabled = editable && canUndo
                                 ) {
                                     Icon(
-                                        Icons.AutoMirrored.Filled.Undo,
+                                        FeatherIcons.RotateCcw,
                                         contentDescription = stringResource(R.string.editor_undo)
                                     )
                                 }
@@ -463,7 +460,7 @@ fun CodeEditorScreen(
                                     enabled = editable && canRedo
                                 ) {
                                     Icon(
-                                        Icons.AutoMirrored.Filled.Redo,
+                                        FeatherIcons.RotateCw,
                                         contentDescription = stringResource(R.string.editor_redo)
                                     )
                                 }
@@ -491,7 +488,7 @@ fun CodeEditorScreen(
                                         contentDescription = stringResource(R.string.editor_lsp_more)
                                     )
                                 }
-                                AppDropdownMenu(
+                                DropdownMenu(
                                     expanded = showLspMenu,
                                     onDismissRequest = { showLspMenu = false }
                                 ) {

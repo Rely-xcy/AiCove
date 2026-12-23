@@ -57,6 +57,7 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.AppStatusPill
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -556,20 +557,15 @@ private fun ChatMessageWheel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(Radius.pill),
-                        color = colorScheme.primaryContainer,
-                        contentColor = colorScheme.onPrimaryContainer,
-                    ) {
-                        Text(
-                            text = "${selection + 1}/${markers.size}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    AppStatusPill(
+                        text = "${selection + 1}/${markers.size}",
+                        textColor = colorScheme.onPrimaryContainer,
+                        backgroundColor = colorScheme.primaryContainer,
+                        textStyle = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
                         )
-                    }
+                    )
                     Text(
                         text = formatClockTime(selectedMarker.timestamp),
                         style = MaterialTheme.typography.labelSmall.copy(

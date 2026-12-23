@@ -1,6 +1,7 @@
 package com.aicove.feature.settings.presentation.component
 
 import android.content.ClipData
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,13 +62,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalContext
+import com.aicove.core.ui.AppStatusPill
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppToast
 
 private val ModelLogoSize = 40.dp
 private val ModelTestButtonWidth = 56.dp
@@ -104,28 +105,14 @@ private fun ModelMetadataTags(
     }
 }
 
-/** 胶囊标签。多段文本用固定间距并排，不用空格字符撑间距。 */
+/** 胶囊标签。多段文本各自一个统一胶囊，不再手画 padding。 */
 @Composable
 private fun ModelTagPill(texts: List<String>) {
     Row(
-        modifier = Modifier
-            .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                RoundedCornerShape(Radius.pill)
-            )
-            .padding(horizontal = 7.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        texts.forEach { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        texts.forEach { text -> AppStatusPill(text = text) }
     }
 }
 
@@ -446,7 +433,7 @@ internal fun ModelTestDetailBottomSheet(
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("debug_log", buildFullDebugLog())))
                         }
                         copied = true
-                        AppToast.show(context, context.getString(R.string.common_copy_success), AppToast.LENGTH_SHORT)
+                        Toast.makeText(context, context.getString(R.string.common_copy_success), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.size(36.dp)
                 ) {

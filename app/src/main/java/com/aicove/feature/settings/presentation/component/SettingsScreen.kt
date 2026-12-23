@@ -2,6 +2,7 @@ package com.aicove.feature.settings.presentation.component
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -137,9 +138,8 @@ import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
 import com.aicove.feature.settings.data.local.ProviderPreset
 import com.aicove.feature.terminal.presentation.component.TerminalSettingsSheet
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppDropdownMenu
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 
 /** 使用手册在线文档站地址。 */
 private const val USER_GUIDE_DOCS_URL = "https://aicode.murk.top"
@@ -346,7 +346,7 @@ fun SettingsScreen(
         appearanceBusy = true
         appearanceScope.launch {
             try {
-                if (!action()) AppToast.show(context, errorRes, AppToast.LENGTH_SHORT)
+                if (!action()) Toast.makeText(context, errorRes, Toast.LENGTH_SHORT).show()
             } finally {
                 appearanceBusy = false
             }
@@ -1148,7 +1148,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                AppDropdownMenu(
+                                DropdownMenu(
                                     expanded = showLogShareMenu,
                                     onDismissRequest = { showLogShareMenu = false }
                                 ) {
@@ -1167,7 +1167,7 @@ fun SettingsScreen(
                                                     )
                                                 },
                                                 onError = { msg ->
-                                                    AppToast.show(context, msg, AppToast.LENGTH_SHORT)
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                 }
                                             )
                                         }
@@ -1186,7 +1186,7 @@ fun SettingsScreen(
                                                     )
                                                 },
                                                 onError = { msg ->
-                                                    AppToast.show(context, msg, AppToast.LENGTH_SHORT)
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                 }
                                             )
                                         }
@@ -1210,7 +1210,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                AppDropdownMenu(
+                                DropdownMenu(
                                     expanded = showLogMoreMenu,
                                     onDismissRequest = { showLogMoreMenu = false }
                                 ) {
@@ -1526,7 +1526,7 @@ fun SettingsScreen(
                         onBatchDeleteFragments = promptsViewModel::deleteFragments
                     )
                     if (showResetPrompts) {
-                        AppDialog(
+                        AlertDialog(
                             onDismissRequest = { showResetPrompts = false },
                             title = { Text(stringResource(R.string.prompts_reset_custom)) },
                             text = { Text(stringResource(R.string.prompts_reset_confirm)) },
@@ -1996,7 +1996,7 @@ fun SettingsScreen(
     }
 
     if (showResetAppearance && section == SettingsSection.ThemePacks) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showResetAppearance = false },
             title = { Text(stringResource(R.string.appearance_pack_reset_title)) },
             text = { Text(stringResource(R.string.appearance_pack_reset_confirm)) },
@@ -2013,7 +2013,7 @@ fun SettingsScreen(
     }
 
     if (showResetTokenStats) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showResetTokenStats = false },
             title = { Text(stringResource(R.string.settings_token_stats_reset_title)) },
             text = { Text(stringResource(R.string.settings_token_stats_reset_confirm)) },
@@ -2041,7 +2041,7 @@ fun SettingsScreen(
     }
 
     if (showLogPathDialog) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showLogPathDialog = false },
             title = { Text(stringResource(R.string.log_path_info)) },
             text = { Text(stringResource(R.string.log_path_info_body, context.packageName)) },
@@ -2054,7 +2054,7 @@ fun SettingsScreen(
     }
 
     clearLogsConfirmCurrentOnly?.let { currentOnly ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { clearLogsConfirmCurrentOnly = null },
             title = {
                 Text(
@@ -2074,7 +2074,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     logViewer.clearLogs(currentSourceOnly = currentOnly)
                     clearLogsConfirmCurrentOnly = null
-                    AppToast.show(context, R.string.log_cleared, AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, R.string.log_cleared, Toast.LENGTH_SHORT).show()
                 }) {
                     Text(
                         text = stringResource(R.string.common_delete),
@@ -2097,7 +2097,7 @@ fun SettingsScreen(
         LaunchedEffect(deleteStarted, deleting) {
             if (deleteStarted && !deleting) skillToDelete = null
         }
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { if (!deleting) skillToDelete = null },
             title = { Text(stringResource(R.string.skills_delete_confirm_title)) },
             text = { Text(stringResource(R.string.skills_delete_confirm_message, target.name)) },
@@ -2130,7 +2130,7 @@ fun SettingsScreen(
 
     if (showPluginUninstallConfirm) {
         selectedPlugin?.let { plugin ->
-            AppDialog(
+            AlertDialog(
                 onDismissRequest = { showPluginUninstallConfirm = false },
                 title = { Text(stringResource(R.string.plugins_uninstall_confirm_title)) },
                 text = {
@@ -2175,7 +2175,7 @@ fun SettingsScreen(
         LaunchedEffect(deleteStarted, deleting) {
             if (deleteStarted && !deleting) subAgentToDelete = null
         }
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { if (!deleting) subAgentToDelete = null },
             title = { Text(stringResource(R.string.subagents_delete_confirm_title)) },
             text = { Text(stringResource(R.string.subagents_delete_confirm_message, target.name)) },
@@ -2354,7 +2354,7 @@ private fun SettingsDetailPlaceholder() {
 private fun SkillImportResultDialog(state: SkillImportState, onDismiss: () -> Unit) {
     when (state) {
         SkillImportState.Idle -> Unit
-        SkillImportState.Running -> AppDialog(
+        SkillImportState.Running -> AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.skills_import_running)) },
             text = {
@@ -2366,7 +2366,7 @@ private fun SkillImportResultDialog(state: SkillImportState, onDismiss: () -> Un
         )
         is SkillImportState.Done -> {
             val report = state.report
-            AppDialog(
+            AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.skills_import_result_title)) },
                 text = {

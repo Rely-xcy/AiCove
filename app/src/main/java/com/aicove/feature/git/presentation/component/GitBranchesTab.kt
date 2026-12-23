@@ -75,7 +75,7 @@ import compose.icons.feathericons.GitMerge
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Tag
 import compose.icons.feathericons.Trash2
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -141,7 +141,7 @@ internal fun BranchesTab(
 
     pendingCheckout?.let { (ref, isRemote) ->
         val isTag = tags.any { it.name == ref }
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingCheckout = null },
             title = { Text(stringResource(R.string.git_switch_branch)) },
             text = {
@@ -245,7 +245,7 @@ internal fun BranchesTab(
     }
 
     pendingDelete?.let { (name, isRemote) ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(if (isRemote) stringResource(R.string.git_delete_remote_branch) else stringResource(R.string.git_delete_branch)) },
             text = {
@@ -268,7 +268,7 @@ internal fun BranchesTab(
 
     pendingRename?.let { oldName ->
         var newName by remember(oldName) { mutableStateOf(oldName) }
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingRename = null },
             title = { Text(stringResource(R.string.git_rename_branch)) },
             text = {
@@ -357,7 +357,7 @@ internal fun BranchesTab(
     }
 
     pendingDeleteTag?.let { name ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDeleteTag = null },
             title = { Text(stringResource(R.string.git_delete_tag)) },
             text = { Text(stringResource(R.string.git_delete_tag_confirm, name)) },
@@ -375,7 +375,7 @@ internal fun BranchesTab(
 
     pendingMerge?.let { targetBranch ->
         val currentBranch = branches.firstOrNull { it.current }?.name ?: "HEAD"
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingMerge = null },
             title = { Text(stringResource(R.string.git_action_merge)) },
             text = {

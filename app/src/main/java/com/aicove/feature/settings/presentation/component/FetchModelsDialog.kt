@@ -57,7 +57,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Plus
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -332,7 +332,7 @@ internal fun FetchModelsDialog(
     }
 
     if (showAddAllConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showAddAllConfirm = false },
             title = { Text(stringResource(R.string.provider_add_all_models_title)) },
             text = {
@@ -402,7 +402,7 @@ private fun FetchModelsSkeleton() {
                             SkeletonBlock(width = 120.dp, height = 14.dp, color = block)
                             SkeletonBlock(width = 80.dp, height = 10.dp, color = block)
                         }
-                        SkeletonBlock(width = 48.dp, height = 24.dp, color = block, shape = RoundedCornerShape(50))
+                        SkeletonBlock(width = 48.dp, height = 24.dp, color = block, shape = RoundedCornerShape(Radius.pill))
                     }
                 }
             }

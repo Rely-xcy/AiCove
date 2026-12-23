@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.feature.agent.domain.subagent.SubagentModelTier
 import com.aicove.feature.agent.domain.subagent.SubagentTierSelection
@@ -734,7 +735,7 @@ private fun ModelTag(
 
     Surface(
         color = backgroundColor,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(Radius.pill),
         modifier = Modifier.padding(end = 4.dp)
     ) {
         Row(

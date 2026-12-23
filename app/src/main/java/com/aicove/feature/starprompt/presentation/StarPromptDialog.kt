@@ -22,8 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Star
+import compose.icons.FeatherIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,7 +113,7 @@ fun StarPromptDialog(
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Star,
+                        imageVector = FeatherIcons.Star,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -189,7 +188,7 @@ private fun StarBadge() {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Star,
+                        imageVector = FeatherIcons.Star,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
                         tint = MaterialTheme.semanticColors.warning
@@ -207,7 +206,7 @@ private fun StarBadge() {
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Star,
+                    imageVector = FeatherIcons.Star,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp),
                     tint = MaterialTheme.semanticColors.warning

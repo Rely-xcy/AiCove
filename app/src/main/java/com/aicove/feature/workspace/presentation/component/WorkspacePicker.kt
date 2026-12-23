@@ -2,6 +2,7 @@ package com.aicove.feature.workspace.presentation.component
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -66,8 +67,7 @@ import compose.icons.feathericons.HardDrive
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,7 +155,7 @@ fun WorkspaceIconButton(
     LaunchedEffect(initError) {
         val message = initError
         if (message != null) {
-            AppToast.show(context, message, AppToast.LENGTH_LONG)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             viewModel.consumeInitError()
         }
     }
@@ -322,11 +322,11 @@ internal fun WorkspaceSelectionHost(
         viewModel = viewModel,
         active = visible && isLocalMode,
         onAdded = { created ->
-            AppToast.show(
+            Toast.makeText(
                 context,
                 context.getString(R.string.workspace_external_added, created.name),
-                AppToast.LENGTH_LONG
-            )
+                Toast.LENGTH_LONG
+            ).show()
             onDismiss()
             select(created)
         }
@@ -358,7 +358,7 @@ internal fun WorkspaceSelectionHost(
     }
 
     pendingWorkspaceSelect?.let { ws ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingWorkspaceSelect = null },
             title = { Text(stringResource(R.string.workspace_switch)) },
             text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -811,7 +811,7 @@ private fun RenameWorkspaceDialog(
             other.displayNameFor(sidebarPreferences.alias(other.ref)).equals(trimmed, ignoreCase = true)
     }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.workspace_rename)) },
         text = {
@@ -884,7 +884,7 @@ private fun WorkspaceDeleteConfirmDialog(
 ) {
     var busyName by remember(workspace.ref) { mutableStateOf<String?>(null) }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.workspace_delete)) },
         text = {
@@ -916,7 +916,7 @@ private fun WorkspaceDeleteConfirmDialog(
     )
 
     busyName?.let { name ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.workspace_delete)) },
             text = { Text(stringResource(R.string.workspace_delete_busy, name)) },
@@ -942,7 +942,7 @@ private fun CreateWorkspaceDialog(
         it.trim().equals(trimmed, ignoreCase = true)
     }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
         title = { Text(title) },
         text = {
@@ -1024,7 +1024,7 @@ private fun rememberExternalWorkspaceAdd(
     LaunchedEffect(addError, active) {
         val message = addError
         if (active && message != null) {
-            AppToast.show(context, message, AppToast.LENGTH_LONG)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             viewModel.consumeAddError()
         }
     }
@@ -1052,7 +1052,7 @@ private fun rememberExternalWorkspaceAdd(
     }
 
     if (showWarning) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showWarning = false },
             title = { Text(stringResource(R.string.workspace_external_warning_title)) },
             text = {

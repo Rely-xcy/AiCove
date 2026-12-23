@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -89,7 +87,7 @@ import compose.icons.feathericons.X
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
 import kotlinx.coroutines.delay
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /**
  * Tab1：当前工作区的文件树。从工作区根就地展开，缩进表示层级；
@@ -392,7 +390,7 @@ internal fun FileBrowserTab(
     }
 
     pendingDelete?.let { node ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = {
@@ -436,7 +434,7 @@ private fun FileNameInputDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -473,7 +471,7 @@ private fun ClipboardIndicator(
         modifier = modifier.size(32.dp)
     ) {
         Icon(
-            imageVector = if (clipboard.isCut) Icons.Filled.ContentCut else FeatherIcons.Copy,
+            imageVector = if (clipboard.isCut) FeatherIcons.Scissors else FeatherIcons.Copy,
             contentDescription = stringResource(
                 if (clipboard.isCut) R.string.file_browser_clipboard_cut
                 else R.string.file_browser_clipboard_copy
@@ -573,7 +571,7 @@ private fun FileTreeActionSheet(
                     onClick = onCopy
                 )
                 SheetActionRow(
-                    icon = Icons.Filled.ContentCut,
+                    icon = FeatherIcons.Scissors,
                     label = stringResource(R.string.common_cut),
                     tint = MaterialTheme.colorScheme.onSurface,
                     onClick = onCut

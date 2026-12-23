@@ -1,9 +1,7 @@
 package com.aicove.feature.agent.presentation.component
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,7 +88,8 @@ import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Terminal
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
+import com.aicove.core.ui.pressFeedbackClickable
 
 @Composable
 internal fun ChatHeader(
@@ -306,7 +305,7 @@ private fun WorkbenchMenuButton(
                         }
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(Radius.xl),
                         color = MaterialTheme.semanticColors.cardSurface,
                         border = BorderStroke(1.dp, MaterialTheme.semanticColors.subtleBorder),
                         shadowElevation = 0.dp,
@@ -375,38 +374,10 @@ private fun WorkbenchMenuItem(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = if (isPressed) {
-            tween(durationMillis = 70, easing = FastOutLinearInEasing)
-        } else {
-            spring(dampingRatio = 0.8f, stiffness = 520f)
-        },
-        label = "menu-item-scale"
-    )
-    val pressedBackground by animateColorAsState(
-        targetValue = if (isPressed) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(durationMillis = 100, easing = LinearOutSlowInEasing),
-        label = "menu-item-background"
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.sm))
-            .background(pressedBackground)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick
-            )
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .pressFeedbackClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

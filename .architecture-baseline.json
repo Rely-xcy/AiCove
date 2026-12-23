@@ -10,12 +10,12 @@
     "app/src/main/java/com/aicove/feature/agent/domain/workflow/StatefulAgentWorkflow.kt": 2096,
     "app/src/main/java/com/aicove/feature/agent/presentation/AIAgentViewModel.kt": 3544,
     "app/src/main/java/com/aicove/feature/agent/presentation/component/AIChatPanel.kt": 1833,
-    "app/src/main/java/com/aicove/feature/agent/presentation/component/ChatDrawer.kt": 1629,
+    "app/src/main/java/com/aicove/feature/agent/presentation/component/ChatDrawer.kt": 1627,
     "app/src/main/java/com/aicove/feature/agent/presentation/run/AgentRunManager.kt": 2866,
     "app/src/main/java/com/aicove/feature/editor/domain/lsp/LspDocumentSession.kt": 1770,
     "app/src/main/java/com/aicove/feature/plugin/domain/PluginManifestParser.kt": 1524,
     "app/src/main/java/com/aicove/feature/settings/presentation/SettingsViewModel.kt": 3182,
-    "app/src/main/java/com/aicove/feature/settings/presentation/component/ProviderEditorScreen.kt": 2067,
+    "app/src/main/java/com/aicove/feature/settings/presentation/component/ProviderEditorScreen.kt": 2066,
     "app/src/main/java/com/aicove/feature/settings/presentation/component/SettingsScreen.kt": 2416
   },
   "layering": {
@@ -38,7 +38,7 @@
     "feature/editor -> feature/settings": 19,
     "feature/plugin -> feature/agent": 153,
     "feature/plugin -> feature/editor": 3,
-    "feature/plugin -> feature/settings": 62,
+    "feature/plugin -> feature/settings": 58,
     "feature/plugin -> feature/workspace": 41,
     "feature/settings -> feature/agent": 163,
     "feature/settings -> feature/backup": 3,

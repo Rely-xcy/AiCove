@@ -20,7 +20,7 @@ import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /** 粘贴标准 mcpServers JSON 批量导入 MCP 服务器的对话框。 */
 @Composable
@@ -32,7 +32,7 @@ internal fun McpJsonImportDialog(
 ) {
     var text by remember { mutableStateOf("") }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.mcp_json_import_title))

@@ -69,6 +69,7 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
@@ -341,22 +342,16 @@ private fun SpotlightCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(Radius.pill),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.onboarding_step_badge,
-                            step.stepIndex,
-                            OnboardingStep.totalSteps
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
-                    )
-                }
+                AppStatusPill(
+                    text = stringResource(
+                        R.string.onboarding_step_badge,
+                        step.stepIndex,
+                        OnboardingStep.totalSteps
+                    ),
+                    textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
+                )
             }
 
             Spacer(modifier = Modifier.height(Spacing.sm))

@@ -661,9 +661,9 @@ private fun KeyChip(
         modifier = Modifier
             .height(34.dp)
             .widthChip(label)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(6.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(Radius.sm))
             .then(
                 if (repeatOnHold) {
                     Modifier.pointerInput(onClick) {

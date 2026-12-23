@@ -1,6 +1,7 @@
 package com.aicove.feature.backup.presentation
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -85,8 +86,8 @@ import compose.icons.feathericons.UploadCloud
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
 
 /**
  * 备份与还原整页：底部悬浮 tab 分「本地备份 / 网络备份」两页。
@@ -155,7 +156,7 @@ internal fun BackupScreen(
                 if (os != null) {
                     viewModel.export(pw, opts, os, pluginIds)
                 } else {
-                    AppToast.show(context, context.getString(R.string.backup_write_failed, uri.toString()), AppToast.LENGTH_LONG)
+                    Toast.makeText(context, context.getString(R.string.backup_write_failed, uri.toString()), Toast.LENGTH_LONG).show()
                     viewModel.reset()
                 }
             }
@@ -317,7 +318,7 @@ internal fun BackupScreen(
 
     // 目标删除确认
     targetToDelete?.let { target ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { targetToDelete = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = { Text(stringResource(R.string.backup_net_delete_target_confirm, target.name)) },
@@ -381,11 +382,11 @@ internal fun BackupScreen(
     LaunchedEffect(networkState) {
         val done = networkState as? NetworkBackupState.UploadDone
         if (done != null) {
-            AppToast.show(
+            Toast.makeText(
                 context,
                 context.getString(R.string.backup_net_upload_done, done.targetName),
-                AppToast.LENGTH_SHORT
-            )
+                Toast.LENGTH_SHORT
+            ).show()
             viewModel.dismissNetworkState()
         }
     }
@@ -434,7 +435,7 @@ internal fun BackupScreen(
     // 导出完成 → 提示并复位
     LaunchedEffect(state) {
         if (state is BackupState.ExportDone) {
-            AppToast.show(context, context.getString(R.string.backup_exported), AppToast.LENGTH_SHORT)
+            Toast.makeText(context, context.getString(R.string.backup_exported), Toast.LENGTH_SHORT).show()
             viewModel.reset()
         }
     }
@@ -759,13 +760,7 @@ private fun TargetTypeBadge(type: BackupTargetType) {
         BackupTargetType.WEBDAV -> stringResource(R.string.backup_net_type_webdav) to MaterialTheme.colorScheme.primary
         BackupTargetType.S3 -> stringResource(R.string.backup_net_type_s3) to MaterialTheme.colorScheme.tertiary
     }
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.pill))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
-    }
+    AppStatusPill(text = text, textColor = color, backgroundColor = color.copy(alpha = 0.12f))
 }
 
 @Composable
@@ -799,7 +794,7 @@ private fun WorkspaceRestoreDialog(
     val anyChecked = checked.values.any { it }
     val allChecked = workspaces.isNotEmpty() && checked.values.all { it }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.backup_restore_workspaces_title)) },
         text = {
@@ -874,7 +869,7 @@ private fun PasswordDialog(
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -905,7 +900,7 @@ private fun PasswordDialog(
 
 @Composable
 private fun ProgressDialog() {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.backup_processing)) },
         text = {
@@ -923,7 +918,7 @@ private fun ProgressDialog() {
 
 @Composable
 private fun NetworkProgressDialog(messageRes: Int) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.backup_processing)) },
         text = {
@@ -948,7 +943,7 @@ private fun targetSubtitle(target: BackupTarget): String = when (target.type) {
 
 @Composable
 private fun ResultDialog(title: String, message: String, onDismiss: () -> Unit) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },

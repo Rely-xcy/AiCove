@@ -2,6 +2,7 @@ package com.aicove.feature.agent.presentation.component
 
 import android.content.ClipData
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,7 +112,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppToast
 
 /**
  * 流式尾部状态，用于 [when] 分支分发。
@@ -386,7 +386,7 @@ fun AIChatPanel(
 
     LaunchedEffect(workspaceInitError) {
         if (workspaceInitError != null) {
-            AppToast.show(context, workspaceInitError, AppToast.LENGTH_LONG)
+            Toast.makeText(context, workspaceInitError, Toast.LENGTH_LONG).show()
             workspaceViewModel?.consumeInitError()
         }
     }
@@ -404,7 +404,7 @@ fun AIChatPanel(
         } else {
             context.getString(R.string.checkpoint_skipped_multiple, skipped.size, listText)
         }
-        AppToast.show(context, message, AppToast.LENGTH_LONG)
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         viewModel.clearRewindConflicts()
     }
 
@@ -664,11 +664,11 @@ fun AIChatPanel(
         if (uris.isEmpty()) return
         val useDraftCache = viewModel.currentSessionUsesPluginAttachmentWorkflow()
         if (projectRoot.isBlank() && !useDraftCache) {
-            AppToast.show(context, emptyWorkspaceMessage(context), AppToast.LENGTH_SHORT)
+            Toast.makeText(context, emptyWorkspaceMessage(context), Toast.LENGTH_SHORT).show()
             return
         }
         if (!hasAttachmentSlots(pendingAttachments.size)) {
-            AppToast.show(context, maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS), AppToast.LENGTH_SHORT)
+            Toast.makeText(context, maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS), Toast.LENGTH_SHORT).show()
             return
         }
         val selected = selectedAttachments(uris, pendingAttachments.size)
@@ -706,11 +706,11 @@ fun AIChatPanel(
             val skipped = uris.size - selected.size
             when {
                 successCount == 0 && failures.isNotEmpty() ->
-                    AppToast.show(context, failures.first(), AppToast.LENGTH_LONG)
+                    Toast.makeText(context, failures.first(), Toast.LENGTH_LONG).show()
                 skipped > 0 || failures.isNotEmpty() ->
-                    AppToast.show(context, partialUploadMessage(context, successCount), AppToast.LENGTH_LONG)
+                    Toast.makeText(context, partialUploadMessage(context, successCount), Toast.LENGTH_LONG).show()
                 else ->
-                    AppToast.show(context, uploadSuccessMessage(context, successCount), AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, uploadSuccessMessage(context, successCount), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -741,7 +741,7 @@ fun AIChatPanel(
             )
         }.getOrNull()
         if (uri == null) {
-            AppToast.show(context, context.getString(R.string.chat_camera_file_failed), AppToast.LENGTH_SHORT)
+            Toast.makeText(context, context.getString(R.string.chat_camera_file_failed), Toast.LENGTH_SHORT).show()
             return
         }
         cameraPhotoUri = uri
@@ -1011,16 +1011,16 @@ fun AIChatPanel(
                         snapToBottom()
                     }
                 }
-                EnqueueAgentRequestResult.ExternalSessionBusy -> AppToast.show(
+                EnqueueAgentRequestResult.ExternalSessionBusy -> Toast.makeText(
                     context,
                     context.getString(R.string.chat_external_session_busy),
-                    AppToast.LENGTH_LONG
-                )
-                EnqueueAgentRequestResult.AttachmentsUnsupported -> AppToast.show(
+                    Toast.LENGTH_LONG
+                ).show()
+                EnqueueAgentRequestResult.AttachmentsUnsupported -> Toast.makeText(
                     context,
                     context.getString(R.string.chat_attachment_workflow_unsupported),
-                    AppToast.LENGTH_LONG
-                )
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -1108,11 +1108,11 @@ fun AIChatPanel(
                 scope.launch {
                     val file = viewModel.loadExternalAttachment(attachment)
                     if (file == null || !viewModel.isExternalAttachmentCurrent(attachment)) {
-                        AppToast.show(
+                        Toast.makeText(
                             context,
                             context.getString(R.string.chat_attachment_load_failed),
-                            AppToast.LENGTH_SHORT
-                        )
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
                         openSentAttachment(
                             context,

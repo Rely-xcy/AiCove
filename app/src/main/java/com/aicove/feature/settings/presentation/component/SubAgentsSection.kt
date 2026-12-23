@@ -36,6 +36,7 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.core.ui.BatchDeleteConfirmDialog
 import com.aicove.core.ui.FloatingSelectionBar
 import com.aicove.core.ui.ListSelectionState
@@ -368,14 +369,14 @@ private fun SubAgentRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isPlugin) {
-                        McpPill(
+                        AppStatusPill(
                             text = stringResource(R.string.plugins_scope_badge),
                             textColor = MaterialTheme.colorScheme.primary,
                             backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         )
                     }
                     entry.model?.let { model ->
-                        McpPill(
+                        AppStatusPill(
                             text = model,
                             textColor = MaterialTheme.colorScheme.tertiary,
                             backgroundColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
@@ -383,7 +384,7 @@ private fun SubAgentRow(
                     }
                     // 只在禁用时挂标签：默认启用是常态，每行都挂一个反而护不住重点。
                     if (entry.disabled) {
-                        McpPill(
+                        AppStatusPill(
                             text = stringResource(R.string.common_disabled),
                             textColor = MaterialTheme.colorScheme.outline,
                             backgroundColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)

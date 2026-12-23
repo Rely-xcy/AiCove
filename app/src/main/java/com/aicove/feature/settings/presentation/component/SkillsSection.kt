@@ -36,6 +36,7 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.core.ui.BatchDeleteConfirmDialog
 import com.aicove.core.ui.FloatingSelectionBar
 import com.aicove.core.ui.ListSelectionState
@@ -368,13 +369,13 @@ private fun SkillRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isPlugin) {
-                        McpPill(
+                        AppStatusPill(
                             text = stringResource(R.string.plugins_scope_badge),
                             textColor = MaterialTheme.colorScheme.primary,
                             backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         )
                     }
-                    McpPill(
+                    AppStatusPill(
                         text = stringResource(if (entry.disabled) R.string.common_disabled else R.string.common_enabled),
                         textColor = if (entry.disabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.tertiary,
                         backgroundColor = (if (entry.disabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.tertiary).copy(alpha = 0.12f)

@@ -34,7 +34,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /** 分组管理：选择、重命名、删除分组，以及新建分组。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,7 +128,7 @@ internal fun ShortcutGroupNameDialog(
     onConfirm: (String) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
@@ -171,7 +171,7 @@ internal fun ShortcutGroupDeleteDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(stringResource(R.string.editor_shortcut_group_delete)) },
@@ -207,7 +207,7 @@ internal fun ShortcutResetDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(stringResource(R.string.editor_shortcut_reset)) },

@@ -560,7 +560,7 @@ fun McpServerEditDialog(
                                                             modifier = Modifier
                                                                 .background(
                                                                     MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-                                                                    RoundedCornerShape(6.dp)
+                                                                    RoundedCornerShape(Radius.sm)
                                                                 )
                                                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                                         ) {

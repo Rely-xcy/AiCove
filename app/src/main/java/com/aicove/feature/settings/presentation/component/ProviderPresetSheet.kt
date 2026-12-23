@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.data.local.ProviderPreset
 import com.aicove.feature.settings.data.local.ProviderPresetLibrary
 import compose.icons.FeatherIcons
@@ -113,7 +114,7 @@ internal fun ProviderPresetSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(Modifier.height(2.dp))
-                                McpPill(
+                                AppStatusPill(
                                     text = "openai",
                                     textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
@@ -167,7 +168,7 @@ internal fun ProviderPresetSheet(
                                         )
                                         if (!preset.badge.isNullOrBlank()) {
                                             Spacer(Modifier.width(Spacing.xs))
-                                            McpPill(
+                                            AppStatusPill(
                                                 text = preset.badge,
                                                 textColor = MaterialTheme.colorScheme.primary,
                                                 backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -179,30 +180,19 @@ internal fun ProviderPresetSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                                     ) {
-                                        McpPill(
+                                        AppStatusPill(
                                             text = preset.type.lowercase(),
                                             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                                         )
                                         preset.tags.forEach { tag ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .border(
-                                                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                                                        RoundedCornerShape(com.aicove.core.theme.Radius.pill)
-                                                    )
-                                                    .background(
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                                        RoundedCornerShape(com.aicove.core.theme.Radius.pill)
-                                                    )
-                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = tag,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
+                                            AppStatusPill(
+                                                text = tag,
+                                                textColor = MaterialTheme.colorScheme.primary,
+                                                backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                                borderWidth = 1.dp
+                                            )
                                         }
                                     }
                                 }

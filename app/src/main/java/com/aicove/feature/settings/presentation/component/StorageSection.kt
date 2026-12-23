@@ -56,7 +56,7 @@ import com.aicove.feature.settings.domain.model.StorageEntry
 import com.aicove.feature.settings.domain.model.formatStorageSize
 import com.aicove.feature.settings.presentation.StorageUiState
 import com.aicove.feature.settings.presentation.StorageViewModel
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /** 分类色点缩进宽度：色点 10dp + 与标题的间距，明细行据此与标题左对齐。 */
 private val DetailIndent = 10.dp + Spacing.md
@@ -171,7 +171,7 @@ internal fun StorageSection(
     }
 
     pendingCleanup?.let { kinds ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingCleanup = null },
             title = { Text(stringResource(R.string.storage_clean_confirm_title)) },
             text = {
@@ -263,7 +263,7 @@ private fun StackedBar(entries: Map<StorageCategory, StorageEntry>) {
         modifier = Modifier
             .fillMaxWidth()
             .height(10.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(Radius.pill))
             .background(MaterialTheme.semanticColors.capsuleSurface)
     ) {
         if (total <= 0L) return@Box

@@ -1,4 +1,5 @@
 package com.aicove.feature.terminal.presentation.component
+import android.widget.Toast
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,9 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FileUpload
+import compose.icons.FeatherIcons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -66,7 +65,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
-import com.aicove.core.ui.AppToast
 
 /**
  * 终端设置底部抽屉面板：配色主题、字号大小、字体与光标样式，提供即时预览。
@@ -256,7 +254,7 @@ private fun TerminalFontSection(
         scope.launch {
             val imported = withContext(Dispatchers.IO) { TerminalFontManager.importFont(context, uri) }
             if (imported == null) {
-                AppToast.show(context, R.string.terminal_font_import_failed, AppToast.LENGTH_SHORT)
+                Toast.makeText(context, R.string.terminal_font_import_failed, Toast.LENGTH_SHORT).show()
             } else {
                 fonts = TerminalFontManager.listFonts(context)
                 onChangeFontPath(imported.path)
@@ -276,7 +274,7 @@ private fun TerminalFontSection(
         )
         TextButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
             Icon(
-                imageVector = Icons.Outlined.FileUpload,
+                imageVector = FeatherIcons.Upload,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -315,7 +313,7 @@ private fun TerminalFontSection(
                 label = { Text(font.displayName) },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = FeatherIcons.X,
                         contentDescription = stringResource(R.string.terminal_font_delete),
                         modifier = Modifier
                             .size(16.dp)

@@ -1,6 +1,7 @@
 package com.aicove.feature.workspace.presentation.remote
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -77,8 +78,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
 import compose.icons.feathericons.Folder
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 /** 弹窗内统一输入框：使用全局 AppTextField 组件。 */
 @Composable
@@ -384,7 +384,7 @@ fun AddRemoteConnectionDialog(
                             isTesting = true
                             onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                                 isTesting = false
-                                AppToast.show(context, msg, AppToast.LENGTH_LONG)
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -424,7 +424,7 @@ fun AddRemoteConnectionDialog(
                         isTesting = true
                         onTestConnection(host, port, username, currentAuth, protocol) { success, msg ->
                             isTesting = false
-                            AppToast.show(context, msg, AppToast.LENGTH_LONG)
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         }
                     },
                     onReject = {
@@ -600,11 +600,11 @@ fun AddRemoteMountDialog(
                             it.localMountPath == selectedWorkspacePath
                     }
                     if (duplicate) {
-                        AppToast.show(
+                        Toast.makeText(
                             context,
                             context.getString(R.string.remote_mount_already_exists),
-                            AppToast.LENGTH_LONG
-                        )
+                            Toast.LENGTH_LONG
+                        ).show()
                     } else {
                         onAdd(selectedConnectionId, remotePath, selectedWorkspacePath, autoConnect)
                     }
@@ -653,7 +653,7 @@ fun RemoteDirectoryBrowserDialog(
         }
     }
 
-    AppDialog(
+    AlertDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
@@ -718,7 +718,7 @@ internal fun SshHostKeyConfirmDialog(
     onConfirm: () -> Unit,
     onReject: () -> Unit
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onReject,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {

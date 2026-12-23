@@ -20,7 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @Composable
 internal fun EditMessageDialog(
@@ -30,7 +30,7 @@ internal fun EditMessageDialog(
 ) {
     var text by remember { mutableStateOf(initialText) }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.chat_edit_dialog_title))

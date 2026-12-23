@@ -1,7 +1,5 @@
 package com.aicove.feature.agent.presentation.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,8 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,9 +45,10 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
+import com.aicove.core.ui.pressFeedbackClickable
 import com.aicove.feature.agent.domain.model.AgentMode
 import com.aicove.feature.agent.domain.model.GoalStatus
 import com.aicove.feature.agent.presentation.SessionGoalUi
@@ -82,8 +79,7 @@ private fun modeContentColor(mode: AgentMode): Color = when (mode) {
  * 「点击不会缩回去」修在 [expanded] 的开关上：胶囊点击是真开关——开着再点就收起，
  * 不再是「点一下只会打开、只能点空白处关」。菜单项点击同样先收起再切档。
  *
- * 与旧版的差异只在受架构门禁约束的两处：托管目标编辑用 [AppDialog]（门禁禁原生 AlertDialog），
- * 输入框走 [AppTextField]。
+ * 托管目标编辑走 [AlertDialog]，输入框走 [AppTextField]。
  */
 @Composable
 internal fun ChatModeMenu(
@@ -162,7 +158,7 @@ internal fun ChatModeMenu(
                             translationY = offsetY.toPx()
                             transformOrigin = TransformOrigin(0f, 1f)
                         },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radius.xl),
                     color = MaterialTheme.semanticColors.cardSurface,
                     border = BorderStroke(1.dp, MaterialTheme.semanticColors.subtleBorder),
                     shadowElevation = 0.dp,
@@ -199,7 +195,7 @@ internal fun ChatModeMenu(
         }
     }
     if (editGoal) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { editGoal = false },
             title = { Text(stringResource(R.string.chat_mode_managed)) },
             text = {
@@ -239,34 +235,11 @@ private fun ModeMenuItem(
     dotColor: Color,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = if (isPressed) {
-            tween(durationMillis = 70, easing = FastOutLinearInEasing)
-        } else {
-            spring(dampingRatio = 0.8f, stiffness = 520f)
-        },
-        label = "mode-item-scale"
-    )
-    val pressedBackground by animateColorAsState(
-        targetValue = if (isPressed) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(durationMillis = 100, easing = LinearOutSlowInEasing),
-        label = "mode-item-background"
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp)
-            .clip(RoundedCornerShape(Radius.sm))
-            .background(pressedBackground)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .pressFeedbackClickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

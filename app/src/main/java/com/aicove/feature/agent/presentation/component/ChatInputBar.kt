@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -534,7 +535,7 @@ internal fun ChatInputBar(
                         singleLine = false,
                         maxLines = Int.MAX_VALUE,
                         textStyle = inputTextStyle,
-                        shape = RoundedCornerShape(0.dp),
+                        shape = RectangleShape,
                         colors = appTextFieldColors(
                             unfocusedContainerColor = Color.Transparent,
                             focusedContainerColor = Color.Transparent,
@@ -738,7 +739,7 @@ private fun FullScreenInputDialog(
                     singleLine = false,
                     maxLines = Int.MAX_VALUE,
                     textStyle = MaterialTheme.typography.bodyLarge,
-                    shape = RoundedCornerShape(0.dp),
+                    shape = RectangleShape,
                     colors = appTextFieldColors(
                         unfocusedContainerColor = Color.Transparent,
                         focusedContainerColor = Color.Transparent,

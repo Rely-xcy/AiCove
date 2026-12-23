@@ -1,4 +1,5 @@
 package com.aicove.feature.backup.presentation
+import android.widget.Toast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +58,6 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
-import com.aicove.core.ui.AppToast
 
 /**
  * 网络备份目标的新建/编辑底部弹窗：按类型（WebDAV / S3）切换字段，支持连通性测试与保存。
@@ -251,7 +251,7 @@ fun BackupTargetSheet(
                             isTesting = true
                             onTest(currentTarget()) { _, msg ->
                                 isTesting = false
-                                AppToast.show(context, msg, AppToast.LENGTH_LONG)
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),

@@ -14,7 +14,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import com.aicove.R
 import com.aicove.core.theme.semanticColors
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @Composable
 fun AgreementDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
@@ -46,7 +46,7 @@ fun AgreementDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
         }
         append(stringResource(R.string.agreement_notice_suffix))
     }
-    AppDialog(
+    AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.agreement_title)) },
         text = {

@@ -40,7 +40,7 @@ import com.aicove.feature.settings.presentation.component.SettingsRow
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import java.util.UUID
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 /** 新增/编辑一个快捷栏按键：标题、主功能、长按功能与删除。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,7 +201,7 @@ private fun ShortcutActionPickerRow(
             subtitle = selectedLabel,
             onClick = { expanded = true }
         )
-        AppDropdownMenu(
+        DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {

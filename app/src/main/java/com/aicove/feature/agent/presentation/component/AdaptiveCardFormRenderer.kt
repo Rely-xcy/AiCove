@@ -45,7 +45,7 @@ import compose.icons.feathericons.Play
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import compose.icons.FeatherIcons
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 internal val LocalCardFormState = compositionLocalOf<MutableMap<String, Any>?> { null }
 internal val LocalCardOnSubmit = compositionLocalOf<((String, String?, Map<String, Any>) -> Unit)?> { null }
@@ -125,7 +125,7 @@ internal fun RenderInputSelect(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            AppDropdownMenu(
+            DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.background(MaterialTheme.semanticColors.cardSurface)

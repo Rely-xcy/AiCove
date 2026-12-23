@@ -81,7 +81,7 @@ import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.X
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /**
  * 诊断工作台式日志页：
@@ -453,7 +453,7 @@ private fun SearchModeTogglePill(
     val accent = if (isFind) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(Radius.pill),
         color = if (isFind) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         } else {
@@ -917,7 +917,7 @@ internal fun LogDetailDialog(
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

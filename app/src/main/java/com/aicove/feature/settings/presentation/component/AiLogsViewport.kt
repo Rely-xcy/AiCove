@@ -64,7 +64,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.FileText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 /**
  * AI 请求日志卡片视口：
@@ -218,7 +218,7 @@ internal fun AiLogsViewport(
                 onDismiss = { detailSeq = null }
             )
         } else {
-            AppDialog(
+            AlertDialog(
                 onDismissRequest = { detailSeq = null },
                 title = { Text(stringResource(R.string.log_detail_title)) },
                 text = {

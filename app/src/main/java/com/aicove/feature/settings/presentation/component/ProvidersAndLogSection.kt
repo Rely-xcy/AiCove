@@ -57,6 +57,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Trash2
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
+import com.aicove.core.ui.AppStatusPill
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -308,19 +309,19 @@ fun ProviderItem(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        McpPill(
+                        AppStatusPill(
                             text = providerTypeLabel(provider.type),
                             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                         )
-                        McpPill(
+                        AppStatusPill(
                             text = stringResource(R.string.provider_models_count_tag, provider.models.size),
                             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (PluginProviderIds.isPluginId(provider.id)) {
-                            McpPill(
+                            AppStatusPill(
                                 text = stringResource(R.string.provider_source_plugin),
                                 textColor = MaterialTheme.colorScheme.primary,
                                 backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -333,7 +334,7 @@ fun ProviderItem(
             Spacer(modifier = Modifier.width(Spacing.sm))
 
             // 启用/停用状态 pill + 右箭头
-            McpPill(
+            AppStatusPill(
                 text = stringResource(if (provider.isEnabled) R.string.common_enabled else R.string.common_disabled),
                 textColor = statusColor,
                 backgroundColor = statusColor.copy(alpha = 0.12f)

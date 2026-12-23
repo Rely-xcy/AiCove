@@ -44,7 +44,7 @@ import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginErrorCode
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.settings.presentation.component.LazyGroupItem
-import com.aicove.feature.settings.presentation.component.McpPill
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.presentation.component.SettingsDivider
 import com.aicove.feature.settings.presentation.component.SettingsEmptyState
 import com.aicove.feature.settings.presentation.component.SettingsGroup
@@ -162,7 +162,7 @@ private fun DevPluginRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                McpPill(
+                AppStatusPill(
                     text = projectStatusText(project, installed),
                     textColor = if (project.error != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,

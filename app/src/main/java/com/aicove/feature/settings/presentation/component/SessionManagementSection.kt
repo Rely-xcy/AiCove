@@ -1,6 +1,7 @@
 package com.aicove.feature.settings.presentation.component
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,8 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -105,8 +104,8 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
 
 internal sealed interface PendingConfirmMove {
     data class CrossEnv(
@@ -166,16 +165,16 @@ internal fun SessionManagementSectionHost(
                 val os = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri) }
                 if (os != null) {
                     viewModel.exportSession(sid, os) { ok ->
-                        AppToast.show(
+                        Toast.makeText(
                             context,
                             context.getString(
                                 if (ok) R.string.chat_export_session_done else R.string.chat_export_session_failed
                             ),
-                            if (ok) AppToast.LENGTH_SHORT else AppToast.LENGTH_LONG
-                        )
+                            if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                        ).show()
                     }
                 } else {
-                    AppToast.show(context, context.getString(R.string.chat_export_session_failed), AppToast.LENGTH_LONG)
+                    Toast.makeText(context, context.getString(R.string.chat_export_session_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -197,7 +196,7 @@ internal fun SessionManagementSectionHost(
 
     fun handleMoveOutcome(outcome: MoveSessionsOutcome, targetBucket: WorkspaceBucket) {
         if (outcome.movedCount == 0 && outcome.skippedRunningCount > 0) {
-            AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
+            Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
             return
         }
         if (outcome.movedCount == 0) return
@@ -222,7 +221,7 @@ internal fun SessionManagementSectionHost(
             else ->
                 context.getString(R.string.chat_move_done_multiple, outcome.movedCount, targetBucket.name)
         }
-        AppToast.show(context, msg, AppToast.LENGTH_SHORT)
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
 
     fun executeMove(ids: Set<String>, targetBucket: WorkspaceBucket, stopRunningFirst: Boolean) {
@@ -240,7 +239,7 @@ internal fun SessionManagementSectionHost(
         if (movable.isEmpty()) return
         val idle = movable.filterNot { it in activeOrQueuedIds }.toSet()
         if (idle.isEmpty()) {
-            AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
+            Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
             return
         }
         if (viewModel.isCrossEnvironmentMove(idle, targetBucket)) {
@@ -277,7 +276,7 @@ internal fun SessionManagementSectionHost(
         onBatchDelete = {
             val deletable = selection.selectedKeys.filterNot { it in activeOrQueuedIds }.toSet()
             if (deletable.isEmpty()) {
-                AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
+                Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
             } else {
                 pendingDeleteIds = deletable
             }
@@ -309,7 +308,7 @@ internal fun SessionManagementSectionHost(
             onMoveToWorkspace = {
                 menuSession = null
                 if (session.id in activeOrQueuedIds) {
-                    AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
                 } else {
                     pendingMoveIds = setOf(session.id)
                 }
@@ -335,7 +334,7 @@ internal fun SessionManagementSectionHost(
             onDelete = {
                 menuSession = null
                 if (session.id in activeOrQueuedIds) {
-                    AppToast.show(context, runningBlockedText, AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, runningBlockedText, Toast.LENGTH_SHORT).show()
                 } else {
                     pendingDeleteIds = setOf(session.id)
                 }
@@ -360,7 +359,7 @@ internal fun SessionManagementSectionHost(
 
     pendingConfirmMove?.let { confirm ->
         when (confirm) {
-            is PendingConfirmMove.CrossEnv -> AppDialog(
+            is PendingConfirmMove.CrossEnv -> AlertDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.session_mgmt_cross_env_title)) },
                 text = {
@@ -388,7 +387,7 @@ internal fun SessionManagementSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.SwitchWorkspace -> AppDialog(
+            is PendingConfirmMove.SwitchWorkspace -> AlertDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -404,7 +403,7 @@ internal fun SessionManagementSectionHost(
                     }
                 }
             )
-            is PendingConfirmMove.OpenInChat -> AppDialog(
+            is PendingConfirmMove.OpenInChat -> AlertDialog(
                 onDismissRequest = { pendingConfirmMove = null },
                 title = { Text(stringResource(R.string.workspace_switch)) },
                 text = { Text(stringResource(R.string.workspace_switch_confirm)) },
@@ -428,7 +427,7 @@ internal fun SessionManagementSectionHost(
         val title = if (ids.size == 1) {
             allRootSessions[ids.first()]?.title.orEmpty()
         } else ""
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingDeleteIds = null },
             title = {
                 Text(
@@ -467,7 +466,7 @@ internal fun SessionManagementSectionHost(
 
     pendingRenameSession?.let { session ->
         var renameText by remember(session.id) { mutableStateOf(session.title) }
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { pendingRenameSession = null },
             title = { Text(stringResource(R.string.chat_rename_session)) },
             text = {
@@ -785,18 +784,12 @@ internal fun SourceTagChip(bucket: WorkspaceBucket) {
         bucket.source.isRemoteLike -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
-        shape = RoundedCornerShape(Radius.pill),
-        color = containerColor
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = contentColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
+    AppStatusPill(
+        text = label,
+        textColor = contentColor,
+        backgroundColor = containerColor,
+        textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -855,7 +848,7 @@ private fun ManagedSessionCard(
                 Spacer(Modifier.width(Spacing.sm))
             } else if (session.isPinned) {
                 Icon(
-                    imageVector = Icons.Outlined.PushPin,
+                    imageVector = FeatherIcons.Bookmark,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(14.dp)
@@ -1042,7 +1035,7 @@ private fun ManagedSessionActionSheet(
                 )
             }
             ManagedSheetActionRow(
-                icon = Icons.Outlined.PushPin,
+                icon = FeatherIcons.Bookmark,
                 label = stringResource(if (session.isPinned) R.string.chat_unpin_session else R.string.chat_pin_session),
                 tint = MaterialTheme.colorScheme.onSurface,
                 onClick = onTogglePin

@@ -77,7 +77,7 @@ fun SegmentedTabs(
                 .offset(x = thumbOffset)
                 .width(thumbWidth)
                 .fillMaxHeight(),
-            shape = RoundedCornerShape(9.dp),
+            shape = RoundedCornerShape(Radius.sm),
             color = thumbColor,
             shadowElevation = 2.dp,
             content = {}
@@ -89,7 +89,7 @@ fun SegmentedTabs(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(Radius.sm))
                         // 禁用点击波纹：选中滑块位移已是反馈，ripple 残留的深色阴影反而扎眼。
                         // 锁定时完全去掉 clickable（含无障碍点击语义），再叠整体置灰。
                         .then(

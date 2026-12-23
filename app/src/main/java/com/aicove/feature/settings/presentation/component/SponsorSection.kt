@@ -1,6 +1,7 @@
 package com.aicove.feature.settings.presentation.component
 
 import android.util.LruCache
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,8 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 @Composable
 internal fun SponsorSectionHost(viewModel: SponsorViewModel) {
@@ -91,7 +91,7 @@ internal fun SponsorSectionHost(viewModel: SponsorViewModel) {
         } else {
             context.getString(R.string.sponsor_refresh_failed, err)
         }
-        AppToast.show(context, message, AppToast.LENGTH_SHORT)
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         viewModel.clearError()
     }
 
@@ -303,7 +303,7 @@ private fun SponsorQrDialog(
         value = false to loaded
     }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

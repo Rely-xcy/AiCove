@@ -69,7 +69,9 @@ import compose.icons.feathericons.Github
 import compose.icons.feathericons.Key
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.User
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.AppStatusPill
+import com.aicove.core.ui.AppStatusTone
 
 /**
  * 凭据与署名独立页：底部悬浮 tab 切换「署名」与「凭据」两个标签页。
@@ -281,7 +283,7 @@ fun CredentialScreen(
 
     // 远程模式下首次进入该服务器：询问是否需要 aicode 自动注入凭证
     if (state.showAutoInjectPrompt) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { viewModel.dismissAutoInjectPrompt(false) },
             title = { Text(stringResource(R.string.credential_auto_inject_prompt_title)) },
             text = { Text(stringResource(R.string.credential_auto_inject_prompt_body)) },
@@ -383,19 +385,7 @@ private fun PlatformIcon(host: String, modifier: Modifier = Modifier) {
 @Composable
 private fun HostBadge(host: String) {
     val label = remember(host) { hostBadgeLabel(host) }
-    val color = MaterialTheme.colorScheme.primary
-    Box(
-        modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(Radius.pill))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            maxLines = 1
-        )
-    }
+    AppStatusPill(text = label, tone = AppStatusTone.Brand)
 }
 
 private fun hostBadgeLabel(host: String): String {

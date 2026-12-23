@@ -18,6 +18,7 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.isDynamicColorSupported
 import com.aicove.core.theme.semanticColors
 import com.aicove.R
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.data.repository.AppThemeMode
 import com.aicove.feature.settings.data.repository.BackgroundSettingsRepository
 import com.aicove.feature.plugin.domain.PluginPage
@@ -203,7 +204,7 @@ internal fun SettingsMenu(
                 title = stringResource(SettingsSection.Plugins.titleRes),
                 onClick = { onOpen(SettingsSection.Plugins) },
                 trailing = {
-                    McpPill(
+                    AppStatusPill(
                         text = stringResource(R.string.common_beta),
                         textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         backgroundColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)

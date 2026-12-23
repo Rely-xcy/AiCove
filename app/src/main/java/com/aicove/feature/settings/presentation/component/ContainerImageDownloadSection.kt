@@ -2,6 +2,7 @@ package com.aicove.feature.settings.presentation.component
 
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,8 +71,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.HardDrive
 import java.io.File
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 /** 字节数转可读体积；容器镜像下载与更新包下载共用（同包内 internal，避免各写一份）。 */
 internal fun formatBytes(bytes: Long): String = when {
@@ -230,18 +230,18 @@ internal fun ContainerImageDownloadSection(
             onCancel = onCancel,
             onImport = { fileUri ->
                 onImport(entry.id, fileUri)
-                AppToast.show(
+                Toast.makeText(
                     context,
                     context.getString(R.string.container_download_imported_toast),
-                    AppToast.LENGTH_SHORT
-                )
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onDismiss = { detailEntry = null }
         )
     }
 
     deleteEntry?.let { entry ->
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { deleteEntry = null },
             title = { Text(stringResource(R.string.container_download_delete_title)) },
             text = { Text(stringResource(R.string.container_download_delete_confirm, entry.displayLabel(imageVersions[entry.id]))) },

@@ -58,7 +58,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.X
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 /** 编辑器标签栏的一项。路径只用于显示名消歧，不参与选择/关闭回调。 */
 internal data class EditorFileTabItem(
@@ -267,7 +267,7 @@ private fun EditorFileTabChip(
                 }
             }
         }
-        AppDropdownMenu(
+        DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false }
         ) {

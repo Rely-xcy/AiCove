@@ -551,7 +551,7 @@ private fun GroupedLogItemView(
             Spacer(Modifier.height(4.dp))
             Surface(
                 onClick = onToggleStack,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(Radius.sm),
                 color = stackAccentColor.copy(alpha = 0.10f),
                 modifier = Modifier.padding(start = startPad)
             ) {

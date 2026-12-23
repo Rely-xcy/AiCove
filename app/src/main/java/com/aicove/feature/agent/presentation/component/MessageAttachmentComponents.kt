@@ -2,6 +2,7 @@ package com.aicove.feature.agent.presentation.component
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,6 @@ import compose.icons.feathericons.Image
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.aicove.core.ui.AppToast
 
 /** 附件缩略图边长：一行一个文件时左侧的小图，够看清是截图还是照片即可。 */
 private val AttachmentThumbSize = 44.dp
@@ -249,7 +249,7 @@ internal suspend fun openSentAttachment(
 ) {
     val local = withContext(Dispatchers.IO) { resolveLocalFile(attachment, fileAccess) }
     if (local == null) {
-        AppToast.show(context, context.getString(R.string.chat_open_file_missing), AppToast.LENGTH_SHORT)
+        Toast.makeText(context, context.getString(R.string.chat_open_file_missing), Toast.LENGTH_SHORT).show()
         return
     }
     // APK 安装包：统一走 ApkInstaller（含「允许安装未知应用」的授权判定与设置页引导）。
@@ -259,19 +259,19 @@ internal suspend fun openSentAttachment(
             if (isShareable(context, local)) local else copyToShareCache(context, local)
         }
         if (installable == null) {
-            AppToast.show(context, context.getString(R.string.chat_open_file_unshareable), AppToast.LENGTH_SHORT)
+            Toast.makeText(context, context.getString(R.string.chat_open_file_unshareable), Toast.LENGTH_SHORT).show()
             return
         }
         when (ApkInstaller.install(context, installable)) {
             ApkInstaller.Result.STARTED -> Unit
             ApkInstaller.Result.NEED_PERMISSION -> {
-                AppToast.show(context, context.getString(R.string.chat_open_apk_permission), AppToast.LENGTH_LONG)
+                Toast.makeText(context, context.getString(R.string.chat_open_apk_permission), Toast.LENGTH_LONG).show()
                 if (!ApkInstaller.openInstallPermissionSettings(context)) {
-                    AppToast.show(context, context.getString(R.string.chat_open_file_no_app), AppToast.LENGTH_SHORT)
+                    Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
                 }
             }
             ApkInstaller.Result.NO_HANDLER ->
-                AppToast.show(context, context.getString(R.string.chat_open_file_no_app), AppToast.LENGTH_SHORT)
+                Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
         }
         return
     }
@@ -282,7 +282,7 @@ internal suspend fun openSentAttachment(
         runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }.getOrNull()
     }
     if (uri == null) {
-        AppToast.show(context, context.getString(R.string.chat_open_file_unshareable), AppToast.LENGTH_SHORT)
+        Toast.makeText(context, context.getString(R.string.chat_open_file_unshareable), Toast.LENGTH_SHORT).show()
         return
     }
     val intent = Intent(Intent.ACTION_VIEW)
@@ -291,7 +291,7 @@ internal suspend fun openSentAttachment(
     try {
         context.startActivity(intent)
     } catch (e: Exception) {
-        AppToast.show(context, context.getString(R.string.chat_open_file_no_app), AppToast.LENGTH_SHORT)
+        Toast.makeText(context, context.getString(R.string.chat_open_file_no_app), Toast.LENGTH_SHORT).show()
     }
 }
 

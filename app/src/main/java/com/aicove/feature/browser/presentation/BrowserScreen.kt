@@ -111,7 +111,7 @@ import compose.icons.feathericons.X
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 private const val TAG = "BrowserScreen"
 
@@ -509,7 +509,7 @@ private fun BrowserTopBar(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(Radius.pill))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
                         .clickable(!isEditing) { onEditingChange(true) }
                         .padding(horizontal = Spacing.sm),
@@ -719,11 +719,11 @@ private fun BrowserBottomBar(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(Radius.sm))
                         .border(
                             1.8.dp,
                             MaterialTheme.colorScheme.onSurfaceVariant,
-                            RoundedCornerShape(7.dp)
+                            RoundedCornerShape(Radius.sm)
                         )
                         .clickable(onClick = onOpenTabs),
                     contentAlignment = Alignment.Center
@@ -954,7 +954,7 @@ private fun BrowserCustomUaDialog(
 ) {
     var uaText by rememberSaveable { mutableStateOf(initialValue) }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.browser_ua_custom_dialog_title))
@@ -1089,7 +1089,7 @@ private fun BrowserJsDialog(
         else -> stringResource(R.string.browser_dialog_alert_title)
     }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = { },
         title = { Text(text = title) },
         text = {

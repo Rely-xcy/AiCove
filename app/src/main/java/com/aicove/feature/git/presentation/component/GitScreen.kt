@@ -88,7 +88,7 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.X
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDialog
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -324,7 +324,7 @@ fun GitScreen(
     }
 
     if (showPullConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showPullConfirm = false },
             title = { Text(stringResource(R.string.git_pull)) },
             text = { Text(stringResource(R.string.git_pull_dirty_confirm)) },
@@ -343,7 +343,7 @@ fun GitScreen(
     }
 
     if (showMasterRenameConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showMasterRenameConfirm = false },
             title = { Text(stringResource(R.string.git_push_master_confirm_title)) },
             text = { Text(stringResource(R.string.git_push_master_confirm_desc)) },
@@ -669,7 +669,7 @@ private fun CloneRepoDialog(
 ) {
     var url by remember { mutableStateOf("") }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -728,7 +728,7 @@ private fun CommitDialog(
         listOf("feat", "fix", "refactor", "chore", "docs", "style", "perf", "test")
     }
 
-    AppDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(

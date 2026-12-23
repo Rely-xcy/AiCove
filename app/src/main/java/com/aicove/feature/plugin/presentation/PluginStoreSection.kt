@@ -1,4 +1,5 @@
 package com.aicove.feature.plugin.presentation
+import android.widget.Toast
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -84,7 +85,7 @@ import com.aicove.feature.plugin.data.index.PluginStoreRankSlot
 import com.aicove.feature.plugin.data.index.PluginTags
 import com.aicove.feature.plugin.data.index.nextPluginStorePeriod
 import com.aicove.feature.settings.presentation.component.LazyGroupItem
-import com.aicove.feature.settings.presentation.component.McpPill
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.presentation.component.ModelSearchField
 import com.aicove.feature.settings.presentation.component.SettingsDivider
 import com.aicove.feature.settings.presentation.component.SettingsEmptyState
@@ -111,7 +112,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import com.aicove.core.ui.AppToast
 
 /** 商店列表在分类标签之外的快捷筛选。 */
 private enum class StoreQuickFilter { OFFICIAL, UPDATABLE, TRENDING }
@@ -144,7 +144,7 @@ internal fun PluginStoreSection(
             } else {
                 context.getString(R.string.plugins_store_refresh_done)
             }
-            AppToast.show(context, message, AppToast.LENGTH_SHORT)
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -502,13 +502,13 @@ private fun StorePluginRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 when (rankSlot) {
-                    PluginStoreRankSlot.TREND -> McpPill(
+                    PluginStoreRankSlot.TREND -> AppStatusPill(
                         text = stringResource(R.string.plugins_store_badge_trend),
                         textColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         backgroundColor = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.padding(start = Spacing.xs)
                     )
-                    PluginStoreRankSlot.RECOMMENDATION -> McpPill(
+                    PluginStoreRankSlot.RECOMMENDATION -> AppStatusPill(
                         text = stringResource(R.string.plugins_store_badge_recommendation),
                         textColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -522,7 +522,7 @@ private fun StorePluginRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                McpPill(
+                AppStatusPill(
                     text = item.plugin.author,
                     textColor = if (item.official) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.semanticColors.onWarningContainer,
@@ -902,14 +902,14 @@ private fun PluginReleaseCard(release: PluginReleaseNote) {
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                McpPill(
+                AppStatusPill(
                     text = release.tag.ifBlank { "—" },
                     textColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     backgroundColor = MaterialTheme.colorScheme.secondaryContainer
                 )
                 if (release.prerelease) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    McpPill(
+                    AppStatusPill(
                         text = stringResource(R.string.plugins_store_changelog_prerelease),
                         textColor = MaterialTheme.semanticColors.onWarningContainer,
                         backgroundColor = MaterialTheme.semanticColors.warningContainer
@@ -1343,7 +1343,7 @@ private fun StoreHeaderCard(
                     )
                     if (!item.official) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        McpPill(
+                        AppStatusPill(
                             text = stringResource(R.string.plugins_store_badge_unofficial),
                             textColor = MaterialTheme.semanticColors.onWarningContainer,
                             backgroundColor = MaterialTheme.semanticColors.warningContainer

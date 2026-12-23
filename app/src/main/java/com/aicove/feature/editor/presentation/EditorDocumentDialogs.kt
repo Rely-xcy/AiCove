@@ -1,4 +1,5 @@
 package com.aicove.feature.editor.presentation
+import android.widget.Toast
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,8 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.util.LineDiff
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 /**
  * 根级编辑器确认与提示。
@@ -50,13 +50,13 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
                 EditorEvent.FileUnavailable -> unavailableText
                 EditorEvent.EditsChanged -> editsChangedText
             }
-            AppToast.show(context, message, AppToast.LENGTH_LONG)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
     when (val current = dialog) {
         null -> Unit
-        is EditorDialogState.CloseTab -> AppDialog(
+        is EditorDialogState.CloseTab -> AlertDialog(
             onDismissRequest = viewModel::dismissDialog,
             title = { Text(stringResource(R.string.editor_unsaved_title)) },
             text = {
@@ -79,7 +79,7 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
             }
         )
 
-        is EditorDialogState.CloseTabs -> AppDialog(
+        is EditorDialogState.CloseTabs -> AlertDialog(
             onDismissRequest = viewModel::dismissDialog,
             title = { Text(stringResource(R.string.editor_unsaved_title)) },
             text = {
@@ -108,7 +108,7 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
             }
         )
 
-        is EditorDialogState.WorkspaceSwitch -> AppDialog(
+        is EditorDialogState.WorkspaceSwitch -> AlertDialog(
             onDismissRequest = viewModel::dismissDialog,
             title = { Text(stringResource(R.string.editor_unsaved_title)) },
             text = {
@@ -137,7 +137,7 @@ fun EditorDocumentDialogs(viewModel: CodeEditorViewModel) {
             }
         )
 
-        is EditorDialogState.SaveConflict -> AppDialog(
+        is EditorDialogState.SaveConflict -> AlertDialog(
             onDismissRequest = viewModel::dismissDialog,
             title = { Text(stringResource(R.string.editor_save_conflict_title)) },
             text = {

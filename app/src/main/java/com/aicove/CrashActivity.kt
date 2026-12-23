@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -61,7 +62,6 @@ import compose.icons.feathericons.X
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.aicove.core.ui.AppToast
 
 /**
  * 全屏崩溃错误页：全局未捕获异常处理器捕获崩溃后拉起本页面，
@@ -98,7 +98,7 @@ class CrashActivity : ComponentActivity() {
                     onCopy = {
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("crash", report))
-                        AppToast.show(this, R.string.crash_copied, AppToast.LENGTH_SHORT)
+                        Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show()
                     },
                     onRestart = {
                         // 用户主动点击重启：清除崩溃标记与计数，允许主进程尝试冷启动

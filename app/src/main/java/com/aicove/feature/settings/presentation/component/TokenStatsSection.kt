@@ -85,7 +85,7 @@ import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import com.aicove.core.ui.AppDropdownMenu
+import androidx.compose.material3.DropdownMenu
 
 private val INPUT_COLOR = TokenStatsPalette.Input
 private val OUTPUT_COLOR = TokenStatsPalette.Output
@@ -193,7 +193,7 @@ internal fun TokenStatsSection(
                         selected = state.period == period,
                         onClick = { onSelectPeriod(period) },
                         label = { Text(stringResource(period.labelRes), fontSize = 13.sp) },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(Radius.pill),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -509,7 +509,7 @@ private fun CallFilterMenu(
             ),
             modifier = Modifier.fillMaxWidth()
         )
-        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, labelRes) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(labelRes)) },
@@ -590,7 +590,7 @@ private fun TokenStatsFilterBar(
                     .fillMaxWidth()
                     .height(40.dp)
             )
-            AppDropdownMenu(
+            DropdownMenu(
                 expanded = providerMenuExpanded,
                 onDismissRequest = { providerMenuExpanded = false }
             ) {
@@ -660,7 +660,7 @@ private fun TokenStatsFilterBar(
                     .fillMaxWidth()
                     .height(40.dp)
             )
-            AppDropdownMenu(
+            DropdownMenu(
                 expanded = modelMenuExpanded,
                 onDismissRequest = { modelMenuExpanded = false }
             ) {

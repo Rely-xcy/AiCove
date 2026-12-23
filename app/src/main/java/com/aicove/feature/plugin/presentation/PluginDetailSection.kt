@@ -64,7 +64,7 @@ import com.aicove.feature.plugin.domain.PluginInstallOrigin
 import com.aicove.feature.plugin.domain.PluginPage
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.plugin.runtime.PluginDependencyUiState
-import com.aicove.feature.settings.presentation.component.McpPill
+import com.aicove.core.ui.AppStatusPill
 import com.aicove.feature.settings.presentation.component.SettingsDivider
 import com.aicove.feature.settings.presentation.component.SettingsGroup
 import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
@@ -592,7 +592,7 @@ private fun PluginHeaderCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        McpPill(
+                        AppStatusPill(
                             text = pluginStatusText(plugin),
                             textColor = statusForeground,
                             backgroundColor = statusBackground
@@ -600,7 +600,7 @@ private fun PluginHeaderCard(
                         if (publisher != null) {
                             val (publisherBackground, publisherContent) =
                                 plugin.publisherBadgeColors()
-                            McpPill(
+                            AppStatusPill(
                                 text = publisher,
                                 textColor = publisherContent,
                                 backgroundColor = publisherBackground,
@@ -633,7 +633,7 @@ private fun PluginHeaderCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             groups.take(4).forEach { group ->
-                                McpPill(
+                                AppStatusPill(
                                     text = stringResource(
                                         R.string.plugins_capability_pill,
                                         group.title,
@@ -644,7 +644,7 @@ private fun PluginHeaderCard(
                                 )
                             }
                             if (groups.size > 4) {
-                                McpPill(
+                                AppStatusPill(
                                     text = stringResource(
                                         R.string.plugins_capability_more,
                                         groups.size - 4

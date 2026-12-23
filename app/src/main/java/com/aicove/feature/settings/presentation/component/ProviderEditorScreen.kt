@@ -36,7 +36,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +50,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.platform.LocalClipboard
 import android.content.ClipData
+import android.widget.Toast
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.Surface
@@ -145,8 +145,7 @@ import androidx.compose.ui.res.stringResource
 import com.aicove.R
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import com.aicove.core.ui.AppDialog
-import com.aicove.core.ui.AppToast
+import androidx.compose.material3.AlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -354,11 +353,11 @@ fun ProviderEditorScreen(
         if (stale.isNotEmpty()) {
             models.removeAll(stale)
             saveCurrent()
-            AppToast.show(
+            Toast.makeText(
                 context,
                 context.getString(R.string.provider_models_aligned_removed, stale.size),
-                AppToast.LENGTH_SHORT
-            )
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -1116,7 +1115,7 @@ fun ProviderEditorScreen(
     }
 
     if (showBatchDeleteConfirm) {
-        AppDialog(
+        AlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(stringResource(R.string.provider_models_batch_delete_title)) },
             text = {
@@ -1429,7 +1428,7 @@ private fun RawOutputBottomSheet(
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("rawOutput", rawOutput)))
                         }
                         copied = true
-                        AppToast.show(context, context.getString(R.string.common_copy_success), AppToast.LENGTH_SHORT)
+                        Toast.makeText(context, context.getString(R.string.common_copy_success), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.size(36.dp)
                 ) {

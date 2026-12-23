@@ -59,6 +59,7 @@ import compose.icons.feathericons.Search
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Trash2
 import com.aicove.R
+import com.aicove.core.ui.AppStatusPill
 
 /**
  * MCP 二级页：与提供商/默认模型一致的 iOS 分组列表。
@@ -357,18 +358,18 @@ internal fun McpServerRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    McpPill(
+                    AppStatusPill(
                         text = if (scope == McpScope.PROJECT) stringResource(R.string.mcp_scope_project) else stringResource(R.string.mcp_scope_global),
                         textColor = if (scope == McpScope.PROJECT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         backgroundColor = if (scope == McpScope.PROJECT) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     )
-                    McpPill(
+                    AppStatusPill(
                         text = typeText,
                         textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     )
                     if (infoText != null) {
-                        McpPill(
+                        AppStatusPill(
                             text = infoText,
                             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -381,7 +382,7 @@ internal fun McpServerRow(
             Spacer(modifier = Modifier.width(Spacing.sm))
 
             // 状态 pill 与右箭头垂直居中，与整行中心对齐
-            McpPill(
+            AppStatusPill(
                 text = statusText,
                 textColor = statusColor,
                 backgroundColor = statusBgColor
@@ -394,28 +395,5 @@ internal fun McpServerRow(
                 modifier = Modifier.size(18.dp)
             )
         }
-    }
-}
-
-/** 紧凑 pill 标签：胶囊背景 + 小字，用于状态/类型/摘要。 */
-@Composable
-internal fun McpPill(
-    text: String,
-    textColor: Color,
-    backgroundColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .background(backgroundColor, RoundedCornerShape(Radius.pill))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
