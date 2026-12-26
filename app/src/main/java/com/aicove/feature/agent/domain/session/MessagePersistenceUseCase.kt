@@ -1,5 +1,6 @@
 package com.aicove.feature.agent.domain.session
 
+import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.database.AgentDatabase
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
@@ -180,6 +181,7 @@ class MessagePersistenceUseCase @Inject constructor(
         /** 工具入参上限：与正文同量级，长参数（如大段文件内容）能完整落库、由 UI 限高滚动查看。 */
         const val MAX_TOOL_ARGS_BYTES = 150_000
         const val IMAGE_OMITTED_MARKER = "[图片已省略：内嵌图片数据过大]"
+        private const val TAG = "MessagePersistenceUseCase"
         const val CONTENT_TRUNCATED_MARKER = "…[内容过长，已截断]"
         /** 图片 base64 缓存条目上限。 */
         private const val MAX_IMAGE_CACHE_ENTRIES = 12
@@ -247,6 +249,9 @@ class MessagePersistenceUseCase @Inject constructor(
      * 关键：只保留「assistant 的 tool_call」与「tool 结果」能配对成功的部分，
      * 丢弃任何一方缺失的悬挂项，避免回放出现孤儿 tool_use / tool_result 违反 API 约束。
      * 已被上下文压缩标记的消息（isCompacted=true）不参与回放。
+     *
+     * 链式摘要：未淘汰的新语义摘要块（foldsUpToTimestamp>0）全部按序前置，原文窗口按最大块
+     * 边界裁剪；旧单块（边界 0，升级前的库）只取最新一对，不抬窗口边界。
      */
     suspend fun buildHistory(sessionId: String, pendingToolMarker: String): List<AgentMessage> {
         // 版本化缓存：agent_messages 表无变更且 marker 相同时直接复用上次重建结果，
@@ -270,9 +275,35 @@ class MessagePersistenceUseCase @Inject constructor(
     }
 
     private suspend fun buildHistoryUncached(sessionId: String, pendingToolMarker: String): List<AgentMessage> {
-        val entities = agentMessageDao.getMessagesBySessionOnce(sessionId)
+        val allEntities = agentMessageDao.getMessagesBySessionOnce(sessionId)
             .filter { !it.isCompacted && !it.isContextExcluded }
-            .let { orderHistoryEntities(it) }
+
+        // 链式摘要：未淘汰的新语义摘要块（foldsUpToTimestamp>0）按序前置，原文窗口按最大块边界
+        // 裁剪；旧单块（边界 0，升级前的库）只取最新一对，不抬窗口边界。
+        val allSummaryPairs = collectSummaryPairs(allEntities)
+        val modernPairs = allSummaryPairs.filter { it.summary.foldsUpToTimestamp > 0L }
+        var boundary = modernPairs.maxOfOrNull { it.summary.foldsUpToTimestamp } ?: 0L
+        // 边界异常钳制（备份导入等时间戳乱序）：边界不早于窗口内最新普通行时，会把边界之后的
+        // 原文也全滤掉——钳到 latestNormalTs-1，宁可多回放一次重复也不丢原文。
+        val latestNormalTs = allEntities
+            .filter { !it.isCompactionMarker && !it.isContextSummary }
+            .maxOfOrNull { it.timestamp } ?: 0L
+        if (latestNormalTs in 1..boundary) {
+            FileLogger.w(
+                TAG,
+                "摘要覆盖边界异常（boundary=$boundary ≥ 最新普通行 ts=$latestNormalTs），已钳制到 latestNormalTs-1"
+            )
+            boundary = latestNormalTs - 1
+        }
+        val legacyPairs = allSummaryPairs.filter { it.summary.foldsUpToTimestamp == 0L }
+        // 旧块在前、新块在后，与压缩时内存视图 preservedBlocks + 新块 + tail 的顺序一致。
+        val replayedPairs = listOfNotNull(legacyPairs.lastOrNull()) + modernPairs
+
+        val entities = orderHistoryEntities(
+            allEntities.filter {
+                !it.isCompactionMarker && !it.isContextSummary && it.timestamp > boundary
+            }
+        )
 
         // 第一遍：求 assistant 声明的 toolCallId 与 tool 结果 toolCallId 的交集。
         val declaredIds = mutableSetOf<String>()
@@ -298,6 +329,26 @@ class MessagePersistenceUseCase @Inject constructor(
 
         // 第二遍：构建消息，过滤掉无法配对的工具调用 / 工具结果。
         val result = mutableListOf<AgentMessage>()
+
+        // 摘要块链先前置：每块 = marker（缺失时用空 id 合成）+ 摘要。
+        for (pair in replayedPairs) {
+            result.add(
+                AgentMessage.UserMessage(
+                    id = pair.marker?.id ?: "",
+                    content = CONTEXT_COMPACTION_MARKER
+                )
+            )
+            result.add(
+                AgentMessage.AssistantMessage(
+                    id = pair.summary.id,
+                    content = pair.summary.content.removePrefix(CONTEXT_SUMMARY_LEGACY_PREFIX).trimStart(),
+                    reasoning = pair.summary.reasoning ?: "",
+                    signature = pair.summary.signature ?: "",
+                    thinkingBlocksJson = pair.summary.thinkingBlocksJson ?: ""
+                )
+            )
+        }
+
         for (e in entities) {
             when (MessageRole.valueOf(e.role)) {
                 MessageRole.USER -> {
@@ -342,13 +393,6 @@ class MessagePersistenceUseCase @Inject constructor(
                         runCatching { json.decodeFromString<List<AgentAttachment>>(it) }.getOrNull()
                     }.orEmpty()
                     if (e.content.isNotBlank() || toolCalls.isNotEmpty() || imageAttachments.isNotEmpty()) {
-                        val previous = result.lastOrNull()
-                        if (
-                            e.isContextSummary &&
-                            !(previous is AgentMessage.UserMessage && previous.content == CONTEXT_COMPACTION_MARKER)
-                        ) {
-                            result.add(AgentMessage.UserMessage(content = CONTEXT_COMPACTION_MARKER))
-                        }
                         result.add(
                             AgentMessage.AssistantMessage(
                                 id = e.id,
@@ -380,6 +424,20 @@ class MessagePersistenceUseCase @Inject constructor(
             }
         }
         return result
+    }
+
+    /** 参与回放的一个摘要块：摘要行 + 紧贴它前面的 marker 行（缺失时为 null，拼装时合成）。 */
+    private data class SummaryPair(val summary: AgentMessageEntity, val marker: AgentMessageEntity?)
+
+    /** 摘要行按 timestamp 升序，每块带上紧贴它前面的 isCompactionMarker 行（不比较时间戳）。 */
+    private fun collectSummaryPairs(entities: List<AgentMessageEntity>): List<SummaryPair> {
+        val pairs = mutableListOf<SummaryPair>()
+        for ((index, e) in entities.withIndex()) {
+            if (!e.isContextSummary) continue
+            val marker = entities.getOrNull(index - 1)?.takeIf { it.isCompactionMarker }
+            pairs.add(SummaryPair(e, marker))
+        }
+        return pairs
     }
 
     private fun AgentAttachment.toAgentImage(): com.aicove.feature.agent.domain.model.AgentImage? {

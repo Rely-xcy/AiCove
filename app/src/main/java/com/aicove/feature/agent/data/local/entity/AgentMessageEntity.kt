@@ -56,7 +56,11 @@ data class AgentMessageEntity(
     val isContextExcluded: Boolean = false,
     val compactedBySummaryId: String? = null,
     val ttfbMillis: Int? = null,
-    val generationWindowMillis: Int? = null
+    val generationWindowMillis: Int? = null,
+    /** 仅 isContextSummary 行：本摘要块覆盖的原文边界（被折叠的最后一条消息的 timestamp）。
+     * 回放据此裁窗口（该边界之前的原文由摘要块链代表，不再重复回放）。添加在末尾以保证备份 DTO 兼容。 */
+    @ColumnInfo(defaultValue = "0")
+    val foldsUpToTimestamp: Long = 0
 ) {
     fun toUIMessage(): AgentUIMessage = toUiRow().toUIMessage()
 

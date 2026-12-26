@@ -970,6 +970,7 @@ class BackupManagerImpl @Inject constructor(
         thinkingBlocksJson = thinkingBlocksJson,
         isContextExcluded = isContextExcluded,
         compactedBySummaryId = compactedBySummaryId,
+        foldsUpToTimestamp = foldsUpToTimestamp,
         ttfbMillis = ttfbMillis,
         generationWindowMillis = generationWindowMillis
     )
@@ -988,6 +989,7 @@ class BackupManagerImpl @Inject constructor(
             thinkingBlocksJson = thinkingBlocksJson,
             isContextExcluded = excluded,
             compactedBySummaryId = if (excluded) null else compactedBySummaryId,
+            foldsUpToTimestamp = foldsUpToTimestamp,
             ttfbMillis = ttfbMillis,
             generationWindowMillis = generationWindowMillis
         )

@@ -178,7 +178,7 @@ class ContextCompactorTest {
             assertSame(original, result.messages)
         }
         coVerify(exactly = 3) { records.insert(match { it.status == "error" }) }
-        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any()) }
     }
 
     @Test
@@ -201,7 +201,7 @@ class ContextCompactorTest {
         assertFalse(result.compacted)
         assertSame(original, result.messages)
         coVerify(atMost = 32) { provider.complete(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.commitCompaction(any(), any(), any()) }
     }
 
     @Test
@@ -227,8 +227,14 @@ class ContextCompactorTest {
         assertTrue(result.compacted)
         coVerify(exactly = 1) {
             dao.commitCompaction(
-                "session", listOf("old"), match { it.map { row -> row.timestamp } == listOf(300L, 301L) },
-                any(), expectedHistory
+                "session",
+                match { rows ->
+                    rows.map { row -> row.timestamp } == listOf(300L, 301L) &&
+                        rows.first().isCompactionMarker &&
+                        rows.last().isContextSummary &&
+                        rows.last().foldsUpToTimestamp == 50L
+                },
+                expectedHistory
             )
         }
         coVerify(exactly = 1) { persistence.invalidateHistory("session") }
@@ -263,12 +269,12 @@ class ContextCompactorTest {
             AgentMessageEntity(id = "old", sessionId = "session", role = "USER", content = "history", timestamp = 50),
             AgentMessageEntity(id = "goal", sessionId = "session", role = "USER", content = "goal", timestamp = 100)
         )
-        coEvery { dao.commitCompaction(any(), any(), any(), any(), any()) } throws IllegalStateException("transaction failed")
+        coEvery { dao.commitCompaction(any(), any(), any()) } throws IllegalStateException("transaction failed")
         val original = history()
         val result = compactor.compactIfNeeded(original, provider, sessionId = "session", force = true)
         assertFalse(result.compacted)
         assertSame(original, result.messages)
-        coVerify(exactly = 1) { dao.commitCompaction(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { dao.commitCompaction(any(), any(), any()) }
         coVerify(exactly = 0) { persistence.invalidateHistory(any()) }
     }
 

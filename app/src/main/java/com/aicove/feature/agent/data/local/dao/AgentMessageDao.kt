@@ -75,24 +75,23 @@ interface AgentMessageDao {
     @Query("SELECT content FROM agent_messages WHERE isContextSummary = 1 AND isCompacted = 0 AND isContextExcluded = 0")
     suspend fun getActiveSummaryContents(): List<String>
 
-    @Query("UPDATE agent_messages SET isCompacted = 1, compactedBySummaryId = :summaryId WHERE sessionId = :sessionId AND id IN (:headIds) AND isCompacted = 0 AND isContextExcluded = 0")
-    suspend fun markMessagesCompactedByIds(sessionId: String, headIds: List<String>, summaryId: String): Int
-
     @Query("UPDATE chat_sessions SET lastInputTokens = 0 WHERE id = :sessionId")
     suspend fun resetLastInputTokens(sessionId: String)
 
+    /**
+     * 链式摘要提交：marker + 摘要两行追加落库（head 不标 isCompacted、旧摘要不淘汰）。
+     *
+     * 回放侧靠 summary 行的 foldsUpToTimestamp 裁窗口，被折叠的原文不再重复带上；
+     * 库对折叠动作是纯追加的，已发出的请求前缀保持逐字节稳定。
+     * 事务保证两行同生同死，不会留下孤立 marker。
+     */
     @Transaction
     suspend fun commitCompaction(
         sessionId: String,
-        headIds: List<String>,
         messages: List<AgentMessageEntity>,
-        summaryId: String,
         expectedHistory: List<AgentMessageEntity>
     ) {
         check(getCompactionCandidates(sessionId) == expectedHistory) { "History changed while summarizing" }
-        for (ids in headIds.chunked(900)) {
-            check(markMessagesCompactedByIds(sessionId, ids, summaryId) == ids.size) { "Compaction candidates changed" }
-        }
         insertAll(messages)
         resetLastInputTokens(sessionId)
     }

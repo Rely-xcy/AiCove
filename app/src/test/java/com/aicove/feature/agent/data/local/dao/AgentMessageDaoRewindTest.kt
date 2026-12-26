@@ -182,10 +182,9 @@ class AgentMessageDaoRewindTest {
         val persisted = dao.getMessagesBySessionOnce(SESSION)
         val marker = persisted.single { it.isCompactionMarker }
         val summary = persisted.single { it.isContextSummary }
-        assertEquals(
-            originalRows.first().copy(isCompacted = true, compactedBySummaryId = summary.id),
-            persisted.single { it.id == "old" }
-        )
+        // 链式摘要：head 不标 isCompacted，摘要行带覆盖边界（head 末条原文 timestamp = 100）。
+        assertEquals(originalRows.first(), persisted.single { it.id == "old" })
+        assertEquals(100L, summary.foldsUpToTimestamp)
         val replay = persistence.buildHistory(SESSION, "pending")
         val summaryPair = listOf(
             AgentMessage.UserMessage(id = marker.id, content = CONTEXT_COMPACTION_MARKER),
@@ -208,7 +207,8 @@ class AgentMessageDaoRewindTest {
 
         assertTrue(result.compacted)
         val persisted = dao.getMessagesBySessionOnce(SESSION)
-        assertTrue(persisted.single { it.id == "legacy-summary" }.isCompacted)
+        // 链式摘要：旧摘要块不再被淘汰（不标 isCompacted），回放里旧块与新块同时前置。
+        assertFalse(persisted.single { it.id == "legacy-summary" }.isCompacted)
         assertEquals(result.messages, persistence.buildHistory(SESSION, "pending"))
     }
 

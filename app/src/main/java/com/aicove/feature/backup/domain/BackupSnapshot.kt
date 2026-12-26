@@ -242,7 +242,8 @@ data class AgentMessageDto(
     val isContextExcluded: Boolean = false,
     val compactedBySummaryId: String? = null,
     val ttfbMillis: Int? = null,
-    val generationWindowMillis: Int? = null
+    val generationWindowMillis: Int? = null,
+    val foldsUpToTimestamp: Long = 0L
 )
 
 @Serializable

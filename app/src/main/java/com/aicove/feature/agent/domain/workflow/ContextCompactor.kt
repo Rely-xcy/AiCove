@@ -250,6 +250,12 @@ class ContextCompactor @Inject constructor(
             if (!force && currentTokens < inputBudget && retainedTokens >= threshold) return unchanged
 
             val headIds = head.map { it.id }.filter { expectedHistory == null || it in persistedIds }.distinct()
+            // 覆盖边界：head 里最后一条普通原文行的 timestamp。该边界之前的原文由本次摘要块代表，
+            // 回放按边界裁窗口，不再重复带上。落库会话取不到边界就放弃本次压缩；无会话（瞬态）为 0。
+            val headEndTs = if (sessionId == null) 0L else expectedHistory.orEmpty()
+                .filter { it.id in headIds && !it.isCompactionMarker && !it.isContextSummary }
+                .maxOfOrNull { it.timestamp } ?: 0L
+            if (sessionId != null) check(headEndTs > 0L) { "No persisted boundary for folded history" }
             // 文件账本：从被折叠工具调用里提取涉及文件，作为摘要请求的附加输入，并把固定小节附在摘要末尾。
             val ledgerEntries = buildFileLedger(material)
             val ledgerSection = renderFileLedger(ledgerEntries)
@@ -268,7 +274,8 @@ class ContextCompactor @Inject constructor(
             val prompt = withContext(Dispatchers.IO) {
                 systemPromptProvider.resolvePrompt("agent/compact-summary.md").replace(LEADING_COMMENT, "")
             }
-            var summary = extractPreviousSummary(head)
+            // 链式摘要：旧摘要块是冻结的独立块，新块只覆盖本次折掉的原文，不再融合旧摘要。
+            var summary: String? = null
             val cursor = CompactionText.Cursor(CompactionText.units(material))
             var block = 0
             while (!cursor.finished) {
@@ -282,15 +289,16 @@ class ContextCompactor @Inject constructor(
                 check(CompactionText.estimateRequest(SUMMARY_SYSTEM, emptyList(), request) <= summaryBudget) { "Summary block exceeds the input budget" }
                 summary = summarize(aiProvider, sessionId, request, persistence)
             }
-            check(!summary.isNullOrBlank()) { "Summary is empty" }
+            val summaryText = summary.orEmpty()
+            check(summaryText.isNotBlank()) { "Summary is empty" }
             val markerId = UUID.randomUUID().toString()
             val summaryId = UUID.randomUUID().toString()
             // 原文归档：被折叠的 head 先写进 compacted-history/，路径附在摘要末尾。
             // 存档失败不影响压缩（降级为不提示路径），但不能因此把摘要写坏。
-            val archivedSummary = archiveFoldedHistory(sessionId, head, summary)
+            val archivedSummary = archiveFoldedHistory(sessionId, head, summaryText)
             // 文件账本固定小节放最末：由代码生成，不依赖模型输出。
             val summaryForStorage = if (ledgerSection.isBlank()) archivedSummary else "$archivedSummary\n\n$ledgerSection"
-            val compacted = listOf(
+            val compacted = leadingCompactionPairs(head) + listOf(
                 AgentMessage.UserMessage(id = markerId, content = CONTEXT_COMPACTION_MARKER),
                 AgentMessage.AssistantMessage(id = summaryId, content = summaryForStorage)
             ) + tail
@@ -312,14 +320,13 @@ class ContextCompactor @Inject constructor(
                 else foldedStillOverTokens.remove(sessionId)
                 agentMessageDao.commitCompaction(
                     sessionId = sessionId,
-                    headIds = headIds,
                     messages = listOf(
                         AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
                             content = CONTEXT_COMPACTION_MARKER, timestamp = requireNotNull(markerTimestamp), isCompactionMarker = true),
                         AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
-                            content = summaryForStorage, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true)
+                            content = summaryForStorage, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true,
+                            foldsUpToTimestamp = headEndTs)
                     ),
-                    summaryId = summaryId,
                     expectedHistory = requireNotNull(expectedHistory)
                 )
                 messagePersistenceUseCase.invalidateHistory(sessionId)
@@ -476,20 +483,6 @@ class ContextCompactor @Inject constructor(
         "Update the previous summary using this next history block. Preserve still-valid facts and unfinished goals.\n<previous-summary>\n$previous\n</previous-summary>"
     }
 
-    private fun extractPreviousSummary(messages: List<AgentMessage>): String? {
-        for (index in messages.indices.reversed()) {
-            val current = messages[index]
-            val next = messages.getOrNull(index + 1)
-            if (current is AgentMessage.UserMessage && current.content == CONTEXT_COMPACTION_MARKER && next is AgentMessage.AssistantMessage) {
-                return next.content.removePrefix(CONTEXT_SUMMARY_LEGACY_PREFIX).trimStart()
-            }
-            if (current is AgentMessage.AssistantMessage && current.content.startsWith(CONTEXT_SUMMARY_LEGACY_PREFIX)) {
-                return current.content.removePrefix(CONTEXT_SUMMARY_LEGACY_PREFIX).trimStart()
-            }
-        }
-        return null
-    }
-
     private fun removeCompactionPairs(messages: List<AgentMessage>): List<AgentMessage> {
         val result = mutableListOf<AgentMessage>()
         var index = 0
@@ -506,6 +499,33 @@ class ContextCompactor @Inject constructor(
         }
         return result
     }
+}
+
+/** 取消息列表开头连续的压缩块（marker + 摘要对，或旧版 legacy 前缀摘要）：新块只能追加在它们后面。 */
+internal fun leadingCompactionPairs(messages: List<AgentMessage>): List<AgentMessage> {
+    val blocks = mutableListOf<AgentMessage>()
+    var index = 0
+    while (index < messages.size) {
+        val current = messages[index]
+        val next = messages.getOrNull(index + 1)
+        if (
+            current is AgentMessage.UserMessage &&
+            current.content == CONTEXT_COMPACTION_MARKER &&
+            next is AgentMessage.AssistantMessage
+        ) {
+            blocks.add(current)
+            blocks.add(next)
+            index += 2
+            continue
+        }
+        if (current is AgentMessage.AssistantMessage && current.content.startsWith(CONTEXT_SUMMARY_LEGACY_PREFIX)) {
+            blocks.add(current)
+            index++
+            continue
+        }
+        break
+    }
+    return blocks
 }
 
 internal object CompactionText {
