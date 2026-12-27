@@ -225,12 +225,12 @@ class ContextCompactor @Inject constructor(
             val persistedIds = expectedHistory.orEmpty().mapTo(HashSet()) { it.id }
             if (expectedHistory != null) {
                 val summaryIds = expectedHistory.filter { it.isContextSummary }.mapTo(HashSet()) { it.id }
-                val lastPersisted = messages.indexOfLast { it.id in persistedIds }
+                val lastPersisted = messages.indexOfLast { persistedRowId(it) in persistedIds }
                 check(lastPersisted >= 0) { "Retained history has no persisted timestamp anchor" }
                 // 回放可能为没有持久化标记的旧摘要补一个虚拟标记，它随摘要一起被覆盖。
                 val firstTransient = messages.indices.firstOrNull { index ->
                     val message = messages[index]
-                    message.id !in persistedIds && !(message is AgentMessage.UserMessage &&
+                    persistedRowId(message) !in persistedIds && !(message is AgentMessage.UserMessage &&
                         message.content == CONTEXT_COMPACTION_MARKER &&
                         messages.getOrNull(index + 1)?.id?.let(summaryIds::contains) == true)
                 }
@@ -249,7 +249,7 @@ class ContextCompactor @Inject constructor(
             }
             if (!force && currentTokens < inputBudget && retainedTokens >= threshold) return unchanged
 
-            val headIds = head.map { it.id }.filter { expectedHistory == null || it in persistedIds }.distinct()
+            val headIds = head.map { persistedRowId(it) }.filter { expectedHistory == null || it in persistedIds }.distinct()
             // 覆盖边界：head 里最后一条普通原文行的 timestamp。该边界之前的原文由本次摘要块代表，
             // 回放按边界裁窗口，不再重复带上。落库会话取不到边界就放弃本次压缩；无会话（瞬态）为 0。
             val headEndTs = if (sessionId == null) 0L else expectedHistory.orEmpty()
@@ -498,6 +498,16 @@ class ContextCompactor @Inject constructor(
             }
         }
         return result
+    }
+
+    /**
+     * 消息在库里的行 id：工具结果的消息 id 是 toolCallId（call_xxx），落库行 id 是 messageId
+     * （默认 "tool_<id>"，回放时直接取实体 id）。压缩的持久化校验必须按行 id 对照，
+     * 否则每个工具结果都会被当成未落库的临时消息，splitIndex 被钳到第一个工具结果之前。
+     */
+    private fun persistedRowId(message: AgentMessage): String = when (message) {
+        is AgentMessage.ToolResultMessage -> message.messageId
+        else -> message.id
     }
 }
 

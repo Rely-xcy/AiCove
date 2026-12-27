@@ -372,4 +372,42 @@ class ContextCompactorTest {
         val result = compactor.compactIfNeeded(history(), provider, force = true)
         assertTrue(result.compacted)
     }
+
+    @Test
+    fun toolResultMatchesPersistedRowIdInsteadOfToolCallId() = runTest {
+        prepare()
+        every { persistence.nextTimestamp() } returnsMany listOf(300L, 301L)
+        val expectedHistory = listOf(
+            AgentMessageEntity(id = "u0", sessionId = "session", role = "USER", content = "u0", timestamp = 50),
+            AgentMessageEntity(id = "tool_call1", sessionId = "session", role = "TOOL", content = "result", timestamp = 60,
+                toolCallId = "call1", toolName = "read"),
+            AgentMessageEntity(id = "big", sessionId = "session", role = "USER", content = "history", timestamp = 100),
+            AgentMessageEntity(id = "a", sessionId = "session", role = "ASSISTANT", content = "a", timestamp = 200),
+            AgentMessageEntity(id = "b", sessionId = "session", role = "USER", content = "b", timestamp = 250)
+        )
+        coEvery { dao.getCompactionCandidates("session") } returns expectedHistory
+        val original = listOf(
+            AgentMessage.UserMessage(id = "u0", content = "u0"),
+            AgentMessage.ToolResultMessage(id = "call1", messageId = "tool_call1", toolName = "read", result = "result"),
+            AgentMessage.UserMessage(id = "big", content = "汉".repeat(3_000)),
+            AgentMessage.AssistantMessage(id = "a", content = "a"),
+            AgentMessage.UserMessage(id = "b", content = "b")
+        )
+
+        val result = compactor.compactIfNeeded(original, provider, sessionId = "session", force = true)
+
+        assertTrue(result.compacted)
+        coVerify(exactly = 1) {
+            dao.commitCompaction(
+                "session",
+                match { rows ->
+                    rows.map { row -> row.timestamp } == listOf(300L, 301L) &&
+                        rows.first().isCompactionMarker &&
+                        rows.last().isContextSummary &&
+                        rows.last().foldsUpToTimestamp == 100L
+                },
+                expectedHistory
+            )
+        }
+    }
 }
