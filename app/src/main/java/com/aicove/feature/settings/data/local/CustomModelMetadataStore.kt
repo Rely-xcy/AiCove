@@ -2,7 +2,7 @@ package com.aicove.feature.settings.data.local
 
 import android.content.Context
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

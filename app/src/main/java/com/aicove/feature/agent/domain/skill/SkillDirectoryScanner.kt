@@ -1,10 +1,10 @@
 package com.aicove.feature.agent.domain.skill
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.AgentConfigKind
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.AgentConfigKind
 import com.aicove.feature.workspace.domain.AgentConfigParseCache
-import com.aicove.feature.workspace.domain.AgentConfigSnapshot
+import com.aicove.core.workspace.AgentConfigSnapshot
 
 /**
  * 目录型技能源的共享扫描逻辑：递归查找 SKILL.md / CLAUDE.md，

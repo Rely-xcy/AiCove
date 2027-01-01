@@ -2,7 +2,7 @@ package com.aicove.feature.agent.domain.provider
 
 import com.aicove.feature.agent.domain.model.ReasoningCapability
 import com.aicove.feature.agent.domain.model.ReasoningEffort
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
 
 /**
  * 模型元数据 → 思考能力。档位与开关标记来自 models.dev；

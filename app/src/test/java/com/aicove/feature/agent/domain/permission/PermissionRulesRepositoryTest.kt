@@ -2,13 +2,13 @@ package com.aicove.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicove.core.util.FileLogger
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.PathHomeResolver
-import com.aicove.feature.workspace.domain.ProjectAicodeRoot
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.ProjectAicodeRoot
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -45,7 +45,7 @@ class PermissionRulesRepositoryTest {
         val context: Context = mockk()
         workspace = mockk()
         val installer: ContainerInstaller = mockk()
-        val settings: ContainerSettingsRepository = mockk()
+        val settings: ContainerSettings = mockk()
         val home: PathHomeResolver = mockk()
         projectRoot = mockk()
         val changes: FileChangeHub = mockk()
@@ -58,6 +58,7 @@ class PermissionRulesRepositoryTest {
         every { workspace.currentPath() } returns workspaceDir.absolutePath
         every { workspace.current } returns MutableStateFlow(null)
         every { installer.aicodeDir } returns File(filesDir, "aicode")
+        every { installer.projectsDir } returns File(filesDir, "projects")
         every { installer.rootfsDirFor(any()) } returns File(filesDir, "rootfs")
         every { settings.activeProfileFlow } returns emptyFlow()
         every { home.home() } returns "/root"

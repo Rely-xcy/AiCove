@@ -7,8 +7,8 @@ import android.view.ViewGroup
 import android.widget.PopupMenu
 import android.widget.TextView
 import com.aicove.R
-import com.aicove.feature.plugin.domain.PluginUiEntry
-import com.aicove.feature.plugin.presentation.PluginEntryContext
+import com.aicove.core.plugin.PluginEntryContext
+import com.aicove.core.plugin.PluginUiEntry
 import io.github.rosemoe.sora.event.ColorSchemeUpdateEvent
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.component.EditorTextActionWindow

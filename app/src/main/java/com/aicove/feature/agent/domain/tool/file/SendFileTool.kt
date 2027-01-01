@@ -6,8 +6,8 @@ import com.aicove.feature.agent.domain.tool.ParameterType
 import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.settings.data.repository.GeneralSettingsRepository
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.agent.domain.preferences.AgentRuntimeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +32,7 @@ import javax.inject.Inject
  */
 class SendFileTool @Inject constructor(
     private val fileAccess: FileAccessProvider,
-    private val generalSettingsRepository: GeneralSettingsRepository
+    private val generalSettingsRepository: AgentRuntimeSettings
 ) : AgentTool() {
     override val name = "sendFile"
 

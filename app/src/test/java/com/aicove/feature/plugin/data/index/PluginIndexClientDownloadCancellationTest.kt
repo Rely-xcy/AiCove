@@ -3,9 +3,9 @@ package com.aicove.feature.plugin.data.index
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.aicove.feature.plugin.data.PluginStoreSettingsRepository
-import io.mockk.every
-import io.mockk.mockk
+import com.aicove.core.net.GitHubApi
+import com.aicove.core.net.GitHubMirrorLookup
+import com.aicove.core.net.GitHubTokenLookup
 import java.io.IOException
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -30,6 +30,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class PluginIndexClientDownloadCancellationTest {
 
+    /** 直连（不走镜像）、不带 token：本测试只关心下载连接的取消。 */
+    private val directAccess = object : GitHubMirrorLookup {
+        override val mirror = flowOf("")
+    }
+
+    private val noToken = object : GitHubTokenLookup {
+        override suspend fun tokenFor(host: String): String? = null
+    }
+
     @Test
     fun cancellingDownloadClosesHttpConnection() = runBlocking {
         val server = ServerSocket(0)
@@ -48,19 +57,26 @@ class PluginIndexClientDownloadCancellationTest {
                         headerEnd = (headerEnd shl 8) or byte
                     }
                     socket.getOutputStream().apply {
-                        write(
-                            "HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: keep-alive\r\n\r\n"
-                                .toByteArray()
-                        )
-                        write(ByteArray(64 * 1024))
-                        flush()
+                        try {
+                            write(
+                                "HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: keep-alive\r\n\r\n"
+                                    .toByteArray()
+                            )
+                            write(ByteArray(64 * 1024))
+                            flush()
+                        } catch (_: IOException) {
+                            // 取消发生在写响应期间同样算连接已关闭
+                            disconnected.set(true)
+                        }
                     }
                     requestChecked.countDown()
-                    try {
-                        disconnected.set(input.read() < 0)
-                    } catch (_: SocketTimeoutException) {
-                    } catch (_: IOException) {
-                        disconnected.set(true)
+                    if (!disconnected.get()) {
+                        try {
+                            disconnected.set(input.read() < 0)
+                        } catch (_: SocketTimeoutException) {
+                        } catch (_: IOException) {
+                            disconnected.set(true)
+                        }
                     }
                 }
             } catch (_: IOException) {
@@ -72,13 +88,12 @@ class PluginIndexClientDownloadCancellationTest {
         }.apply { start() }
 
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val settings = mockk<PluginStoreSettingsRepository>()
-        every { settings.downloadMirror } returns flowOf("")
-        val client = PluginIndexClient(context, OkHttpClient.Builder().build(), settings)
+        val client = PluginIndexClient(context, OkHttpClient.Builder().build(), directAccess, GitHubApi(noToken))
         val progressReceived = CompletableDeferred<Unit>()
         val download = async(Dispatchers.IO) {
             client.download(
                 PluginReleaseAsset(
+                    pluginId = "plugin",
                     version = "1.0.0",
                     name = "plugin_1.0.0.zip",
                     url = "http://127.0.0.1:${server.localPort}/plugin.zip",
@@ -92,6 +107,8 @@ class PluginIndexClientDownloadCancellationTest {
             assertTrue("The streamed download should still be active", download.isActive)
             download.cancelAndJoin()
             assertTrue(requestChecked.await(5, TimeUnit.SECONDS))
+            // 等服务端线程读完并得出结论，否则会在它还没 read 时抢先断言
+            serverThread.join(10_000)
             assertTrue("Cancellation should close the download socket", disconnected.get())
             assertTrue("The local server should handle the request", !serverFailure.get())
         } finally {

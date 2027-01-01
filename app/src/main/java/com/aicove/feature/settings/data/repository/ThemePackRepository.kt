@@ -25,6 +25,7 @@ import com.aicove.core.ui.WindowWidthClass
 import com.aicove.core.ui.windowWidthClassOf
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.plugin.data.PluginRegistryStore
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import com.aicove.feature.terminal.domain.model.TerminalThemePreset
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File

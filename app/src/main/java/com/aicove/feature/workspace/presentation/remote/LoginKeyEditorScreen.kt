@@ -45,10 +45,10 @@ import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.agent.domain.container.SshLoginKey
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsRow
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.feature.execution.domain.SshLoginKey
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check

@@ -2,11 +2,11 @@ package com.aicove.feature.agent.domain.command
 
 import android.content.Context
 import com.aicove.R
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.ExecutionBackend
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.ExecutionBackend
 import com.aicove.feature.agent.domain.skill.Skill
 import com.aicove.feature.agent.domain.skill.SkillRepository
-import com.aicove.feature.workspace.domain.model.Workspace
+import com.aicove.core.workspace.model.Workspace
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -48,8 +48,12 @@ class SlashCommandRegistryTest {
             override fun execute(context: SlashCommandContext, args: String) = Unit
         }
 
-    private fun skill(skillName: String, description: String, instructions: String = "body") =
-        Skill(name = skillName, description = description, instructions = instructions)
+    private fun skill(
+        skillName: String,
+        description: String,
+        instructions: String = "body",
+        triggers: List<String> = emptyList()
+    ) = Skill(name = skillName, description = description, triggers = triggers, instructions = instructions)
 
     private val usage = action("usage", R.string.slash_command_usage_desc)
     private val compress = action("compress", R.string.slash_command_compress_desc)
@@ -196,18 +200,78 @@ class SlashCommandRegistryTest {
     @Test
     fun buildSkillPrompt_replacesPlaceholder() {
         val s = skill("x", "d", instructions = "run with \$ARGUMENTS now")
-        assertEquals("run with a4 now", SlashCommandRegistry.buildSkillPrompt(s, "a4"))
+        assertEquals("[技能已加载] x\n\nrun with a4 now", SlashCommandRegistry.buildSkillPrompt(s, "a4"))
     }
 
     @Test
     fun buildSkillPrompt_appendsArgsWhenNoPlaceholder() {
         val s = skill("x", "d", instructions = "do it")
-        assertEquals("do it\n\n用户附加输入：a4", SlashCommandRegistry.buildSkillPrompt(s, "a4"))
+        assertEquals("[技能已加载] x\n\ndo it\n\n用户附加输入：a4", SlashCommandRegistry.buildSkillPrompt(s, "a4"))
     }
 
     @Test
     fun buildSkillPrompt_noArgsKeepsBody() {
         val s = skill("x", "d", instructions = "do it")
-        assertEquals("do it", SlashCommandRegistry.buildSkillPrompt(s, ""))
+        assertEquals("[技能已加载] x\n\ndo it", SlashCommandRegistry.buildSkillPrompt(s, ""))
+    }
+
+    // ---- 技能触发词 ----
+
+    @Test
+    fun resolveTrigger_matchesLeadingWordAndKeepsArgs() {
+        val registry = registry(usage)
+        prepare(registry, listOf(skill("ppt", "做演示", triggers = listOf("ppt", "幻灯片"))))
+
+        val matched = registry.resolveTrigger("PPT 做个月报")
+        assertTrue(matched is SlashCommandRegistry.ResolvedCommand.SkillCommand)
+        val skillCmd = matched as SlashCommandRegistry.ResolvedCommand.SkillCommand
+        assertEquals("ppt", skillCmd.skill.name)
+        assertEquals("做个月报", skillCmd.args)
+    }
+
+    @Test
+    fun resolveTrigger_requiresWhitespaceBoundaryOrEnd() {
+        val registry = registry(usage)
+        prepare(registry, listOf(skill("ppt", "做演示", triggers = listOf("ppt"))))
+
+        assertEquals("做个月报", (registry.resolveTrigger("ppt 做个月报") as SlashCommandRegistry.ResolvedCommand.SkillCommand).args)
+        assertEquals("做个月报", (registry.resolveTrigger("ppt\n做个月报") as SlashCommandRegistry.ResolvedCommand.SkillCommand).args)
+        assertEquals("", (registry.resolveTrigger("ppt") as SlashCommandRegistry.ResolvedCommand.SkillCommand).args)
+        assertNull(registry.resolveTrigger("ppt，做个月报"))
+        assertNull(registry.resolveTrigger("ppt。"))
+    }
+
+    @Test
+    fun resolveTrigger_backslashEscapesTrigger() {
+        val registry = registry(usage)
+        prepare(registry, listOf(skill("ppt", "做演示", triggers = listOf("ppt"))))
+
+        assertNull(registry.resolveTrigger("\\ppt 做个月报"))
+    }
+
+    @Test
+    fun resolveTrigger_doesNotMatchMidSentenceOrPartialWord() {
+        val registry = registry(usage)
+        prepare(registry, listOf(skill("ppt", "做演示", triggers = listOf("ppt"))))
+
+        assertNull(registry.resolveTrigger("帮我看看ppt怎么写"))
+        assertNull(registry.resolveTrigger("pptx 文件"))
+        assertNull(registry.resolveTrigger("/ppt"))
+    }
+
+    @Test
+    fun resolveTrigger_prefersLongestTrigger() {
+        val registry = registry(usage)
+        prepare(
+            registry,
+            listOf(
+                skill("ppt", "短", triggers = listOf("ppt")),
+                skill("ppt-report", "长", triggers = listOf("ppt report"))
+            )
+        )
+
+        val matched = registry.resolveTrigger("ppt report 2026") as SlashCommandRegistry.ResolvedCommand.SkillCommand
+        assertEquals("ppt-report", matched.skill.name)
+        assertEquals("2026", matched.args)
     }
 }

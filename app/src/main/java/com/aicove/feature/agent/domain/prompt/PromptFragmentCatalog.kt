@@ -2,8 +2,8 @@ package com.aicove.feature.agent.domain.prompt
 
 import android.content.Context
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.workspace.domain.ProjectAicodeRoot
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ProjectAicodeRoot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject

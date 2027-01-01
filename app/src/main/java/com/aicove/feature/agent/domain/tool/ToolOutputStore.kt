@@ -4,9 +4,9 @@ import android.content.Context
 import com.aicove.R
 import com.aicove.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement

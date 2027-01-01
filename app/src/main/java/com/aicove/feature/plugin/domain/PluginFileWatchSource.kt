@@ -1,9 +1,9 @@
 package com.aicove.feature.plugin.domain
 
-import com.aicove.core.watch.FileChangeBatch
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.core.watch.RemoteWatchException
-import com.aicove.core.watch.WatchFilter
+import com.aicove.feature.workspace.watch.FileChangeBatch
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.workspace.watch.RemoteWatchException
+import com.aicove.feature.workspace.watch.WatchFilter
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

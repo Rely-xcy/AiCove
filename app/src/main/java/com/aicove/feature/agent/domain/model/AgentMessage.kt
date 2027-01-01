@@ -1,9 +1,9 @@
 package com.aicove.feature.agent.domain.model
 
 import kotlinx.serialization.Serializable
+import com.aicove.core.workspace.model.BrowserWorkspaceToken
 import com.aicove.feature.agent.domain.subagent.AgentDefinition
 import com.aicove.feature.agent.domain.tool.ToolCall
-import com.aicove.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicove.feature.agent.domain.workflow.WorkflowTurnContext
 
 @Serializable

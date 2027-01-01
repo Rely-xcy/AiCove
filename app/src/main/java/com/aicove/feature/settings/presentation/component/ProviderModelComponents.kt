@@ -54,8 +54,8 @@ import com.aicove.core.theme.Radius
 import com.aicove.core.ui.SwipeToDeleteRow
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.feature.settings.data.remote.ModelTestResult
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelTestResult
 import compose.icons.FeatherIcons
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +69,7 @@ import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.launch
+import com.aicove.core.ui.SettingsDivider
 
 private val ModelLogoSize = 40.dp
 private val ModelTestButtonWidth = 56.dp

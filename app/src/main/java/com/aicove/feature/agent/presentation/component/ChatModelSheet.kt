@@ -45,10 +45,10 @@ import com.aicove.feature.agent.domain.provider.preferredOnLevel
 import com.aicove.feature.agent.domain.provider.selectableLevelsForUi
 import com.aicove.feature.agent.domain.provider.showsThinkingToggle
 import com.aicove.feature.onboarding.domain.OnboardingStep
-import com.aicove.feature.settings.data.remote.ModelTestResult
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ModelMetadata
-import com.aicove.feature.settings.domain.model.modelMetadataKey
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelTestResult
+import com.aicove.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicove.feature.settings.presentation.component.ModelLogoIcon
 import com.aicove.feature.settings.presentation.component.ModelSelectionSheet
 import compose.icons.FeatherIcons

@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.skill
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import org.yaml.snakeyaml.Yaml
 
 object SkillParser {
@@ -54,10 +54,23 @@ object SkillParser {
             emptyList()
         }
 
+        val triggers = try {
+            val raw = frontmatter["triggers"]
+            when (raw) {
+                is List<*> -> raw.filterIsInstance<String>()
+                is String -> raw.split(',', '，', '\n')
+                else -> emptyList()
+            }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "解析 triggers 失败", e)
+            emptyList()
+        }
+
         return Skill(
             name = name,
             description = description,
             requiredTools = requiredTools,
+            triggers = triggers,
             dirPath = null,
             instructions = body.trim()
         )
@@ -100,12 +113,14 @@ object SkillParser {
         name: String,
         description: String,
         requiredTools: List<String>,
-        instructions: String
+        instructions: String,
+        triggers: List<String> = emptyList()
     ): String = buildString {
         appendLine("---")
         appendLine("name: ${quote(name)}")
         appendLine("description: ${quote(description)}")
         if (requiredTools.isNotEmpty()) appendLine("required_tools: [${requiredTools.joinToString(", ")}]")
+        if (triggers.isNotEmpty()) appendLine("triggers: [${triggers.joinToString(", ") { quote(it) }}]")
         appendLine("---")
         appendLine(instructions.trim())
     }

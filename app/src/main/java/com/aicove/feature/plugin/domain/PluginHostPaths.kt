@@ -1,7 +1,7 @@
 package com.aicove.feature.plugin.domain
 
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
@@ -30,7 +30,7 @@ sealed interface PluginWatchTarget {
  * 与插件 ID、执行环境解耦；改写插件 ID 不需要改路径写法。
  *
  * `~` 展开到当前环境的 home，裸相对路径挂到工作区根。本地模式下真实路径经
- * [com.aicove.feature.workspace.domain.WorkspacePathMapper] 映射，只会落到容器 rootfs、工作区与
+ * [com.aicove.feature.execution.domain.WorkspacePathMapper] 映射，只会落到容器 rootfs、工作区与
  * `~/.aicode`，宿主 App 的其它私有目录没有对应的容器路径，因此天然不可达。
  */
 class PluginHostPaths(
@@ -39,6 +39,9 @@ class PluginHostPaths(
     private val workspaceRoot: () -> String,
     private val pluginId: String
 ) {
+
+    /** 将插件路径解析为当前通道的后端路径；读写能力仍由调用方单独校验。 */
+    fun resolveForAccess(path: String): String = resolve(path)
 
     fun read(path: String): JsonElement {
         val target = resolve(path)

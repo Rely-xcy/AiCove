@@ -1,20 +1,20 @@
 package com.aicove.feature.plugin.presentation
 
-import com.aicove.core.watch.ChangeKind
-import com.aicove.core.watch.ChangeRoot
-import com.aicove.core.watch.FileChange
-import com.aicove.core.watch.FileChangeBatch
-import com.aicove.feature.agent.domain.container.BackendCapabilities
-import com.aicove.feature.agent.domain.container.BuiltinLocalProotBackend
-import com.aicove.feature.agent.domain.container.BuiltinRemoteSshBackend
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.agent.domain.container.ConnectionState
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
-import com.aicove.feature.agent.domain.container.RemoteConnectionConfig
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.RemoteSshEngine
+import com.aicove.feature.workspace.watch.ChangeKind
+import com.aicove.feature.workspace.watch.ChangeRoot
+import com.aicove.feature.workspace.watch.FileChange
+import com.aicove.feature.workspace.watch.FileChangeBatch
+import com.aicove.feature.execution.domain.BackendCapabilities
+import com.aicove.feature.execution.domain.BuiltinLocalProotBackend
+import com.aicove.feature.execution.domain.BuiltinRemoteSshBackend
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.execution.domain.ConnectionState
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.LinuxContainerEngine
+import com.aicove.feature.execution.domain.RemoteConnectionConfig
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.RemoteSshEngine
 import com.aicove.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicove.feature.terminal.domain.TerminalSessionManager
 import com.aicove.feature.workspace.domain.LocalFileAccess
@@ -22,15 +22,16 @@ import com.aicove.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicove.feature.plugin.domain.PluginFileWatchSource
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginWatchTarget
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
+import com.aicove.feature.plugin.runtime.PluginExecutionChannelResolver
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.WorkspacePathMapper
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.feature.execution.domain.RemoteAuth
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -82,7 +83,15 @@ class PluginPageEnvironmentTest {
         mode = ExecutionModeHolder(backendRegistry)
     }
 
-    private fun environment() = PluginPageEnvironment(workspace, mode, connection, mapper, homeResolver, source)
+    private fun environment() = PluginPageEnvironment(
+        workspace,
+        mode,
+        connection,
+        mapper,
+        homeResolver,
+        source,
+        mockk<PluginExecutionChannelResolver>(relaxed = true)
+    )
 
     private fun remote(host: String = "server-a", port: Int = 22, username: String = "developer") =
         RemoteConnectionConfig(host, port, username, RemoteAuth.Password(""), "/projects")

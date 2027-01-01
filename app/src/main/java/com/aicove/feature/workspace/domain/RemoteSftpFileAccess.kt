@@ -2,11 +2,11 @@ package com.aicove.feature.workspace.domain
 
 import com.aicove.core.util.BoundedLineReader
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.friendlySshError
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.WorkspacePathMapper.Companion.CONTAINER_ROOT
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.friendlySshError
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.WorkspacePathMapper.Companion.CONTAINER_ROOT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -25,12 +25,19 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.Charset
 import java.nio.file.FileSystemLoopException
-import java.nio.file.Paths
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.NoSuchFileException
 import java.util.ArrayDeque
 import java.util.EnumSet
 import javax.inject.Inject
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.AgentConfigSnapshot
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
+import com.aicove.core.workspace.FileReadTooLargeException
+import com.aicove.core.workspace.readBytesBounded
+import com.aicove.core.workspace.sha256Fingerprint
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 
 private const val TAG = "RemoteSftpFileAccess"
 
@@ -452,14 +459,14 @@ class RemoteSftpFileAccess @Inject constructor(
     }
 
     override fun move(path: String, newPath: String, overwrite: Boolean) {
-        val from = Paths.get(toRemotePath(path)).normalize().toString()
-        val to = Paths.get(toRemotePath(newPath)).normalize().toString()
         withSftp { sftp ->
-            val source = sftp.statExistence(from) ?: throw NoSuchFileException(File(from))
-            if (to == from || (source.type == FileMode.Type.DIRECTORY && Paths.get(to).startsWith(Paths.get(from)))) {
+            val from = resolveRemotePath(sftp, toRemotePath(path), followFinalLink = false)
+            val to = resolveRemotePath(sftp, toRemotePath(newPath), followFinalLink = false)
+            val source = lstatOrNull(sftp, from) ?: throw NoSuchFileException(File(from))
+            if (to == from || (source.type == FileMode.Type.DIRECTORY && to.startsWith("${from.trimEnd('/')}/"))) {
                 throw IOException("destination is the source or its descendant: $newPath")
             }
-            if (sftp.statExistence(to) != null) {
+            if (lstatOrNull(sftp, to) != null) {
                 if (!overwrite) throw FileAlreadyExistsException(File(to))
                 deleteRecursive(sftp, to)
             }

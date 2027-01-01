@@ -2,14 +2,15 @@ package com.aicove.feature.editor.data.lsp
 
 import android.content.Context
 import android.os.Build
+import com.aicove.R
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.ContainerRuntime
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
-import com.aicove.feature.agent.domain.container.RootfsSource
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.ContainerRuntime
+import com.aicove.feature.execution.domain.LinuxContainerEngine
+import com.aicove.feature.execution.domain.RootfsSource
 import com.aicove.feature.editor.domain.lsp.LspServerSpec
-import com.aicove.feature.settings.data.repository.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileInputStream
@@ -181,14 +182,14 @@ class LspLocalRuntime @Inject constructor(
         spec: LspServerSpec
     ): LanguageServerInstallResult {
         if (maintenanceDepth > 0) {
-            return LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+            return LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_container_maintenance))
         }
         if (!supports(profile)) {
-            return LanguageServerInstallResult(false, "当前执行环境不支持本地语言服务器")
+            return LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_unsupported_backend))
         }
         return lifecycleMutex.withLock {
             if (maintenanceDepth > 0) {
-                return@withLock LanguageServerInstallResult(false, "容器正在维护，请稍后重试")
+                return@withLock LanguageServerInstallResult(false, context.getString(R.string.lsp_runtime_container_maintenance))
             }
             serverInstaller.install(spec.install, profile)
         }

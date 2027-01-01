@@ -1,8 +1,7 @@
 package com.aicove.feature.agent.domain.skill
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.plugin.domain.PluginSkillSource
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,7 +20,7 @@ class SkillRepository @Inject constructor(
     private val projectDirectorySkillSource: ProjectDirectorySkillSource,
     private val skillConfigRepository: SkillConfigRepository,
     private val fileAccess: FileAccessProvider,
-    private val pluginSkillSource: PluginSkillSource
+    private val pluginSkillSource: SkillContributionSource
 ) {
     fun refreshDirectoryCache() {
         fileAccess.invalidateAgentConfigCache(globalDirectorySkillSource.skillsRoot)
@@ -91,7 +90,8 @@ class SkillRepository @Inject constructor(
             name = name,
             description = form.description,
             requiredTools = form.requiredTools,
-            instructions = form.instructions
+            instructions = form.instructions,
+            triggers = form.triggers
         )
 
         val provider = fileAccess

@@ -1,8 +1,8 @@
 package com.aicove.feature.workspace.domain
 
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.emptyFlow
@@ -23,6 +23,12 @@ import java.nio.file.FileSystemLoopException
 import java.nio.file.Files
 import kotlin.io.FileAlreadyExistsException
 import kotlin.io.NoSuchFileException
+import com.aicove.core.workspace.FileEntry
+import com.aicove.core.workspace.FileReadTooLargeException
+import com.aicove.core.workspace.readBytesBounded
+import com.aicove.core.workspace.sha256Fingerprint
+import com.aicove.feature.execution.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 
 /**
  * LocalFileAccess：以真实临时目录（TemporaryFolder）为宿主的 java.io.File 文件操作。
@@ -47,10 +53,11 @@ class LocalFileAccessTest {
     private fun linkedAccess(): LocalFileAccess {
         val workspace: WorkspaceRepository = mockk()
         val installer: ContainerInstaller = mockk()
-        val settings: ContainerSettingsRepository = mockk()
+        val settings: ContainerSettings = mockk()
         val home: PathHomeResolver = mockk()
         every { workspace.currentPath() } returns tmp.root.absolutePath
         every { installer.aicodeDir } returns File(tmp.root, "global")
+        every { installer.projectsDir } returns File(tmp.root, "projects")
         every { installer.rootfsDirFor(any()) } returns File(tmp.root, "rootfs")
         every { settings.activeProfileFlow } returns emptyFlow()
         every { home.home() } returns "/root"
@@ -462,6 +469,33 @@ class LocalFileAccessTest {
             access.writeBytes("b.dat", byteArrayOf(1, 2), overwrite = false)
         }
         assertTrue("被拒绝的写入不得改动原文件", byteArrayOf(9).contentEquals(access.readBytes("b.dat")))
+    }
+
+    @Test
+    fun writeStream_failedAfterPartialData_preservesTargetAndCleansTempFile() {
+        val access = newAccess()
+        val target = tmp.newFile("stream.txt").apply { writeText("original") }
+        var deliveredPartialData = false
+        val input = object : InputStream() {
+            override fun read(): Int = error("expected buffered read")
+
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (deliveredPartialData) throw java.io.IOException("stream failed")
+                deliveredPartialData = true
+                val partial = "partial".toByteArray()
+                partial.copyInto(bytes, offset)
+                return partial.size
+            }
+        }
+
+        assertThrows(java.io.IOException::class.java) {
+            access.writeStream("stream.txt", input, overwrite = true)
+        }
+
+        assertEquals("original", target.readText())
+        val leftovers = tmp.root.listFiles().orEmpty().map { it.name }
+            .filter { it.startsWith(".aicode-tmp-") }
+        assertEquals("失败的流写入不应留下暂存文件，实际=$leftovers", emptyList<String>(), leftovers)
     }
 
     @Test

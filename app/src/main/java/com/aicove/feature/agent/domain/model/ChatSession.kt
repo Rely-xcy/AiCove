@@ -1,6 +1,6 @@
 package com.aicove.feature.agent.domain.model
 
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.core.workspace.model.WorkspaceRef
 
 /**
  * Agent 的工作模式。

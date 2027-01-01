@@ -1,18 +1,19 @@
 package com.aicove.feature.agent.presentation.run
 
 import android.content.Context
-import android.os.PowerManager
-import com.aicove.feature.agent.data.local.dao.AgentMessageDao
-import com.aicove.feature.agent.data.local.dao.ChatSessionDao
-import com.aicove.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicove.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicove.feature.agent.domain.command.SlashCommandRegistry
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import com.aicove.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicove.feature.agent.domain.repository.ChatSessionRepository
+import com.aicove.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicove.feature.agent.domain.repository.MessageRepository
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.model.AgentMessage
 import com.aicove.feature.agent.domain.model.AgentMode
+import com.aicove.feature.agent.domain.permission.PermissionRulesRepository
+import com.aicove.feature.agent.domain.provider.WorkspaceModelPreferences
 import com.aicove.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicove.feature.agent.domain.provider.RetryErrorInfo
 import com.aicove.feature.agent.domain.provider.RetryErrorKind
@@ -24,26 +25,17 @@ import com.aicove.feature.agent.domain.subagent.AgentDefinitionRepository
 import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.ToolRegistry
-import com.aicove.feature.agent.domain.tool.mode.PlanApprovalManager
-import com.aicove.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicove.feature.agent.domain.workflow.AgentEvent
 import com.aicove.feature.agent.domain.workflow.AgentWorkflow
 import com.aicove.feature.agent.domain.workflow.AgentWorkflowRegistry
 import com.aicove.feature.agent.domain.workflow.WorkflowDescriptor
 import com.aicove.feature.agent.presentation.AgentUIState
-import com.aicove.feature.agent.presentation.notification.AgentApprovalNotificationManager
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.agent.presentation.notification.AgentLiveNotificationManager
-import com.aicove.feature.settings.data.repository.AgentSoundSettingsRepository
-import com.aicove.feature.settings.data.repository.ApprovalNotificationSettingsRepository
-import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicove.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicove.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicove.feature.settings.data.repository.LiveNotificationSettingsRepository
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicove.feature.agent.domain.repository.AIProviderRepository
 import com.aicove.feature.settings.domain.service.ModelCostCalculator
-import com.aicove.feature.terminal.domain.TerminalSessionManager
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.Called
 import io.mockk.coVerify
 import io.mockk.every
@@ -69,14 +61,12 @@ class AgentRunManagerExternalTurnTest {
     private val defaultWorkflow = mockk<AgentWorkflow>(relaxed = true)
     private val workflowRegistry = AgentWorkflowRegistry(defaultWorkflow)
     private val toolRegistry = mockk<ToolRegistry>(relaxed = true)
-    private val agentMessageDao = mockk<AgentMessageDao>(relaxed = true)
-    private val chatSessionDao = mockk<ChatSessionDao>(relaxed = true)
-    private val llmCallRecordDao = mockk<LlmCallRecordDao>(relaxed = true)
+    private val messageRepository = mockk<MessageRepository>(relaxed = true)
+    private val chatSessionRepository = mockk<ChatSessionRepository>(relaxed = true)
+    private val llmCallRecordRepository = mockk<LlmCallRecordRepository>(relaxed = true)
     private val aiProviderRepository = mockk<AIProviderRepository>(relaxed = true)
     private val modelCostCalculator = mockk<ModelCostCalculator>(relaxed = true)
     private val toolPermissionManager = mockk<ToolPermissionManager>(relaxed = true)
-    private val askUserQuestionManager = mockk<AskUserQuestionManager>(relaxed = true)
-    private val containerEngine = mockk<LinuxContainerEngine>(relaxed = true)
     private val sessionUseCase = mockk<SessionUseCase>(relaxed = true)
     private val messagePersistenceUseCase = mockk<MessagePersistenceUseCase>(relaxed = true)
     private val checkpointManager = mockk<CheckpointManager>(relaxed = true)
@@ -84,22 +74,12 @@ class AgentRunManagerExternalTurnTest {
     private val defaultModelSettingsRepository = mockk<DefaultModelSettingsRepository>(relaxed = true)
     private val agentChatRequestBus = mockk<AgentChatRequestBus>(relaxed = true)
     private val agentRunStateStore = AgentRunStateStore()
-    private val planApprovalManager = mockk<PlanApprovalManager>(relaxed = true)
-    private val terminalSessionManager = mockk<TerminalSessionManager>(relaxed = true)
     private val terminalSessionProvider = mockk<TerminalSessionProvider>(relaxed = true)
-    private val agentSoundSettings = mockk<AgentSoundSettingsRepository>(relaxed = true)
-    private val generalSettingsRepository = mockk<GeneralSettingsRepository>(relaxed = true)
-    private val keepaliveSettings = mockk<KeepaliveSettingsRepository>(relaxed = true)
-    private val liveNotificationSettings = mockk<LiveNotificationSettingsRepository>(relaxed = true)
-    private val agentLiveNotificationManager = mockk<AgentLiveNotificationManager>(relaxed = true)
-    private val approvalNotificationSettings = mockk<ApprovalNotificationSettingsRepository>(relaxed = true)
-    private val agentApprovalNotificationManager = mockk<AgentApprovalNotificationManager>(relaxed = true)
+    private val generalSettingsRepository = mockk<AgentRuntimeSettings>(relaxed = true)
     private val subAgentEventBus = mockk<SubAgentEventBus>(relaxed = true)
     private val agentNotificationCenter = mockk<AgentNotificationCenter>(relaxed = true)
     private val agentDefinitionRepository = mockk<AgentDefinitionRepository>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
-    private val powerManager = mockk<PowerManager>(relaxed = true)
-    private val wakeLock = mockk<PowerManager.WakeLock>(relaxed = true)
     private val backend = mockk<ExecutionBackend>(relaxed = true) {
         every { id } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
         every { instanceId } returns ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
@@ -116,59 +96,75 @@ class AgentRunManagerExternalTurnTest {
 
     @Before
     fun setUp() {
-        every { context.getSystemService(Context.POWER_SERVICE) } returns powerManager
-        every { powerManager.newWakeLock(any(), any()) } returns wakeLock
         every { toolRegistry.getAvailableTools() } returns emptyList()
         every { defaultWorkflow.executeEvents(any(), any(), any()) } returns emptyFlow()
 
-        manager = AgentRunManager(
-            workflowRegistry = workflowRegistry,
+        val workspaceRepository = mockk<WorkspaceRepository> {
+            every { current } returns MutableStateFlow(null)
+            every { bindBrowserWorkspace(any()) } returns null
+            every { resolveWorkspace(any()) } returns null
+            every { resolveLegacyWorkspace(any()) } answers {
+                val path = invocation.args[0] as String
+                Workspace(
+                    name = path.trimEnd('/').substringAfterLast('/'),
+                    path = path,
+                    id = path,
+                    backendId = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
+                    instanceId = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
+                )
+            }
+        }
+        val turnContextFactory = TurnContextFactory(
             toolRegistry = toolRegistry,
-            agentMessageDao = agentMessageDao,
-            chatSessionDao = chatSessionDao,
-            llmCallRecordDao = llmCallRecordDao,
-            aiProviderRepository = aiProviderRepository,
-            modelCostCalculator = modelCostCalculator,
-            toolPermissionManager = toolPermissionManager,
-            askUserQuestionManager = askUserQuestionManager,
-            containerEngine = containerEngine,
-            executionBackendRegistry = backendRegistry,
+            permissionRulesRepository = mockk<PermissionRulesRepository>(relaxed = true),
             sessionUseCase = sessionUseCase,
             messagePersistenceUseCase = messagePersistenceUseCase,
-            checkpointManager = checkpointManager,
-            slashCommandRegistry = slashCommandRegistry,
+            llmCallUsageStore = LlmCallUsageStore(
+                llmCallRecordRepository = llmCallRecordRepository,
+                aiProviderRepository = aiProviderRepository,
+                modelCostCalculator = modelCostCalculator,
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase
+            ),
             defaultModelSettingsRepository = defaultModelSettingsRepository,
+            workspaceModelPreferences = mockk<WorkspaceModelPreferences>(relaxed = true),
+            agentDefinitionRepository = agentDefinitionRepository
+        )
+        manager = AgentRunManager(
+            workflowRegistry = workflowRegistry,
+            messageRepository = messageRepository,
+            chatSessionRepository = chatSessionRepository,
+            toolPermissionManager = toolPermissionManager,
+            sessionUseCase = sessionUseCase,
+            messagePersistenceUseCase = messagePersistenceUseCase,
+            slashCommandRegistry = slashCommandRegistry,
             agentChatRequestBus = agentChatRequestBus,
             agentRunStateStore = agentRunStateStore,
-            planApprovalManager = planApprovalManager,
-            terminalSessionManager = terminalSessionManager,
             terminalSessionProvider = terminalSessionProvider,
-            agentSoundSettings = agentSoundSettings,
             generalSettingsRepository = generalSettingsRepository,
-            keepaliveSettings = keepaliveSettings,
-            liveNotificationSettings = liveNotificationSettings,
-            agentLiveNotificationManager = agentLiveNotificationManager,
-            approvalNotificationSettings = approvalNotificationSettings,
-            agentApprovalNotificationManager = agentApprovalNotificationManager,
             subAgentEventBus = subAgentEventBus,
             agentNotificationCenter = agentNotificationCenter,
-            agentDefinitionRepository = agentDefinitionRepository,
-            pluginObservations = mockk(relaxed = true),
-            workspaceRepository = mockk {
-                every { current } returns MutableStateFlow(null)
-                every { bindBrowserWorkspace(any()) } returns null
-                every { resolveWorkspace(any()) } returns null
-                every { resolveLegacyWorkspace(any()) } answers {
-                    val path = invocation.args[0] as String
-                    Workspace(
-                        name = path.trimEnd('/').substringAfterLast('/'),
-                        path = path,
-                        id = path,
-                        backendId = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID,
-                        instanceId = ExecutionBackendRegistry.BUILTIN_LOCAL_PROOT_ID
-                    )
-                }
-            },
+            observationEvents = mockk(relaxed = true),
+            runNotifier = mockk(relaxed = true),
+            runKeepalive = mockk(relaxed = true),
+            runContextResolver = RunContextResolver(backendRegistry, workspaceRepository, sessionUseCase),
+            turnContextFactory = turnContextFactory,
+            roomTurnPreparer = RoomTurnPreparer(
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase,
+                checkpointManager = checkpointManager,
+                agentNotificationCenter = agentNotificationCenter,
+                workflowRegistry = workflowRegistry,
+                turnContextFactory = turnContextFactory
+            ),
+            llmCallUsageStore = LlmCallUsageStore(
+                llmCallRecordRepository = llmCallRecordRepository,
+                aiProviderRepository = aiProviderRepository,
+                modelCostCalculator = modelCostCalculator,
+                sessionUseCase = sessionUseCase,
+                messagePersistenceUseCase = messagePersistenceUseCase
+            ),
+            stoppedRunPersistence = StoppedRunPersistence(messagePersistenceUseCase),
             context = context
         )
     }
@@ -279,8 +275,8 @@ class AgentRunManagerExternalTurnTest {
 
         verify(exactly = 0) { defaultWorkflow.executeEvents(any(), any(), any()) }
         verify {
-            chatSessionDao wasNot Called
-            agentMessageDao wasNot Called
+            chatSessionRepository wasNot Called
+            messageRepository wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called
         }
@@ -367,8 +363,8 @@ class AgentRunManagerExternalTurnTest {
         assertTrue(manager.runningTools.value[stopSessionId].isNullOrEmpty())
 
         verify {
-            chatSessionDao wasNot Called
-            agentMessageDao wasNot Called
+            chatSessionRepository wasNot Called
+            messageRepository wasNot Called
             checkpointManager wasNot Called
             messagePersistenceUseCase wasNot Called
         }

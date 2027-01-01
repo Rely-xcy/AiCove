@@ -7,7 +7,7 @@ import android.webkit.WebResourceResponse
 import androidx.lifecycle.ViewModel
 import androidx.webkit.WebViewAssetLoader
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +44,7 @@ class MarkdownPreviewViewModel @Inject constructor(
         private const val LOCAL_PREFIX = "/local/"
         private const val TAG = "MarkdownPreview"
 
-        /** 工作区在容器内的根路径，与 [com.aicove.feature.workspace.domain.WorkspacePathMapper.CONTAINER_ROOT] 一致。 */
+        /** 工作区在容器内的根路径，与 [com.aicove.feature.execution.domain.WorkspacePathMapper.CONTAINER_ROOT] 一致。 */
         private const val WS_ROOT = "~/workspace"
 
         /** 深色模式下页面底色，与 github-markdown-css 的 dark 主题一致。 */

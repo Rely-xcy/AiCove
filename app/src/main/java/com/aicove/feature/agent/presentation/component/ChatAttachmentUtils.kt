@@ -6,9 +6,9 @@ import android.provider.OpenableColumns
 import com.aicove.R
 import com.aicove.core.util.ImageDownscaler
 import com.aicove.feature.agent.domain.model.AgentImage
-import com.aicove.feature.agent.presentation.AgentAttachment
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.feature.agent.domain.model.AgentAttachment
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +43,7 @@ private fun List<PendingUploadAttachment>.toAttachmentText(context: Context): St
             append('\n')
             append("- ")
             append(attachment.fileName)
-            append("：")
+            append(context.getString(R.string.common_colon_separator))
             append(attachment.containerPath)
         }
     }

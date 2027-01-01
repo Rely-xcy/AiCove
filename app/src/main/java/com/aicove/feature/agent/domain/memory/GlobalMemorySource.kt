@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.memory
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerInstaller
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

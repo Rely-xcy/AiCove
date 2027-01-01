@@ -1,11 +1,11 @@
 package com.aicove.feature.editor.domain.lsp
 
-import com.aicove.feature.agent.domain.container.BackendCapabilities
-import com.aicove.feature.agent.domain.container.BackendExecutionBinding
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.CommandEngine
+import com.aicove.feature.execution.domain.BackendCapabilities
+import com.aicove.feature.execution.domain.BackendExecutionBinding
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.CommandEngine
 import com.aicove.feature.editor.data.EditorSettings
 import com.aicove.feature.editor.data.EditorSettingsRepository
 import com.aicove.feature.editor.data.lsp.LanguageServerInstallResult
@@ -16,12 +16,12 @@ import com.aicove.feature.editor.data.lsp.LspRuntimeFailure
 import com.aicove.feature.editor.data.lsp.LspServerChoice
 import com.aicove.feature.plugin.domain.LspPluginRegistry
 import com.aicove.feature.plugin.overlay.AppForegroundMonitor
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.core.workspace.model.WorkspaceRef
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -181,7 +181,7 @@ class LspDocumentSessionTest {
         val editorSettings = mockk<EditorSettingsRepository>(relaxed = true)
         every { editorSettings.settingsFlow } returns flowOf(EditorSettings(lspEnabled = true, loaded = true))
 
-        val containerSettings = mockk<ContainerSettingsRepository>(relaxed = true)
+        val containerSettings = mockk<ContainerSettings>(relaxed = true)
         every { containerSettings.activeProfileFlow } returns flowOf(ContainerProfile.BUILTIN_ALPINE)
 
         val foregroundMonitor = mockk<AppForegroundMonitor>(relaxed = true)
@@ -659,7 +659,7 @@ class LspDocumentSessionTest {
         val choices = mockk<LspChoiceRepository>(relaxed = true)
         val editorSettings = mockk<EditorSettingsRepository>(relaxed = true)
         every { editorSettings.settingsFlow } returns flowOf(EditorSettings(lspEnabled = true, loaded = true))
-        val containerSettings = mockk<ContainerSettingsRepository>(relaxed = true)
+        val containerSettings = mockk<ContainerSettings>(relaxed = true)
         every { containerSettings.activeProfileFlow } returns flowOf(ContainerProfile.BUILTIN_ALPINE)
         val foregroundMonitor = mockk<AppForegroundMonitor>(relaxed = true)
         every { foregroundMonitor.isForeground } returns MutableStateFlow(true)

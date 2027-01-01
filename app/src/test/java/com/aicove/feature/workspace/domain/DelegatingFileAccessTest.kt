@@ -1,7 +1,7 @@
 package com.aicove.feature.workspace.domain
 
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

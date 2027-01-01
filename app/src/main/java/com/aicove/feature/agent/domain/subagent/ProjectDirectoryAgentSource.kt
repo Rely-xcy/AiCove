@@ -1,8 +1,8 @@
 package com.aicove.feature.agent.domain.subagent
 
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.AgentConfigKind
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import javax.inject.Inject
 import javax.inject.Singleton
 

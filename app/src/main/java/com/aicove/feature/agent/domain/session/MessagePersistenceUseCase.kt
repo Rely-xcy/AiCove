@@ -1,19 +1,19 @@
 package com.aicove.feature.agent.domain.session
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.data.local.dao.AgentMessageDao
-import com.aicove.feature.agent.data.local.database.AgentDatabase
-import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicove.feature.agent.domain.model.AgentMessage
+import com.aicove.feature.agent.domain.model.AgentMessageRecord
 import com.aicove.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicove.feature.agent.domain.model.CONTEXT_SUMMARY_LEGACY_PREFIX
+import com.aicove.feature.agent.domain.repository.MessageRepository
 import com.aicove.feature.agent.domain.tool.ToolCall
-import com.aicove.feature.agent.presentation.AgentAttachment
-import com.aicove.feature.agent.presentation.MessageRole
-import com.aicove.feature.plugin.runtime.PluginObservationEvents
+import com.aicove.feature.agent.domain.model.AgentAttachment
+import com.aicove.feature.agent.domain.model.MessageRole
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -22,14 +22,13 @@ import javax.inject.Singleton
 
 @Singleton
 class MessagePersistenceUseCase @Inject constructor(
-    private val agentMessageDao: AgentMessageDao,
-    private val agentDatabase: AgentDatabase,
-    private val pluginObservations: PluginObservationEvents
+    private val messageRepository: MessageRepository,
+    private val observationEvents: ChatObservationEvents
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** agent_messages 表变更版本号：任何写路径（含 rewind 删除、压缩标记、冷启动清理）触发递增，
-     *  作为 [buildHistory] 缓存的失效信号。InvalidationTracker 监听表级变更，覆盖所有 DAO 写入。 */
+     *  作为 [buildHistory] 缓存的失效信号。表级变更通知覆盖所有写入。 */
     private val dbVersion = java.util.concurrent.atomic.AtomicLong(0)
 
     /** 按 sessionId 缓存重建后的上下文历史；只保留最近几个会话，其余重建一次即可。 */
@@ -44,14 +43,12 @@ class MessagePersistenceUseCase @Inject constructor(
         val messages: List<AgentMessage>
     )
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
     init {
-        agentDatabase.invalidationTracker.addObserver(
-            object : androidx.room.InvalidationTracker.Observer(arrayOf("agent_messages")) {
-                override fun onInvalidated(tables: Set<String>) {
-                    dbVersion.incrementAndGet()
-                }
-            }
-        )
+        scope.launch {
+            messageRepository.messageTableInvalidations.collect { dbVersion.incrementAndGet() }
+        }
     }
 
     /** 内嵌图片 base64 的 LRU 缓存：key = path:size:lastModified，避免工具循环中
@@ -113,12 +110,12 @@ class MessagePersistenceUseCase @Inject constructor(
         isCompacted: Boolean = false,
         isContextExcluded: Boolean = false
     ) {
-        val workspaceRef = pluginObservations.captureWorkspaceRef()
-        agentMessageDao.insert(
-            AgentMessageEntity(
+        val workspaceRef = observationEvents.captureWorkspaceRef()
+        messageRepository.insert(
+            AgentMessageRecord(
                 id = id,
                 sessionId = sessionId,
-                role = role.name,
+                role = role,
                 content = sanitizeContent(content),
                 timestamp = nextTimestamp(),
                 toolCallsJson = if (toolCalls.isNotEmpty()) capBytes(json.encodeToString(toolCalls), MAX_SNAPSHOT_BYTES) else null,
@@ -139,7 +136,7 @@ class MessagePersistenceUseCase @Inject constructor(
                 isContextExcluded = isContextExcluded
             )
         )
-        if (workspaceRef != null) pluginObservations.messagesChanged(sessionId, workspaceRef)
+        if (workspaceRef != null) observationEvents.messagesChanged(sessionId, workspaceRef)
     }
 
     fun invalidateHistory(sessionId: String) {
@@ -150,18 +147,18 @@ class MessagePersistenceUseCase @Inject constructor(
     }
 
     suspend fun rewindConversation(sessionId: String, cutoff: Long) {
-        agentMessageDao.rewindConversation(sessionId, cutoff)
+        messageRepository.rewindConversation(sessionId, cutoff)
         invalidateHistory(sessionId)
     }
 
     suspend fun updateContent(messageId: String, newContent: String) {
-        agentMessageDao.updateMessageContent(messageId, sanitizeContent(newContent))
+        messageRepository.updateMessageContent(messageId, sanitizeContent(newContent))
     }
 
     /** 清掉指定消息的 thinking 快照（签名校验失败后的降级恢复），并让历史缓存失效。 */
     suspend fun clearThinkingSnapshots(sessionId: String, ids: List<String>) {
         if (ids.isEmpty()) return
-        agentMessageDao.clearThinkingSnapshots(ids)
+        messageRepository.clearThinkingSnapshots(ids)
         invalidateHistory(sessionId)
     }
 
@@ -193,9 +190,9 @@ class MessagePersistenceUseCase @Inject constructor(
         /** 内嵌 base64 图片 data URL（`data:image/...;base64,...`）。 */
         private val INLINE_BASE64_IMAGE = Regex("""data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+""")
 
-        internal fun orderHistoryEntities(entities: List<AgentMessageEntity>): List<AgentMessageEntity> {
+        internal fun orderHistoryRecords(records: List<AgentMessageRecord>): List<AgentMessageRecord> {
             // 聊天按压缩触发时间展示；模型必须先读摘要，再读保留历史。
-            val (compaction, retained) = entities.partition { it.isCompactionMarker || it.isContextSummary }
+            val (compaction, retained) = records.partition { it.isCompactionMarker || it.isContextSummary }
             return compaction + retained
         }
 
@@ -256,7 +253,7 @@ class MessagePersistenceUseCase @Inject constructor(
     suspend fun buildHistory(sessionId: String, pendingToolMarker: String): List<AgentMessage> {
         // 版本化缓存：agent_messages 表无变更且 marker 相同时直接复用上次重建结果，
         // 避免工具循环中每轮 LLM 调用都全量读库 + 多次遍历 + JSON 解码。
-        // InvalidationTracker 覆盖所有写路径（含 rewind 删除、压缩标记、冷启动清理），不会漏失效。
+        // 表级变更通知覆盖所有写路径（含 rewind 删除、压缩标记、冷启动清理），不会漏失效。
         val version = dbVersion.get()
         synchronized(historyCache) {
             historyCache[sessionId]?.let { cached ->
@@ -275,17 +272,17 @@ class MessagePersistenceUseCase @Inject constructor(
     }
 
     private suspend fun buildHistoryUncached(sessionId: String, pendingToolMarker: String): List<AgentMessage> {
-        val allEntities = agentMessageDao.getMessagesBySessionOnce(sessionId)
+        val allRecords = messageRepository.getMessagesBySessionOnce(sessionId)
             .filter { !it.isCompacted && !it.isContextExcluded }
 
         // 链式摘要：未淘汰的新语义摘要块（foldsUpToTimestamp>0）按序前置，原文窗口按最大块边界
         // 裁剪；旧单块（边界 0，升级前的库）只取最新一对，不抬窗口边界。
-        val allSummaryPairs = collectSummaryPairs(allEntities)
+        val allSummaryPairs = collectSummaryPairs(allRecords)
         val modernPairs = allSummaryPairs.filter { it.summary.foldsUpToTimestamp > 0L }
         var boundary = modernPairs.maxOfOrNull { it.summary.foldsUpToTimestamp } ?: 0L
         // 边界异常钳制（备份导入等时间戳乱序）：边界不早于窗口内最新普通行时，会把边界之后的
         // 原文也全滤掉——钳到 latestNormalTs-1，宁可多回放一次重复也不丢原文。
-        val latestNormalTs = allEntities
+        val latestNormalTs = allRecords
             .filter { !it.isCompactionMarker && !it.isContextSummary }
             .maxOfOrNull { it.timestamp } ?: 0L
         if (latestNormalTs in 1..boundary) {
@@ -299,8 +296,8 @@ class MessagePersistenceUseCase @Inject constructor(
         // 旧块在前、新块在后，与压缩时内存视图 preservedBlocks + 新块 + tail 的顺序一致。
         val replayedPairs = listOfNotNull(legacyPairs.lastOrNull()) + modernPairs
 
-        val entities = orderHistoryEntities(
-            allEntities.filter {
+        val records = orderHistoryRecords(
+            allRecords.filter {
                 !it.isCompactionMarker && !it.isContextSummary && it.timestamp > boundary
             }
         )
@@ -308,12 +305,9 @@ class MessagePersistenceUseCase @Inject constructor(
         // 第一遍：求 assistant 声明的 toolCallId 与 tool 结果 toolCallId 的交集。
         val declaredIds = mutableSetOf<String>()
         val resultIds = mutableSetOf<String>()
-        for (e in entities) {
-            when (MessageRole.valueOf(e.role)) {
-                MessageRole.ASSISTANT -> e.toolCallsJson?.let {
-                    runCatching { json.decodeFromString<List<ToolCall>>(it) }
-                        .getOrNull()?.forEach { tc -> declaredIds.add(tc.id) }
-                }
+        for (e in records) {
+            when (e.role) {
+                MessageRole.ASSISTANT -> e.toolCalls.forEach { tc -> declaredIds.add(tc.id) }
                 MessageRole.TOOL -> {
                     // 只有真正完成的结果才计入配对；执行中占位行（完成事件未回来的孤儿）不算。
                     if (!e.content.startsWith(pendingToolMarker) &&
@@ -349,15 +343,11 @@ class MessagePersistenceUseCase @Inject constructor(
             )
         }
 
-        for (e in entities) {
-            when (MessageRole.valueOf(e.role)) {
+        for (e in records) {
+            when (e.role) {
                 MessageRole.USER -> {
-                    val rawContent = if (e.isCompactionMarker) CONTEXT_COMPACTION_MARKER else e.content
-                    val attachments = if (!e.isCompactionMarker) {
-                        e.attachmentsJson?.let {
-                            runCatching { json.decodeFromString<List<AgentAttachment>>(it) }.getOrNull()
-                        } ?: emptyList()
-                    } else emptyList()
+                    val rawContent = e.content
+                    val attachments = e.attachments
 
                     val finalContent = if (attachments.isNotEmpty()) {
                         val attachmentText = buildString {
@@ -386,12 +376,8 @@ class MessagePersistenceUseCase @Inject constructor(
                     )
                 }
                 MessageRole.ASSISTANT -> {
-                    val toolCalls = e.toolCallsJson?.let {
-                        runCatching { json.decodeFromString<List<ToolCall>>(it) }.getOrNull()
-                    }?.filter { it.id in validIds } ?: emptyList()
-                    val imageAttachments = e.attachmentsJson?.let {
-                        runCatching { json.decodeFromString<List<AgentAttachment>>(it) }.getOrNull()
-                    }.orEmpty()
+                    val toolCalls = e.toolCalls.filter { it.id in validIds }
+                    val imageAttachments = e.attachments
                     if (e.content.isNotBlank() || toolCalls.isNotEmpty() || imageAttachments.isNotEmpty()) {
                         result.add(
                             AgentMessage.AssistantMessage(
@@ -427,10 +413,10 @@ class MessagePersistenceUseCase @Inject constructor(
     }
 
     /** 参与回放的一个摘要块：摘要行 + 紧贴它前面的 marker 行（缺失时为 null，拼装时合成）。 */
-    private data class SummaryPair(val summary: AgentMessageEntity, val marker: AgentMessageEntity?)
+    private data class SummaryPair(val summary: AgentMessageRecord, val marker: AgentMessageRecord?)
 
     /** 摘要行按 timestamp 升序，每块带上紧贴它前面的 isCompactionMarker 行（不比较时间戳）。 */
-    private fun collectSummaryPairs(entities: List<AgentMessageEntity>): List<SummaryPair> {
+    private fun collectSummaryPairs(entities: List<AgentMessageRecord>): List<SummaryPair> {
         val pairs = mutableListOf<SummaryPair>()
         for ((index, e) in entities.withIndex()) {
             if (!e.isContextSummary) continue

@@ -23,11 +23,14 @@ import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AppSwitch
+import com.aicove.core.ui.MarkdownContent
 import com.aicove.feature.agent.domain.subagent.AgentDefinitionScope
 import com.aicove.feature.agent.domain.subagent.InjectPart
-import com.aicove.feature.agent.presentation.component.MarkdownContent
-import com.aicove.feature.agent.presentation.component.MarkdownRenderCache
+import com.aicove.core.ui.MarkdownRenderCache
 import com.aicove.feature.settings.presentation.SubAgentUiEntry
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
 
 /**
  * 子代理详情页：分组卡片——「是否启用」开关行、「摘要」描述卡、「配置」（模型/工具集/注入项/定义文件）键值卡、

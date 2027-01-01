@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.aicove.R
+import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -67,13 +68,13 @@ internal object ChatStyle {
     val hairline = 1.dp
 
     /** 用户药丸圆角。 */
-    val bubbleCorner = 14.dp
+    val bubbleCorner = Radius.lg
 
     /** 代码卡/差异卡圆角。 */
-    val cardCorner = 10.dp
+    val cardCorner = Radius.md
 
     /** 行内小面板（指令、结果）圆角。 */
-    val panelCorner = 8.dp
+    val panelCorner = Radius.sm
 
     /** 工具行最小高度：保证指腹可点，布局紧凑不松散。 */
     val toolRowMinHeight = 32.dp

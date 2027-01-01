@@ -1,10 +1,10 @@
 package com.aicove.testutil
 
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileEntry
-import com.aicove.feature.workspace.domain.FileReadTooLargeException
-import com.aicove.feature.workspace.domain.readBytesBounded
-import com.aicove.feature.workspace.domain.sha256Fingerprint
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
+import com.aicove.core.workspace.FileReadTooLargeException
+import com.aicove.core.workspace.readBytesBounded
+import com.aicove.core.workspace.sha256Fingerprint
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream

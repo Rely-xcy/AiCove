@@ -1,7 +1,7 @@
 package com.aicove.feature.git.domain
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.CommandEngine
+import com.aicove.feature.execution.domain.CommandEngine
 import com.aicove.feature.git.domain.model.GitBranch
 import com.aicove.feature.git.domain.model.GitCommit
 import com.aicove.feature.git.domain.model.GitFileChange
@@ -11,8 +11,8 @@ import com.aicove.feature.git.domain.model.GraphCommit
 import com.aicove.feature.git.domain.model.GitStash
 import com.aicove.feature.git.domain.model.GitStatus
 import com.aicove.feature.git.domain.model.GitTag
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.ExecutionModeHolder
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -51,8 +51,8 @@ class GitRepository @Inject constructor(
         const val MAX_DIFF_FILE_BYTES = 2L * 1024 * 1024
     }
     /**
-     * 执行一条 `git` 子命令，返回合并后的 stdout+stderr 文本。仅用于只读命令（status/branches/log/remote 等）：
-     * 这些靠输出解析、容错，git 非零退出码不会让 UI 误判（解析得空罢了）。凭据由 `credential.helper=store`
+     * 返回合并后的 stdout+stderr 文本。仅用于调用方允许非零退出码的只读命令。
+     * 凭据由 `credential.helper=store`
      * 经凭据文件自动注入（见 [com.aicove.feature.credentials.data.repository.FileCredentialRepository]），
      * 不在此按命令塞 `http.extraHeader`。
      * 每条参数经 [shellQuote] 单引号转义，含空格/特殊字符的值（提交消息、含空格路径等）安全传递。
@@ -117,7 +117,7 @@ class GitRepository @Inject constructor(
     fun workspaceRoot(): String = workspaceRepository.currentPath()
 
     /**
-     * 执行一条 `git` **写**子命令，据退出码判成败：非零（真实失败）抛 [GitCommandFailureException]
+     * 执行一条 `git` 子命令，据退出码判成败：非零（真实失败）抛 [GitCommandFailureException]
      * 携带 git 输出文本，上层 [com.aicove.feature.git.presentation.GitViewModel.runAction] 据此如实显示
      * 「失败 + 原因」而非误报成功。代表场景：未配置署名提交、未授权推送、合并冲突。空退出码（超时/异常）
      * 同样按失败抛，避免静默成功。
@@ -184,7 +184,7 @@ class GitRepository @Inject constructor(
 
     /** `git status` 聚合视图。 */
     suspend fun status(): GitStatus {
-        val raw = git("status", "--porcelain=v1", "-b")
+        val raw = gitChecked("status", "--porcelain=v1", "-b")
         val lines = raw.split('\n').map { it.removeSuffix("\r") }
 
         var branch = "(unknown)"
@@ -220,14 +220,18 @@ class GitRepository @Inject constructor(
                 }
                 continue
             }
-            if (line.length < 3) continue
+            // 引擎合并了 stderr，即使退出码为 0 也可能混入诊断信息。
+            if (line.length < 4 || line[2] != ' ') continue
             val x = line[0]
             val y = line[1]
+            val isUntracked = x == '?' && y == '?'
+            if (!isUntracked && (x !in " MTADRCU" || y !in " MTADRCU" || (x == ' ' && y == ' '))) continue
             val rawPath = line.substring(3)
-            // 重命名形如 "old -> new"，展示新路径。
-            val path = unquoteGitPath(rawPath.substringAfter(" -> ").trim())
+            val target = if (x in "RC" || y in "RC") rawPath.substringAfter(" -> ") else rawPath
+            val path = unquoteGitPath(target)
+            if (path.isEmpty()) continue
 
-            if (x == '?' && y == '?') {
+            if (isUntracked) {
                 untracked.add(path)
                 continue
             }
@@ -237,15 +241,24 @@ class GitRepository @Inject constructor(
                 conflicted.add(GitFileChange(path, "$x$y", staged = false))
                 continue
             }
-            if (x != ' ' && x != '?') {
+            if (x != ' ') {
                 staged.add(GitFileChange(path, x.toString(), staged = true))
             }
-            if (y != ' ' && y != '?') {
+            if (y != ' ') {
                 unstaged.add(GitFileChange(path, y.toString(), staged = false))
             }
         }
         val isMerging = hasMergeHead() || conflicted.isNotEmpty()
-        return GitStatus(branch, ahead, behind, staged, unstaged, untracked, conflicted, isMerging, upstream, isDetached)
+        return GitStatus(
+            branch, ahead, behind,
+            staged = staged.distinctBy { it.path },
+            unstaged = unstaged.distinctBy { it.path },
+            untracked = untracked.distinct(),
+            conflicted = conflicted.distinctBy { it.path },
+            isMerging = isMerging,
+            upstream = upstream,
+            isDetached = isDetached
+        )
     }
 
     /** 本地 + 远程分支列表，当前分支高亮。 */
@@ -469,10 +482,14 @@ class GitRepository @Inject constructor(
      * 里面的文件不单独列出；UI 展开该目录时按需调用此方法，避免 `-uall` 在大目录下一次列出上千条。
      */
     suspend fun untrackedFilesIn(dir: String): List<String> {
-        val raw = git("ls-files", "--others", "--exclude-standard", "--", dir)
-        if (raw.isBlank() || raw.startsWith("fatal:")) return emptyList()
-        return raw.split('\n').mapNotNull { it.removeSuffix("\r").trim().ifBlank { null } }
+        val raw = gitChecked("ls-files", "--others", "--exclude-standard", "--", dir)
+        val prefix = dir.trimEnd('/') + "/"
+        return raw.lineSequence()
+            .filter { it.isNotBlank() }
+            .filterNot { !it.startsWith(prefix) && (it.startsWith("warning: ") || it.startsWith("error: ") || it.startsWith("fatal: ")) }
             .map { unquoteGitPath(it) }
+            .distinct()
+            .toList()
     }
 
     /** 仓库是否已有提交（HEAD 可解析）。空仓库里 `reset HEAD` / `ls-tree HEAD` 都会失败。 */

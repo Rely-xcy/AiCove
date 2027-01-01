@@ -10,7 +10,7 @@ import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.tool.ToolStreamEvent
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.TerminalSessionProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

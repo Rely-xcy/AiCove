@@ -15,9 +15,9 @@ import androidx.compose.ui.text.font.FontWeight
 import com.aicove.R
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AdaptiveModalBottomSheet
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsRow
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Github
 

@@ -1,19 +1,23 @@
 package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
+import com.aicove.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
+import com.aicove.feature.plugin.domain.PluginExecutionBackendDefinition
+import com.aicove.feature.plugin.domain.PluginExecutionBackendHandlersRef
 import com.aicove.feature.plugin.domain.PluginExternalSessionDefinition
 import com.aicove.feature.plugin.domain.PluginExternalSessionHandlersRef
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginManifest
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicove.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicove.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicove.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -72,12 +76,15 @@ class ExternalSessionServiceTest {
         every { name } returns LocalizedText.single("Demo Remote")
     }
 
-    private fun buildManager(active: Boolean = true): PluginManager {
+    private fun buildManager(
+        active: Boolean = true,
+        content: PluginContent = PluginContent(sessions = listOf(definition))
+    ): PluginManager {
         val plugin = mockk<InstalledPlugin> {
             every { id } returns "demo.remote"
             every { isActive } returns active
             every { this@mockk.manifest } returns this@ExternalSessionServiceTest.manifest
-            every { content } returns PluginContent(sessions = listOf(definition))
+            every { this@mockk.content } returns content
         }
         return mockk {
             every { ensureLoaded() } just Runs
@@ -296,7 +303,7 @@ class ExternalSessionServiceTest {
             pluginId = "demo.remote",
             sourceId = "harness",
             sessions = listOf(
-                com.aicove.feature.plugin.domain.session.ExternalSessionSummary(
+                com.aicove.feature.agent.domain.session.external.ExternalSessionSummary(
                     id = "demo.remote:harness|s1",
                     sessionId = "s1",
                     sourceKey = "demo.remote:harness",
@@ -464,7 +471,8 @@ class ExternalSessionServiceTest {
             })
         }
         val created = service.createSession("demo.remote:harness", "Created")
-        assertEquals("demo.remote:harness|new-1", created.id)
+        assertNotNull(created)
+        assertEquals("demo.remote:harness|new-1", created?.id)
         assertNotNull(store.findSession("demo.remote:harness|new-1"))
 
         coEvery {
@@ -544,6 +552,131 @@ class ExternalSessionServiceTest {
             fail("expected SESSION_SOURCE_NOT_FOUND")
         } catch (e: PluginHostException) {
             assertEquals("SESSION_SOURCE_NOT_FOUND", e.code)
+        }
+    }
+
+    @Test
+    fun createSession_passesWorkspaceIdAndStoresSummaryWhenHandled() = runTest {
+        val store = ExternalSessionStore()
+        val pluginManager = buildManager()
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        coEvery {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.create", any(), "sessions.invoke", any())
+        } returns buildJsonObject {
+            put("session", buildJsonObject {
+                put("sessionId", "n1")
+                put("title", "Codex 12/20/2026")
+                put("workspaceId", "ws-1")
+                put("updatedAt", 100L)
+            })
+        }
+        val service = ExternalSessionService(pluginManager, runtimeManager, store)
+
+        val created = service.createSession("demo.remote:harness", workspaceId = "ws-1")
+
+        assertNotNull(created)
+        assertEquals("ws-1", created?.workspaceId)
+        assertEquals("demo.remote:harness|n1", store.findSession("demo.remote:harness|n1")?.id)
+        coVerify(exactly = 1) {
+            runtimeManager.invoke(
+                "demo.remote", "1.0.0", runtime, "sessions.create",
+                match { it["workspaceId"] == JsonPrimitive("ws-1") && !it.containsKey("title") },
+                "sessions.invoke", any()
+            )
+        }
+    }
+
+    @Test
+    fun createSession_returnsNullWhenPluginDoesNotHandle() = runTest {
+        val store = ExternalSessionStore()
+        val pluginManager = buildManager()
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        val service = ExternalSessionService(pluginManager, runtimeManager, store)
+        fun answer(body: JsonObject) {
+            coEvery {
+                runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.create", any(), "sessions.invoke", any())
+            } returns body
+        }
+
+        answer(buildJsonObject { put("handled", false) })
+        assertNull(service.createSession("demo.remote:harness", workspaceId = "ws-1"))
+
+        answer(buildJsonObject {})
+        assertNull(service.createSession("demo.remote:harness", workspaceId = "ws-1"))
+
+        answer(buildJsonObject { put("session", JsonNull) })
+        assertNull(service.createSession("demo.remote:harness", workspaceId = "ws-1"))
+
+        assertTrue(store.groups.value.single().sessions.isEmpty())
+    }
+
+    @Test
+    fun createSessionInWorkspace_prefersPlacedSourceAndSkipsNonPluginBackend() = runTest {
+        val store = ExternalSessionStore()
+        val second = definition.copy(
+            localId = "second",
+            handlers = definition.handlers.copy(createSession = "sessions.createSecond")
+        )
+        val backend = PluginExecutionBackendDefinition(
+            pluginId = "demo.remote",
+            localId = "box",
+            name = LocalizedText.single("Cloud Box"),
+            description = LocalizedText.single(""),
+            capabilities = PluginExecutionBackendCapabilitiesRef(),
+            handlers = PluginExecutionBackendHandlersRef(),
+            runtime = runtime,
+            pluginVersion = "1.0.0"
+        )
+        val pluginManager = buildManager(
+            content = PluginContent(sessions = listOf(definition, second), executionBackends = listOf(backend))
+        )
+        val runtimeManager = mockk<PluginRuntimeManager>()
+        val service = ExternalSessionService(pluginManager, runtimeManager, store)
+        // second 来源已有会话落在 ws-1，应先被询问；它不接管后再轮到 harness。
+        store.upsert(
+            "demo.remote", "second",
+            listOf(
+                ExternalSessionSummary(
+                    id = "",
+                    sessionId = "s9",
+                    sourceKey = "demo.remote:second",
+                    sourceTitle = "Second",
+                    pluginId = "demo.remote",
+                    pluginName = "Demo Remote",
+                    pluginVersion = "1.0.0",
+                    title = "s9",
+                    backendId = "demo.remote:box",
+                    workspaceId = "ws-1"
+                )
+            )
+        )
+        coEvery {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.createSecond", any(), "sessions.invoke", any())
+        } returns buildJsonObject { put("handled", false) }
+        coEvery {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.create", any(), "sessions.invoke", any())
+        } returns buildJsonObject {
+            put("session", buildJsonObject {
+                put("sessionId", "n1")
+                put("workspaceId", "ws-1")
+            })
+        }
+
+        val created = service.createSessionInWorkspace("demo.remote:box", "ws-1")
+
+        assertEquals("demo.remote:harness|n1", created?.id)
+        coVerifyOrder {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.createSecond", any(), "sessions.invoke", any())
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.create", any(), "sessions.invoke", any())
+        }
+
+        // 非插件后端直接视为不接管，不发起任何调用。
+        assertNull(service.createSessionInWorkspace("builtin:local", "ws-1"))
+        coVerify(exactly = 1) {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.createSecond", any(), "sessions.invoke", any())
+        }
+        coVerify(exactly = 1) {
+            runtimeManager.invoke("demo.remote", "1.0.0", runtime, "sessions.create", any(), "sessions.invoke", any())
         }
     }
 }

@@ -1,12 +1,12 @@
 package com.aicove.feature.plugin.domain
 
-import com.aicove.core.watch.ChangeKind
-import com.aicove.core.watch.ChangeRoot
-import com.aicove.core.watch.FileChange
-import com.aicove.core.watch.FileChangeBatch
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.core.watch.RemoteWatchException
-import com.aicove.core.watch.WatchFilter
+import com.aicove.feature.workspace.watch.ChangeKind
+import com.aicove.feature.workspace.watch.ChangeRoot
+import com.aicove.feature.workspace.watch.FileChange
+import com.aicove.feature.workspace.watch.FileChangeBatch
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.workspace.watch.RemoteWatchException
+import com.aicove.feature.workspace.watch.WatchFilter
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

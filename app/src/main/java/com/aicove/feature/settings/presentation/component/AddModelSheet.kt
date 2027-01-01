@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
 import androidx.compose.ui.semantics.contentDescription
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -59,6 +59,8 @@ import compose.icons.feathericons.RotateCcw
 import com.aicove.feature.agent.domain.model.ReasoningEffort
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.rememberSheetFlingFix
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

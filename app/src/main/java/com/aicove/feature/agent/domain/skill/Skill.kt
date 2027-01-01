@@ -13,6 +13,8 @@ data class Skill(
     val name: String,
     val description: String,
     val requiredTools: List<String> = emptyList(),
+    /** 触发词：消息以触发词开头（后接空白/标点或结尾）时自动加载该技能。 */
+    val triggers: List<String> = emptyList(),
     val dirPath: String? = null,
     val instructions: String
 )
@@ -23,7 +25,9 @@ data class SkillForm(
     val description: String,
     val instructions: String,
     /** 手写技能里的 `required_tools`，编辑页不暴露但原样写回，避免保存后丢字段。 */
-    val requiredTools: List<String> = emptyList()
+    val requiredTools: List<String> = emptyList(),
+    /** 触发词列表，写回 frontmatter 的 `triggers`。 */
+    val triggers: List<String> = emptyList()
 )
 
 /** 保存技能失败的原因。 */

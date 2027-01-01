@@ -1,9 +1,9 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.core.workspace.model.WorkspaceRef
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking

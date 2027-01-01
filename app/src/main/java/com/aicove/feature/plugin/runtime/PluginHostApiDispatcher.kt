@@ -1,12 +1,12 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.CommandEngine
+import com.aicove.feature.execution.domain.CommandEngine
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.overlay.PluginOverlayException
 import com.aicove.feature.plugin.overlay.PluginOverlayManager
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -39,6 +39,7 @@ class PluginHostApiDispatcher @Inject constructor(
     private val commandEngine: CommandEngine,
     private val notifier: PluginNotifier,
     private val terminalRunner: PluginTerminalRunner,
+    private val executionChannelResolver: PluginExecutionChannelResolver,
     private val shizukuRunner: PluginShizukuRunner,
     private val tipManager: PluginTipManager,
     private val overlayManager: PluginOverlayManager,
@@ -66,7 +67,22 @@ class PluginHostApiDispatcher @Inject constructor(
         modelOrigin: String = origin.name.lowercase()
     ): JsonElement {
         try {
-            return dispatchInternal(pluginId, method, params, origin, workspaceRoot, modelOrigin)
+            val name = method.removePrefix("host.")
+            return if (name in CHANNEL_BOUND_METHODS) {
+                executionChannelResolver.withChannel(params["channel"]) { channel ->
+                    dispatchInternal(
+                        pluginId = pluginId,
+                        method = method,
+                        params = params,
+                        origin = origin,
+                        workspaceRoot = { channel.workspaceRoot },
+                        modelOrigin = modelOrigin,
+                        commandWorkspacePath = { channel.nativeWorkspacePath }
+                    )
+                }
+            } else {
+                dispatchInternal(pluginId, method, params, origin, workspaceRoot, modelOrigin)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: PluginHostException) {
@@ -90,7 +106,8 @@ class PluginHostApiDispatcher @Inject constructor(
         params: JsonObject,
         origin: PluginHostApiOrigin,
         workspaceRoot: () -> String,
-        modelOrigin: String
+        modelOrigin: String,
+        commandWorkspacePath: () -> String? = { workspaceRoot() }
     ): JsonElement {
         val name = method.removePrefix("host.")
         if (origin == PluginHostApiOrigin.OVERLAY &&
@@ -130,7 +147,7 @@ class PluginHostApiDispatcher @Inject constructor(
 
             "app.isForeground" -> JsonPrimitive(overlayManager.isAppForeground())
             "app.info" -> systemService.appInfo(pluginId)
-            "bash" -> bash(params, workspaceRoot)
+            "bash" -> bash(params, commandWorkspacePath)
             "shizuku.exec" -> shizukuRunner.exec(
                 pluginId,
                 PluginHostPaths.requireString(params, "command"),
@@ -159,6 +176,10 @@ class PluginHostApiDispatcher @Inject constructor(
             "chat.createSession" -> chatService.createSession(pluginId, params)
             "chat.listMessages" -> chatService.listMessages(pluginId, params)
             "chat.sendMessage" -> chatService.sendMessage(pluginId, params)
+            "chat.listQueuedMessages" -> chatService.listQueuedMessages(pluginId, params)
+            "chat.cancelMessage" -> chatService.cancelMessage(pluginId, params)
+            "chat.editMessage" -> chatService.editMessage(pluginId, params)
+            "chat.sendFile" -> chatService.sendFile(pluginId, params)
             "chat.setDraft" -> chatService.setDraft(pluginId, params)
             "chat.stop" -> chatService.stop(pluginId, params)
             "chat.openSession" -> chatService.openSession(pluginId, params)
@@ -238,6 +259,7 @@ class PluginHostApiDispatcher @Inject constructor(
             "workspaces.upsert" -> processOnly(origin, name) { workspaceHostService.upsert(pluginId, params) }
             "workspaces.remove" -> processOnly(origin, name) { workspaceHostService.remove(pluginId, params) }
             "workspaces.set" -> processOnly(origin, name) { workspaceHostService.set(pluginId, params) }
+            "workspaces.setDefaultModel" -> processOnly(origin, name) { workspaceHostService.setDefaultModel(pluginId, params) }
             "sessions.upsert" -> processOnly(origin, name) { externalSessionHostService.upsert(pluginId, params) }
             "sessions.remove" -> processOnly(origin, name) {
                 externalSessionHostService.remove(pluginId, params).also {
@@ -266,7 +288,7 @@ class PluginHostApiDispatcher @Inject constructor(
         }
     }
 
-    private suspend fun bash(params: JsonObject, workspaceRoot: () -> String): JsonObject {
+    private suspend fun bash(params: JsonObject, projectPath: () -> String?): JsonObject {
         val command = PluginHostPaths.requireString(params, "command")
         if (command.isBlank()) throw PluginHostException("PARAM_INVALID", "empty command")
         if (command.length > PluginHostPaths.MAX_COMMAND_CHARS) {
@@ -276,7 +298,7 @@ class PluginHostApiDispatcher @Inject constructor(
             ?: PluginHostPaths.DEFAULT_BASH_TIMEOUT_SECONDS
         val timeoutMs = timeoutSeconds.coerceIn(1L, PluginHostPaths.MAX_BASH_TIMEOUT_SECONDS) * 1000L
         // 插件路径不走 AI 工具链的限幅：输出原样返回，只在硬上限处截断。
-        val result = commandEngine.runCommandSyncUnbounded(command, workspaceRoot(), timeoutMs)
+        val result = commandEngine.runCommandSyncUnbounded(command, projectPath(), timeoutMs)
         return buildJsonObject {
             put("output", result.output)
             put("exitCode", result.exitCode)
@@ -376,6 +398,21 @@ class PluginHostApiDispatcher @Inject constructor(
     }
 
     private companion object {
+        val CHANNEL_BOUND_METHODS = setOf(
+            "bash",
+            "terminal.run",
+            "fs.read",
+            "fs.write",
+            "fs.list",
+            "fs.delete",
+            "fs.stat",
+            "fs.mkdir",
+            "fs.rename",
+            "fs.copy",
+            "fs.append",
+            "fs.readBinary",
+            "fs.writeBinary"
+        )
         const val MAX_TERMINAL_TITLE_CHARS = 120
         const val DEFAULT_SHIZUKU_TIMEOUT_SECONDS = 120L
     }

@@ -8,14 +8,14 @@ import com.aicove.feature.agent.domain.tool.question.SingleAnswer
 import com.aicove.feature.agent.domain.tool.question.UserQuestionAnswer
 import com.aicove.feature.plugin.data.PluginRecord
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginExternalSessionDefinition
 import com.aicove.feature.plugin.domain.PluginExternalSessionHandlersRef
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicove.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just

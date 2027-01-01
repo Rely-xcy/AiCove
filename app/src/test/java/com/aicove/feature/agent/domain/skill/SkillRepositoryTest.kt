@@ -1,6 +1,5 @@
 package com.aicove.feature.agent.domain.skill
 
-import com.aicove.feature.plugin.domain.PluginSkillSource
 import com.aicove.testutil.TestFileAccessProvider
 import io.mockk.every
 import io.mockk.mockk
@@ -24,7 +23,7 @@ class SkillRepositoryTest {
     private val config = mockk<SkillConfigRepository>().apply {
         every { disabledNames() } returns emptySet()
     }
-    private val pluginSource = mockk<PluginSkillSource>().apply {
+    private val pluginSource = mockk<SkillContributionSource>().apply {
         every { listSkills() } returns emptyList()
         every { listAllSkills() } returns emptyList()
         every { loadInstructions(any()) } returns null

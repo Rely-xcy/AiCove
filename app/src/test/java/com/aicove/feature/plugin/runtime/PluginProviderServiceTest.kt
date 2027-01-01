@@ -1,23 +1,23 @@
 package com.aicove.feature.plugin.runtime
 
+import com.aicove.feature.agent.domain.provider.ModelMetadataSource
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginProviderFormats
 import com.aicove.feature.settings.data.local.CustomModelMetadataStore
-import com.aicove.feature.settings.data.remote.ModelMetadataService
-import com.aicove.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicove.feature.settings.data.repository.ImageGenModelSettingsRepository
-import com.aicove.feature.settings.data.repository.SubagentTierSettingsRepository
-import com.aicove.feature.settings.data.repository.TitleModelSettingsRepository
-import com.aicove.feature.settings.data.repository.VisionModelSettingsRepository
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ModelMetadata
-import com.aicove.feature.settings.domain.model.ProviderType
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
+import com.aicove.feature.agent.data.repository.CompactionModelSettingsRepository
+import com.aicove.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicove.feature.agent.data.repository.ImageGenModelSettingsRepository
+import com.aicove.feature.agent.data.repository.SubagentTierSettingsRepository
+import com.aicove.feature.agent.data.repository.TitleModelSettingsRepository
+import com.aicove.feature.agent.data.repository.VisionModelSettingsRepository
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ProviderType
+import com.aicove.feature.agent.domain.repository.AIProviderRepository
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -43,7 +43,7 @@ class PluginProviderServiceTest {
     private val providerId = "plugin:demo.provider:echo"
     private val stored = mutableListOf<AIProviderConfig>()
 
-    private val modelMetadataService = mockk<ModelMetadataService>(relaxed = true) {
+    private val modelMetadataService = mockk<ModelMetadataSource>(relaxed = true) {
         coEvery { resolve(any(), any(), any()) } answers {
             ModelMetadata(id = thirdArg<String>(), contextTokens = 128_000)
         }

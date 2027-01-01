@@ -2,12 +2,12 @@ package com.aicove.feature.plugin.runtime
 
 import android.content.Context
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.tool.ToolRegistry
 import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.overlay.PluginOverlayManager
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean

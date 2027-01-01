@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.aicove.feature.agent.domain.prompt.PromptFragment
 import com.aicove.feature.agent.domain.prompt.PromptFragmentCatalog
 import com.aicove.feature.agent.domain.prompt.PromptFragmentSource
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

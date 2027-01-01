@@ -57,11 +57,18 @@ import com.aicove.feature.agent.domain.subagent.AgentSaveError
 import com.aicove.feature.agent.domain.subagent.InjectPart
 import com.aicove.feature.settings.presentation.SubAgentSaveState
 import com.aicove.feature.settings.presentation.SubAgentUiEntry
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check
+import com.aicove.core.ui.ModelSearchField
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.rememberSheetFlingFix
+import com.aicove.core.ui.settingsPageBackground
 
 /**
  * 子代理新建/编辑页：自带顶栏（与 [ProviderEditorScreen] 一致，不能嵌进设置页的 Scaffold）。

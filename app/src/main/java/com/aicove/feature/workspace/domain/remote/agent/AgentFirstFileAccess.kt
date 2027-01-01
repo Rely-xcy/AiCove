@@ -1,8 +1,8 @@
 package com.aicove.feature.workspace.domain.remote.agent
 
-import com.aicove.feature.workspace.domain.AgentConfigKind
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileEntry
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
 import com.aicove.feature.workspace.domain.RemoteSftpFileAccess
 import java.io.File
 import java.io.InputStream
@@ -11,7 +11,7 @@ import java.nio.charset.Charset
 /**
  * 远程文件访问的入口：**agent 就绪就走 agent，没就绪或 agent 传输层出错就退回 SFTP**。
  *
- * 为什么单独一层：本类是注册进 Hilt 的单例，[com.aicove.feature.agent.domain.container.BuiltinRemoteSshBackend]
+ * 为什么单独一层：本类是注册进 Hilt 的单例，[com.aicove.feature.execution.domain.BuiltinRemoteSshBackend]
  * 的 `fileAccess` 每次返回的都是同一个实例（`DelegatingFileAccess.ensureSameBackend` 用 `===` 比对），
  * 而真正的 [RemoteAgentFileAccess] 是「每次现造一个」的薄装饰器（只包三根引用，构造 O(1)），
  * 所以这层做的是「按当前会话决定给谁」，不缓存 agent 实现，省掉重连后失效的麻烦。
@@ -64,13 +64,13 @@ class AgentFirstFileAccess(
         path: String,
         kind: AgentConfigKind,
         forceRefresh: Boolean
-    ): com.aicove.feature.workspace.domain.AgentConfigSnapshot? =
+    ): com.aicove.core.workspace.AgentConfigSnapshot? =
         sftp.agentConfigSnapshot(path, kind, forceRefresh)
 
     override fun cachedAgentConfigSnapshot(
         path: String,
         kind: AgentConfigKind
-    ): com.aicove.feature.workspace.domain.AgentConfigSnapshot? =
+    ): com.aicove.core.workspace.AgentConfigSnapshot? =
         sftp.cachedAgentConfigSnapshot(path, kind)
 
     override fun invalidateAgentConfigCache(path: String?) = sftp.invalidateAgentConfigCache(path)

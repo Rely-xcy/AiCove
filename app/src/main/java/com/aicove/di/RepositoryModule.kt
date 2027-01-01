@@ -1,6 +1,6 @@
 package com.aicove.di
 
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
+import com.aicove.feature.agent.domain.repository.AIProviderRepository
 import com.aicove.feature.settings.data.repository.AIProviderRepositoryImpl
 import com.aicove.feature.credentials.domain.repository.CredentialRepository
 import com.aicove.feature.credentials.data.repository.FileCredentialRepository

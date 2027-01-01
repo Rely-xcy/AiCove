@@ -1,7 +1,8 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
+import com.aicove.core.workspace.model.BrowserWorkspaceToken
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.RemoteSshConnection
 import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.model.AgentImage
 import com.aicove.feature.agent.domain.model.AgentMode
@@ -14,12 +15,11 @@ import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolRegistry
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.agent.domain.tool.browser.BrowserWorkspaceToken
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginManager
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.ExecutionModeHolder
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference

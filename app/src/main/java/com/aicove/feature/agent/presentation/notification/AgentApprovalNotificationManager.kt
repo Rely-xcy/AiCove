@@ -12,15 +12,16 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aicove.MainActivity
 import com.aicove.R
+import com.aicove.feature.agent.domain.preferences.AgentNotificationPreferences
 import com.aicove.feature.agent.domain.permission.PermissionChoice
 import com.aicove.feature.agent.domain.tool.mode.PlanApprovalChoice
-import com.aicove.feature.settings.data.repository.ApprovalNotificationSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,7 +35,7 @@ import javax.inject.Singleton
 @Singleton
 class AgentApprovalNotificationManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val settings: ApprovalNotificationSettingsRepository
+    private val settings: AgentNotificationPreferences
 ) {
     /** 待审批项的类型，决定通知上挂哪组按钮。 */
     enum class ApprovalKind { PERMISSION, QUESTION, PLAN }
@@ -85,7 +86,7 @@ class AgentApprovalNotificationManager @Inject constructor(
 
     private suspend fun render(pending: List<PendingApproval>) {
         val manager = NotificationManagerCompat.from(context)
-        if (pending.isEmpty() || !settings.isEnabled() || inForeground()) {
+        if (pending.isEmpty() || !settings.approvalNotificationEnabled.first() || inForeground()) {
             manager.cancel(NOTIFICATION_ID)
             return
         }

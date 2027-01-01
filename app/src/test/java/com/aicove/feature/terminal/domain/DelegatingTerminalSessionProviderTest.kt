@@ -1,11 +1,11 @@
 package com.aicove.feature.terminal.domain
 
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.ExecutionBackend
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.ExecutionBackend
 import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.runtime.PluginTerminalRunner
-import com.aicove.feature.workspace.domain.model.Workspace
+import com.aicove.core.workspace.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,6 +28,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.TabFinishedEvent
+import com.aicove.feature.execution.domain.TabInfo
+import com.aicove.feature.execution.domain.TerminalTabStatus
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DelegatingTerminalSessionProviderTest {

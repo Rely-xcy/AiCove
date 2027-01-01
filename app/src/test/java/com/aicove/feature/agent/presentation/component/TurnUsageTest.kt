@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.presentation.component
 
-import com.aicove.feature.agent.presentation.AgentUIMessage
-import com.aicove.feature.agent.presentation.MessageRole
+import com.aicove.feature.agent.domain.model.AgentUIMessage
+import com.aicove.feature.agent.domain.model.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

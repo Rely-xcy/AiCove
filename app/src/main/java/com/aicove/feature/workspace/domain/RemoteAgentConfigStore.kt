@@ -11,6 +11,8 @@ import java.util.Collections
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.AgentConfigSnapshot
 
 internal data class RemoteAgentConfigKey(
     val host: String,

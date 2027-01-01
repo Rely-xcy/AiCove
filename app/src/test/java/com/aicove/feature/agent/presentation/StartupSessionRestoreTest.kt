@@ -1,6 +1,7 @@
 package com.aicove.feature.agent.presentation
 
-import com.aicove.feature.settings.data.repository.StartupSessionMode
+import com.aicove.feature.agent.presentation.session.resolveStartupSessionId
+import com.aicove.feature.settings.domain.model.StartupSessionMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

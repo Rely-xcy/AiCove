@@ -3,12 +3,13 @@ package com.aicove.feature.plugin.runtime
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginProviderFormats
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ProviderType
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ProviderType
+import com.aicove.feature.agent.domain.repository.AIProviderRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import com.aicove.feature.agent.domain.provider.PluginProviderIds
 
 /** 插件运行时注册提供商时传入的声明。 */
 data class PluginProviderSpec(

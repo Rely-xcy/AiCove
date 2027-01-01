@@ -11,7 +11,7 @@ import net.schmizz.sshj.connection.channel.direct.Session
  * **stdout**（我们读它），`command.outputStream` 是它的 **stdin**（我们写它），
  * `command.errorStream` 是 stderr（日志，不参与协议）。
  *
- * 为什么不在 [com.aicove.feature.agent.domain.container.RemoteSshConnection] 里直接返回
+ * 为什么不在 [com.aicove.feature.execution.domain.RemoteSshConnection] 里直接返回
  * [AgentChannel]：那一层属于 agent domain，不该知道 workspace 侧的协议抽象；反过来
  * [AgentChannel] 也不想依赖 sshj 的具体类型——单测用内存流就能跑完整个会话逻辑。
  * 这一个类就是两条边之间的适配器，跨依赖只此一处。

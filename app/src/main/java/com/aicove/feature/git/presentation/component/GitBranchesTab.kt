@@ -59,8 +59,8 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.SettingsGroup
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
 import com.aicove.feature.git.domain.model.GitBranch
 import com.aicove.feature.git.domain.model.GitTag
 import com.aicove.core.ui.ChevronRotationStyle

@@ -1,8 +1,8 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.PortForwardException
-import com.aicove.feature.agent.domain.container.PortForwardInfo
-import com.aicove.feature.agent.domain.container.PortForwardManager
+import com.aicove.feature.execution.domain.PortForwardException
+import com.aicove.feature.execution.domain.PortForwardInfo
+import com.aicove.feature.execution.domain.PortForwardManager
 import com.aicove.feature.plugin.domain.PluginHostException
 import javax.inject.Inject
 import javax.inject.Singleton

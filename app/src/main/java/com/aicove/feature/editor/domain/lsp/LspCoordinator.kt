@@ -1,15 +1,15 @@
 package com.aicove.feature.editor.domain.lsp
 
-import com.aicove.feature.agent.domain.container.BackendExecutionBinding
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.BackendExecutionBinding
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
 import com.aicove.feature.editor.data.EditorSettingsRepository
 import com.aicove.feature.editor.data.lsp.LspChoiceRepository
 import com.aicove.feature.editor.data.lsp.LspLocalRuntime
 import com.aicove.feature.plugin.domain.LspPluginRegistry
 import com.aicove.feature.plugin.overlay.AppForegroundMonitor
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -37,7 +37,7 @@ class LspCoordinator @Inject constructor(
     private val pluginRegistry: LspPluginRegistry,
     private val choices: LspChoiceRepository,
     private val editorSettings: EditorSettingsRepository,
-    private val containerSettings: ContainerSettingsRepository,
+    private val containerSettings: ContainerSettings,
     private val foreground: AppForegroundMonitor
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -144,7 +144,7 @@ class LspCoordinator @Inject constructor(
 
     private fun context(
         binding: BackendExecutionBinding,
-        workspace: com.aicove.feature.workspace.domain.model.Workspace?
+        workspace: com.aicove.core.workspace.model.Workspace?
     ): LspSessionContext {
         return LspSessionContext(
             binding = binding,

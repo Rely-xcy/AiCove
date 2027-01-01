@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.skill
 
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.AgentConfigKind
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.AgentConfigKind
 import javax.inject.Inject
 import javax.inject.Singleton
 

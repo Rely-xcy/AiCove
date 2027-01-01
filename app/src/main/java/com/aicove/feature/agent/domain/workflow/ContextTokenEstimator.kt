@@ -7,7 +7,7 @@ import com.aicove.feature.agent.domain.token.TokenTextEstimator
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ToolCall
 import com.aicove.feature.agent.domain.tool.modelToolResultText
-import com.aicove.feature.settings.domain.model.ModelContextPolicy
+import com.aicove.feature.agent.domain.provider.model.ModelContextPolicy
 import com.google.gson.Gson
 import java.io.Writer
 

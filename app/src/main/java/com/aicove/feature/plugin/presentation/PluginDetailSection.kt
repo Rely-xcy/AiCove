@@ -1,5 +1,6 @@
 package com.aicove.feature.plugin.presentation
 
+import com.aicove.core.ui.AppStatusPill
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -61,15 +62,14 @@ import com.aicove.feature.plugin.data.PluginChatDisplayGrant
 import com.aicove.feature.plugin.data.SOURCE_DEVELOPMENT
 import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginInstallOrigin
-import com.aicove.feature.plugin.domain.PluginPage
+import com.aicove.core.plugin.PluginPage
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.plugin.runtime.PluginDependencyUiState
-import com.aicove.core.ui.AppStatusPill
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
-import com.aicove.feature.settings.presentation.component.SettingsRow
-import com.aicove.feature.settings.presentation.component.openUrl
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.openUrl
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Book
 import compose.icons.feathericons.Code
@@ -87,6 +87,7 @@ import compose.icons.feathericons.User
 internal fun PluginDetailSection(
     plugin: InstalledPlugin,
     onToggleEnabled: (Boolean) -> Unit,
+    pendingToggle: Boolean? = null,
     bridgeFactory: ((page: PluginPage, post: (String) -> Unit, onClosePage: () -> Unit) -> PluginWebBridge)? = null,
     onClosePage: () -> Unit = {},
     dependencyState: PluginDependencyUiState? = null,
@@ -129,6 +130,7 @@ internal fun PluginDetailSection(
                 plugin = plugin,
                 languageTag = languageTag,
                 onToggleEnabled = onToggleEnabled,
+                pendingToggle = pendingToggle,
                 dependencyState = dependencyState,
                 onPrepareDependencies = onPrepareDependencies,
                 languageServerInstallStates = languageServerInstallStates,
@@ -164,6 +166,7 @@ private fun PluginNativeConfigContent(
     plugin: InstalledPlugin,
     languageTag: String,
     onToggleEnabled: (Boolean) -> Unit,
+    pendingToggle: Boolean? = null,
     dependencyState: PluginDependencyUiState? = null,
     onPrepareDependencies: () -> Unit = {},
     languageServerInstallStates: Map<String, LanguageServerInstallState> = emptyMap(),
@@ -209,7 +212,8 @@ private fun PluginNativeConfigContent(
         PluginHeaderCard(
             plugin = plugin,
             languageTag = languageTag,
-            onToggleEnabled = onToggleEnabled
+            onToggleEnabled = onToggleEnabled,
+            pendingToggle = pendingToggle
         )
 
         if (plugin.content.shizuku != null || plugin.content.overlay != null ||
@@ -479,6 +483,7 @@ private fun PluginNativeConfigContent(
         }
 
         val dependency = plugin.content.runtime?.dependencies
+        val development = plugin.record.sourceKind == SOURCE_DEVELOPMENT
         if (dependency != null) {
             SettingsGroupHeader(text = stringResource(R.string.plugins_section_dependencies))
             SettingsGroup {
@@ -503,6 +508,13 @@ private fun PluginNativeConfigContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (development) {
+                            Text(
+                                text = stringResource(R.string.plugins_dependencies_dev_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         dependencyState?.message?.let { message ->
                             Text(
                                 text = message,
@@ -511,16 +523,18 @@ private fun PluginNativeConfigContent(
                             )
                         }
                     }
-                    TextButton(
-                        onClick = onPrepareDependencies,
-                        enabled = dependencyState?.running != true
-                    ) {
-                        Text(
-                            stringResource(
-                                if (dependencyState?.running == true) R.string.plugins_dependencies_preparing
-                                else R.string.plugins_dependencies_prepare
+                    if (!development) {
+                        TextButton(
+                            onClick = onPrepareDependencies,
+                            enabled = dependencyState?.running != true
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (dependencyState?.running == true) R.string.plugins_dependencies_preparing
+                                    else R.string.plugins_dependencies_prepare
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -533,7 +547,8 @@ private fun PluginNativeConfigContent(
 private fun PluginHeaderCard(
     plugin: InstalledPlugin,
     languageTag: String,
-    onToggleEnabled: (Boolean) -> Unit
+    onToggleEnabled: (Boolean) -> Unit,
+    pendingToggle: Boolean? = null
 ) {
     val manifest = plugin.manifest
     val groups = pluginCapabilityGroups(plugin.content, languageTag)
@@ -677,9 +692,9 @@ private fun PluginHeaderCard(
                     )
                 }
                 AppSwitch(
-                    checked = plugin.record.enabled && plugin.status == PluginStatus.OK,
+                    checked = (pendingToggle ?: plugin.record.enabled) && plugin.status == PluginStatus.OK,
                     onCheckedChange = onToggleEnabled,
-                    enabled = plugin.status == PluginStatus.OK
+                    enabled = plugin.status == PluginStatus.OK && pendingToggle == null
                 )
             }
         }
@@ -709,6 +724,10 @@ private fun pluginOriginText(plugin: InstalledPlugin): String {
             }
         }
         record.sourceKind == SOURCE_DEVELOPMENT -> stringResource(R.string.plugins_origin_dev)
+        record.origin == PluginInstallOrigin.KIND_REPOSITORY -> stringResource(
+            R.string.plugins_origin_repository,
+            repositoryDisplayName(record.repository.orEmpty())
+        )
         else -> stringResource(R.string.plugins_origin_local)
     }
 }

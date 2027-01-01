@@ -12,8 +12,6 @@ import com.aicove.feature.agent.domain.session.AgentRunStateStore
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicove.feature.agent.domain.tool.question.AskUserQuestionManager
-import com.aicove.feature.agent.presentation.AgentUIState
-import com.aicove.feature.agent.presentation.run.AgentRunManager
 import com.aicove.feature.starprompt.data.StarPromptRecord
 import com.aicove.feature.starprompt.data.StarPromptRepository
 import com.aicove.feature.starprompt.data.StarPromptStatus
@@ -48,6 +46,7 @@ data class StarPromptUiGate(
     val activeSlotPageOpen: Boolean = false,
     val drawerOpen: Boolean = false,
     val touchLockActive: Boolean = false,
+    val imeVisible: Boolean = false,
     val currentRoute: String? = null
 ) {
     fun allowsPrompt(manual: Boolean = false): Boolean =
@@ -64,6 +63,7 @@ data class StarPromptUiGate(
                 !activeSlotPageOpen &&
                 !drawerOpen &&
                 !touchLockActive &&
+                !imeVisible &&
                 currentRoute == CHAT_ROUTE
         }
 
@@ -77,7 +77,7 @@ data class StarPromptUiGate(
  * 1. 追踪进程级前台使用时长并周期落盘，累计满 3 小时后获得首次弹出资格；
  * 2. 点击「下次一定」后按 3 -> 7 -> 14 天阶梯推迟（之后每 14 天循环）；
  * 3. 弹出前严格门控：AI 必须处于完全空闲态（无运行中会话、无排队请求、无待审批/提问）、
- *    用户停留在聊天主界面且无其它全局弹窗遮挡，并经过短暂防抖后再展示。
+ *    用户停留在聊天主界面、软键盘未弹出（正在输入时不打扰）且无其它全局弹窗遮挡，并经过短暂防抖后再展示。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -98,7 +98,7 @@ class StarPromptCoordinator internal constructor(
     constructor(
         repository: StarPromptRepository,
         agentRunStateStore: AgentRunStateStore,
-        agentRunManager: AgentRunManager,
+        agentBusySource: AgentBusySource,
         toolPermissionManager: ToolPermissionManager,
         askUserQuestionManager: AskUserQuestionManager,
         planApprovalManager: PlanApprovalManager
@@ -106,7 +106,7 @@ class StarPromptCoordinator internal constructor(
         store = repository,
         aiBusyFlow = combineAiBusyFlow(
             agentRunStateStore = agentRunStateStore,
-            agentRunManager = agentRunManager,
+            agentBusySource = agentBusySource,
             toolPermissionManager = toolPermissionManager,
             askUserQuestionManager = askUserQuestionManager,
             planApprovalManager = planApprovalManager
@@ -143,19 +143,16 @@ class StarPromptCoordinator internal constructor(
 
         private fun combineAiBusyFlow(
             agentRunStateStore: AgentRunStateStore,
-            agentRunManager: AgentRunManager,
+            agentBusySource: AgentBusySource,
             toolPermissionManager: ToolPermissionManager,
             askUserQuestionManager: AskUserQuestionManager,
             planApprovalManager: PlanApprovalManager
         ): Flow<Boolean> {
             val executionBusyFlow = combine(
                 agentRunStateStore.states,
-                agentRunManager.agentStates,
-                agentRunManager.queuedRequests
-            ) { runStates, uiStates, queues ->
-                runStates.values.any { it.running } ||
-                    uiStates.values.any { it is AgentUIState.Loading || it is AgentUIState.Streaming } ||
-                    queues.values.any { it.isNotEmpty() }
+                agentBusySource.agentUiBusy
+            ) { runStates, uiBusy ->
+                runStates.values.any { it.running } || uiBusy
             }
             val interactionBusyFlow = combine(
                 toolPermissionManager.awaitingSessionIds,

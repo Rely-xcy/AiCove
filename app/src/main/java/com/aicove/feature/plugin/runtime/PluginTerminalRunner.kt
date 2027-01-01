@@ -2,9 +2,9 @@ package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginManager
-import com.aicove.feature.agent.domain.container.ContainerNotInitializedException
+import com.aicove.feature.execution.domain.ContainerNotInitializedException
 import com.aicove.feature.terminal.domain.DelegatingTerminalSessionProvider
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.TerminalSessionProvider
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction

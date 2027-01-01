@@ -1,7 +1,7 @@
 package com.aicove.feature.backup.data
 
 import com.aicove.feature.plugin.runtime.PluginBackupArchiveService
-import com.aicove.feature.workspace.domain.FileReadTooLargeException
+import com.aicove.core.workspace.FileReadTooLargeException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

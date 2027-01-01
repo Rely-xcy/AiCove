@@ -2,9 +2,9 @@ package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginManager
-import com.aicove.feature.agent.domain.container.ContainerNotInitializedException
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
-import com.aicove.feature.terminal.domain.TerminalTabStatus
+import com.aicove.feature.execution.domain.ContainerNotInitializedException
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.TerminalTabStatus
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk

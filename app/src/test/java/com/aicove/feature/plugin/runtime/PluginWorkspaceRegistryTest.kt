@@ -1,7 +1,7 @@
 package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicove.feature.plugin.domain.PluginExecutionBackendDefinition
@@ -9,8 +9,8 @@ import com.aicove.feature.plugin.domain.PluginExecutionBackendHandlersRef
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.domain.model.WorkspaceType
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.core.workspace.model.WorkspaceType
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -109,7 +109,7 @@ class PluginWorkspaceRegistryTest {
             every { ensureLoaded() } just Runs
             every { plugins } returns MutableStateFlow(listOf(plugin))
         }
-        val service = PluginWorkspaceHostService(pluginManager, registry)
+        val service = PluginWorkspaceHostService(pluginManager, registry, PluginWorkspaceModelRegistry())
 
         service.upsert(
             "demo.cloud",

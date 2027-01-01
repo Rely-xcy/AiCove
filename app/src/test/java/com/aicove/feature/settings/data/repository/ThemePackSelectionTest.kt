@@ -12,6 +12,7 @@ import com.aicove.core.theme.ThemePackSeed
 import com.aicove.core.theme.ThemePackSlot
 import com.aicove.core.theme.ThemePackSpec
 import com.aicove.core.theme.ThemePackTerminal
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

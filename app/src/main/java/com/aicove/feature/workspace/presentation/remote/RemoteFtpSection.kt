@@ -42,9 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aicove.core.theme.Spacing
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
-import com.aicove.feature.settings.presentation.component.settingsLightMode
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.settingsLightMode
 import com.aicove.R
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Copy

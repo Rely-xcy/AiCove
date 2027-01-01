@@ -1,7 +1,7 @@
 package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginExternalSessionDefinition
 import com.aicove.feature.plugin.domain.PluginExternalSessionHandlersRef
@@ -9,8 +9,8 @@ import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginManifest
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicove.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicove.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicove.feature.agent.domain.session.external.ExternalSessionSummary
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -226,7 +226,7 @@ class ExternalSessionWatchServiceTest {
         val service = ExternalSessionService(manager, runtimeManager, store)
         service.syncDeclaredSources()
 
-        val message = com.aicove.feature.plugin.domain.session.ExternalSessionMessage(
+        val message = com.aicove.feature.agent.domain.session.external.ExternalSessionMessage(
             id = "m1",
             role = "assistant",
             blocks = listOf(

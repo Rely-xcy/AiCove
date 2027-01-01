@@ -44,11 +44,11 @@ import com.aicove.feature.editor.data.MAX_EDITOR_FONT_SIZE_SP
 import com.aicove.feature.editor.data.MIN_EDITOR_FONT_SIZE_SP
 import com.aicove.feature.editor.domain.model.EditorThemePreset
 import com.aicove.feature.editor.domain.model.paletteFor
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
-import com.aicove.feature.settings.presentation.component.SettingsRow
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check

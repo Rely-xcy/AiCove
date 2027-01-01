@@ -10,7 +10,9 @@ import com.aicove.feature.agent.domain.tool.ParameterType
 import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.model.BrowserWorkspaceToken
+import com.aicove.core.workspace.model.StaleBrowserWorkspaceException
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

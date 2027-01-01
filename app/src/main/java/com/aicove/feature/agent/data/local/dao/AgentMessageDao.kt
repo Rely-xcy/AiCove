@@ -6,7 +6,12 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicove.feature.agent.data.local.entity.AgentMessageUiRow
+import com.aicove.feature.agent.domain.model.AgentMessageUiRow
+import com.aicove.feature.agent.domain.model.ChatSearchMatch
+import com.aicove.feature.agent.domain.model.ScopedChatSearchMatch
+import com.aicove.feature.agent.domain.model.SessionMessageCount
+import com.aicove.feature.agent.domain.model.SessionStorageUsage
+import com.aicove.feature.agent.domain.model.UserMessageAnchor
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -168,6 +173,9 @@ interface AgentMessageDao {
 
     @Query("DELETE FROM agent_messages WHERE sessionId = :sessionId AND timestamp > :cutoffTimestamp")
     suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long)
+
+    @Query("SELECT id FROM agent_messages WHERE sessionId = :sessionId AND timestamp > :cutoffTimestamp ORDER BY timestamp ASC")
+    suspend fun getMessageIdsAfterTimestamp(sessionId: String, cutoffTimestamp: Long): List<String>
 
     /**
      * 把残留的「执行中」工具行（content 以占位标记开头）批量收尾为「已中断」。
@@ -336,6 +344,7 @@ interface AgentMessageDao {
           AND isCompacted = 0
           AND isContextSummary = 0
           AND isCompactionMarker = 0
+          AND content NOT LIKE '[技能已加载]%'
         ORDER BY timestamp ASC, id ASC
         """
     )
@@ -380,48 +389,3 @@ interface AgentMessageDao {
     )
     suspend fun sessionStorageUsage(limit: Int): List<SessionStorageUsage>
 }
-
-/** 跨会话聊天记录搜索的命中投影（[AgentMessageDao.searchInWorkspace] 的投影）。 */
-data class ChatSearchMatch(
-    val messageId: String,
-    val sessionId: String,
-    val sessionTitle: String,
-    val role: String,
-    val content: String,
-    val timestamp: Long,
-    val workspacePath: String = ""
-)
-
-/** 带工作区身份的作用域搜索结果（侧边栏切区用）。 */
-data class ScopedChatSearchMatch(
-    val messageId: String,
-    val sessionId: String,
-    val sessionTitle: String,
-    val role: String,
-    val content: String,
-    val timestamp: Long,
-    val workspacePath: String,
-    val backendInstanceId: String?,
-    val workspaceId: String?
-)
-
-/** 单个会话的消息条数投影（[AgentMessageDao.getSessionMessageCountsFlow] 的投影）。 */
-data class SessionMessageCount(
-    val sessionId: String,
-    val messageCount: Int
-)
-
-/** 导航条用的用户消息定位信息（[AgentMessageDao.getUserMessageAnchors] 的投影）。 */
-data class UserMessageAnchor(
-    val id: String,
-    val timestamp: Long,
-    val content: String
-)
-
-/** 单个会话的消息占用估算（[AgentMessageDao.sessionStorageUsage] 的投影）。 */
-data class SessionStorageUsage(
-    val sessionId: String,
-    val title: String?,
-    val messageCount: Int,
-    val bytes: Long
-)

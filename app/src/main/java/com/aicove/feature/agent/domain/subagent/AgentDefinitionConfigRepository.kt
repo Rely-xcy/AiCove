@@ -1,11 +1,11 @@
 package com.aicove.feature.agent.domain.subagent
 
 import com.aicove.core.util.FileLogger
-import com.aicove.core.watch.FileChange
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.ProjectAicodeRoot
+import com.aicove.feature.workspace.watch.FileChange
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.ProjectAicodeRoot
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

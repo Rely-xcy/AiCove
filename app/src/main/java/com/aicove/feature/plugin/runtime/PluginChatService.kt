@@ -2,15 +2,18 @@ package com.aicove.feature.plugin.runtime
 
 import android.content.Context
 import com.aicove.R
-import com.aicove.feature.agent.data.local.dao.AgentMessageDao
-import com.aicove.feature.agent.data.local.dao.ChatSessionDao
-import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.domain.model.AgentAttachment
+import com.aicove.feature.agent.domain.model.AgentMessageRecord
 import com.aicove.feature.agent.domain.model.AgentMode
+import com.aicove.feature.agent.domain.model.ChatSession
 import com.aicove.feature.agent.domain.model.ReasoningEffort
 import com.aicove.feature.agent.domain.permission.PermissionChoice
+import com.aicove.feature.agent.domain.repository.ChatSessionRepository
+import com.aicove.feature.agent.domain.repository.MessageRepository
 import com.aicove.feature.agent.domain.session.AgentChatRequest
 import com.aicove.feature.agent.domain.session.AgentChatRequestBus
+import com.aicove.feature.agent.domain.session.ChatQueuePort
+import com.aicove.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicove.feature.agent.domain.session.AgentRunSnapshot
 import com.aicove.feature.agent.domain.session.AgentRunStateStore
 import com.aicove.feature.agent.domain.session.SessionUseCase
@@ -24,14 +27,16 @@ import com.aicove.feature.agent.domain.tool.question.AskUserQuestionManager
 import com.aicove.feature.agent.domain.tool.question.PendingUserQuestion
 import com.aicove.feature.agent.domain.tool.question.SingleAnswer
 import com.aicove.feature.agent.domain.tool.question.UserQuestionAnswer
-import com.aicove.feature.agent.presentation.AgentAttachment
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginManager
-import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicove.feature.settings.data.repository.ModelReasoningEffortRepository
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.model.Workspace
+import com.aicove.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicove.feature.agent.data.repository.ModelReasoningEffortRepository
+import com.aicove.feature.agent.domain.preferences.AgentRuntimeSettings
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.model.Workspace
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,10 +52,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.File
+import java.net.URLConnection
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-internal fun ChatSessionEntity.belongsToPluginWorkspace(workspace: Workspace): Boolean =
+internal fun ChatSession.belongsToPluginWorkspace(workspace: Workspace): Boolean =
     workspaceRef?.let { it == workspace.ref } ?: (
-        backendInstanceId == null && workspaceId == null && workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
+        workspacePath.trimEnd('/') == workspace.path.trimEnd('/')
     )
 
 /**
@@ -66,8 +76,14 @@ class PluginChatService @Inject constructor(
     private val pluginManager: PluginManager,
     private val workspaceRepository: WorkspaceRepository,
     private val sessionUseCase: SessionUseCase,
-    private val chatSessionDao: ChatSessionDao,
-    private val agentMessageDao: AgentMessageDao,
+    private val chatSessionRepository: ChatSessionRepository,
+    private val messageRepository: MessageRepository,
+    private val messagePersistenceUseCase: MessagePersistenceUseCase,
+    private val chatQueuePort: ChatQueuePort,
+    private val fileAccess: FileAccessProvider,
+    private val executionChannelResolver: PluginExecutionChannelResolver,
+    private val homeResolver: PathHomeResolver,
+    private val agentRuntimeSettings: AgentRuntimeSettings,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val modelReasoningEffortRepository: ModelReasoningEffortRepository,
     private val requestBus: AgentChatRequestBus,
@@ -84,17 +100,17 @@ class PluginChatService @Inject constructor(
         val includeSubagents = optionalBoolean(params, "includeSubagents") ?: false
         val limit = optionalInt(params, "limit", DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT)
         val bound = if (includeSubagents) {
-            chatSessionDao.getAllSessionsByWorkspaceRefOnce(workspace.instanceId, workspace.id)
+            chatSessionRepository.getAllSessionsByWorkspaceRefOnce(workspace.instanceId, workspace.id)
         } else {
-            chatSessionDao.getRootSessionsByWorkspaceRefOnce(workspace.instanceId, workspace.id)
+            chatSessionRepository.getRootSessionsByWorkspaceRefOnce(workspace.instanceId, workspace.id)
         }
         val legacy = when {
             !canUseLegacyPath(workspace) -> emptyList()
-            includeSubagents -> chatSessionDao.getAllSessionsByWorkspaceOnce(workspace.path)
-            else -> chatSessionDao.getRootSessionsByWorkspaceOnce(workspace.path)
+            includeSubagents -> chatSessionRepository.getAllSessionsByWorkspaceOnce(workspace.path)
+            else -> chatSessionRepository.getRootSessionsByWorkspaceOnce(workspace.path)
         }
         val sessions = (bound + legacy).sortedWith(
-            compareByDescending<ChatSessionEntity> { it.isPinned }.thenByDescending { it.updatedAt }
+            compareByDescending<ChatSession> { it.isPinned }.thenByDescending { it.updatedAt }
         ).take(limit)
         if (workspaceRepository.activeWorkspace()?.ref != workspace.ref) {
             throw PluginHostException("WORKSPACE_UNAVAILABLE", "workspace changed during the request")
@@ -110,7 +126,7 @@ class PluginChatService @Inject constructor(
         val title = optionalString(params, "title")?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.also { if (it.length > MAX_TITLE_CHARS) throw paramInvalid("title too long") }
-            ?: context.getString(R.string.chat_new_session_btn)
+            ?: context.getString(R.string.chat_default_session_title)
         val mode = parseMode(params["mode"])
         val providerId = defaultModelSettingsRepository.getDefaultProviderId().takeIf { it.isNotBlank() }
         val model = defaultModelSettingsRepository.getDefaultModel().takeIf { it.isNotBlank() }
@@ -119,13 +135,13 @@ class PluginChatService @Inject constructor(
         } else {
             ReasoningEffort.MEDIUM.name
         }
-        val session = sessionUseCase.newSessionEntity(
+        val session = sessionUseCase.newSession(
             workspaceRef = workspace.ref,
             workspacePath = workspace.path,
             providerId = providerId,
             model = model,
             reasoningEffort = effort
-        ).copy(title = title, mode = mode.name)
+        ).copy(title = title, mode = mode)
         sessionUseCase.upsertSession(session)
         pluginObservations.sessionCreated(session.id, source = "plugin", workspaceRef = workspace.ref)
         return buildJsonObject {
@@ -144,7 +160,7 @@ class PluginChatService @Inject constructor(
         if (before != null && after != null) throw paramInvalid("before and after are mutually exclusive")
 
         // 多取一条用于判断是否还有更早/更多消息；返回前按时间正序。
-        val rows = agentMessageDao.getMessagesPageDescending(
+        val rows = messageRepository.getMessagesPageDescending(
             sessionId = session.id,
             before = before,
             after = after,
@@ -153,7 +169,7 @@ class PluginChatService @Inject constructor(
         val hasMoreRows = rows.size > limit
         var usedChars = 0
         var truncatedByBudget = false
-        val kept = mutableListOf<AgentMessageEntity>()
+        val kept = mutableListOf<AgentMessageRecord>()
         for (message in rows.take(limit)) {
             val cost = message.content.length + (message.toolName?.length ?: 0) +
                 (message.reasoning?.length ?: 0) + (message.toolCallsJson?.length ?: 0) +
@@ -180,9 +196,180 @@ class PluginChatService @Inject constructor(
         val text = PluginHostPaths.requireString(params, "text")
         if (text.isBlank()) throw paramInvalid("text is blank")
         if (text.length > MAX_MESSAGE_CHARS) throw paramInvalid("text too long")
-        submit(AgentChatRequest.Send(session.id, text, session.workspacePath))
+        val messageId = UUID.randomUUID().toString()
+        val interject = optionalBoolean(params, "interject") ?: false
+        submit(
+            AgentChatRequest.Send(
+                sessionId = session.id,
+                text = text,
+                workspacePath = session.workspacePath,
+                messageId = messageId,
+                interject = interject
+            )
+        )
         return buildJsonObject {
             put("sessionId", session.id)
+            put("messageId", messageId)
+            put("accepted", true)
+        }
+    }
+
+    suspend fun listQueuedMessages(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val queued = chatQueuePort.list(session.id)
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messages", JsonArray(queued.map { item ->
+                buildJsonObject {
+                    put("messageId", item.id)
+                    put("text", item.text)
+                    put("createdAt", item.createdAt)
+                    put("position", item.position)
+                }
+            }))
+        }
+    }
+
+    suspend fun cancelMessage(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val all = optionalBoolean(params, "all") ?: false
+        val messageId = optionalString(params, "messageId")?.trim()?.takeIf { it.isNotEmpty() }
+        if (!all && messageId == null) throw paramInvalid("messageId or all is required")
+        val cancelled = if (all) {
+            chatQueuePort.cancelAll(session.id)
+        } else if (chatQueuePort.cancel(session.id, messageId!!)) {
+            1
+        } else {
+            throw PluginHostException("MESSAGE_NOT_FOUND", "queued message not found: $messageId")
+        }
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("cancelled", cancelled)
+        }
+    }
+
+    suspend fun editMessage(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val messageId = PluginHostPaths.requireString(params, "messageId").trim()
+        val text = PluginHostPaths.requireString(params, "text")
+        if (text.isBlank()) throw paramInvalid("text is blank")
+        if (text.length > MAX_MESSAGE_CHARS) throw paramInvalid("text too long")
+        if (chatQueuePort.edit(session.id, messageId, text)) {
+            return buildJsonObject {
+                put("sessionId", session.id)
+                put("messageId", messageId)
+                put("queued", true)
+                put("ok", true)
+            }
+        }
+        val message = messageRepository.getMessageById(messageId)
+            ?.takeIf { it.sessionId == session.id }
+            ?: throw PluginHostException("MESSAGE_NOT_FOUND", "message not found: $messageId")
+        if (message.role != com.aicove.feature.agent.domain.model.MessageRole.USER) {
+            throw PluginHostException("MESSAGE_NOT_EDITABLE", "only user messages can be edited")
+        }
+        messagePersistenceUseCase.updateContent(messageId, text)
+        messagePersistenceUseCase.invalidateHistory(session.id)
+        pluginObservations.messageEdited(
+            sessionId = session.id,
+            messageId = messageId,
+            content = null,
+            workspaceRef = session.workspaceRef ?: workspace.ref,
+            external = null
+        )
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messageId", messageId)
+            put("queued", false)
+            put("ok", true)
+        }
+    }
+
+    suspend fun sendFile(pluginId: String, params: JsonObject): JsonElement {
+        ensureActive(pluginId)
+        val workspace = requireWorkspace()
+        val sessionId = PluginHostPaths.requireString(params, "sessionId").trim()
+        val session = requireSession(sessionId, workspace)
+        val path = PluginHostPaths.requireString(params, "path").trim()
+        if (path.isBlank()) throw paramInvalid("path is blank")
+        val sourceChannel = params["channel"]
+        val name = optionalString(params, "name")?.trim()?.takeIf { it.isNotEmpty() }
+        val mimeType = optionalString(params, "mimeType")?.trim()?.takeIf { it.isNotEmpty() }
+        val maxBytes = agentRuntimeSettings.sendFileMaxSizeMb() * 1024L * 1024L
+        data class StagedFile(
+            val localFile: File,
+            val fileName: String,
+            val size: Long,
+            val deleteAfterUse: Boolean
+        )
+        val staged = executionChannelResolver.withChannel(sourceChannel) { source ->
+            withContext(Dispatchers.IO) {
+                val sourceAccess = source.backend.fileAccess
+                val resolvedPath = PluginHostPaths(
+                    fileAccess = sourceAccess,
+                    homeResolver = homeResolver,
+                    workspaceRoot = { source.workspaceRoot },
+                    pluginId = pluginId
+                ).resolveForAccess(path)
+                if (!sourceAccess.exists(resolvedPath) || !sourceAccess.isFile(resolvedPath)) {
+                    throw PluginHostException("NOT_FOUND", "not a file: $path")
+                }
+                val size = sourceAccess.fileSize(resolvedPath)
+                if (size > maxBytes) throw PluginHostException("TOO_LARGE", "file too large: $path")
+                StagedFile(
+                    localFile = sourceAccess.copyToLocal(resolvedPath),
+                    fileName = sanitizeFileName(name ?: path.substringAfterLast('/').ifBlank { "file" }),
+                    size = size,
+                    deleteAfterUse = source.backend.capabilities.isRemoteEnvironment
+                )
+            }
+        }
+        val targetPath = uniqueAttachmentPath(fileAccess, staged.fileName)
+        val effectiveMime = mimeType ?: guessMimeType(staged.fileName)
+        try {
+            withContext(Dispatchers.IO) {
+                File(staged.localFile.absolutePath).inputStream().use { input ->
+                    fileAccess.writeStream(targetPath, input, overwrite = true)
+                }
+            }
+        } finally {
+            if (staged.deleteAfterUse) staged.localFile.delete()
+        }
+        val attachment = com.aicove.feature.agent.domain.model.AgentAttachment(
+            fileName = staged.fileName,
+            containerPath = targetPath,
+            localPath = fileAccess.copyToLocal(targetPath).absolutePath,
+            mimeType = effectiveMime,
+            sizeBytes = staged.size,
+            isImage = effectiveMime.startsWith("image/")
+        )
+        val text = optionalString(params, "text")?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.plugin_chat_received_file, attachment.fileName, attachment.containerPath)
+        val messageId = UUID.randomUUID().toString()
+        submit(
+            AgentChatRequest.Send(
+                sessionId = session.id,
+                text = text,
+                workspacePath = session.workspacePath,
+                messageId = messageId,
+                attachments = listOf(attachment)
+            )
+        )
+        return buildJsonObject {
+            put("sessionId", session.id)
+            put("messageId", messageId)
+            put("fileName", attachment.fileName)
+            put("path", attachment.containerPath)
+            put("sizeBytes", attachment.sizeBytes)
             put("accepted", true)
         }
     }
@@ -283,6 +470,7 @@ class PluginChatService @Inject constructor(
         return buildJsonObject {
             put("sessionId", session.id)
             put("run", runJson(runStateStore.snapshot(session.id)))
+            put("queuedCount", chatQueuePort.list(session.id).size)
         }
     }
 
@@ -454,7 +642,7 @@ class PluginChatService @Inject constructor(
         workspaceRepository.activeWorkspace()?.takeIf { it.path.isNotBlank() }
             ?: throw PluginHostException("WORKSPACE_UNAVAILABLE", "no active workspace")
 
-    private suspend fun requireSession(sessionId: String, workspace: Workspace): ChatSessionEntity {
+    private suspend fun requireSession(sessionId: String, workspace: Workspace): ChatSession {
         if (sessionId.isBlank()) throw paramInvalid("missing sessionId")
         val session = sessionUseCase.getSessionById(sessionId)
             ?: throw PluginHostException("SESSION_NOT_FOUND", "session not found: $sessionId")
@@ -471,7 +659,7 @@ class PluginChatService @Inject constructor(
         val ambiguous = workspaceRepository.workspaces.value.any {
             it.instanceId == workspace.instanceId && it.ref != workspace.ref && it.path.trimEnd('/') == workspace.path.trimEnd('/')
         }
-        return !ambiguous && !chatSessionDao.hasConflictingWorkspaceOnPath(workspace.path, workspace.instanceId, workspace.id)
+        return !ambiguous && !chatSessionRepository.hasConflictingWorkspaceOnPath(workspace.path, workspace.instanceId, workspace.id)
     }
 
     private fun parseMode(value: JsonElement?): AgentMode {
@@ -479,7 +667,7 @@ class PluginChatService @Inject constructor(
         return when (raw) {
             "build" -> AgentMode.BUILD
             "plan" -> AgentMode.PLAN
-            "auto" -> throw PluginHostException("MODE_UNSUPPORTED", "auto mode is user-only")
+            "auto" -> AgentMode.AUTO
             else -> throw paramInvalid("unknown mode: $raw")
         }
     }
@@ -510,28 +698,28 @@ class PluginChatService @Inject constructor(
     private fun paramInvalid(message: String): PluginHostException =
         PluginHostException("PARAM_INVALID", message)
 
-    private fun sessionJson(session: ChatSessionEntity): JsonObject = buildJsonObject {
+    private fun sessionJson(session: ChatSession): JsonObject = buildJsonObject {
         put("id", session.id)
         put("title", session.title)
         put("createdAt", session.createdAt)
         put("updatedAt", session.updatedAt)
-        put("mode", session.mode.lowercase())
+        put("mode", session.mode.name.lowercase())
         put("isPinned", session.isPinned)
         session.parentId?.let { put("parentId", it) }
         session.subagentType?.let { put("subagentType", it) }
         session.providerId?.let { put("providerId", it) }
         session.model?.let { put("model", it) }
         session.goal?.let { put("goal", it) }
-        session.goalStatus?.let { put("goalStatus", it.lowercase()) }
-        put("reasoningEffort", session.reasoningEffort.lowercase())
+        session.goalStatus?.let { put("goalStatus", it.name.lowercase()) }
+        put("reasoningEffort", session.reasoningEffort.name.lowercase())
         put("totalInputTokens", session.totalInputTokens)
         put("totalOutputTokens", session.totalOutputTokens)
         put("lastInputTokens", session.lastInputTokens)
     }
 
-    private fun messageJson(message: AgentMessageEntity): JsonObject = buildJsonObject {
+    private fun messageJson(message: AgentMessageRecord): JsonObject = buildJsonObject {
         put("id", message.id)
-        put("role", message.role.lowercase())
+        put("role", message.role.name.lowercase())
         put("content", message.content)
         put("timestamp", message.timestamp)
         message.toolName?.let { put("toolName", it) }
@@ -587,6 +775,43 @@ class PluginChatService @Inject constructor(
 
     private fun capText(value: String, max: Int): String =
         if (value.length <= max) value else value.take(max)
+
+    private fun uniqueAttachmentPath(access: FileAccessProvider, fileName: String): String {
+        val root = "~/workspace/.aicode/attachments"
+        var candidate = "$root/$fileName"
+        var index = 1
+        while (access.exists(candidate)) {
+            val dot = fileName.lastIndexOf('.')
+            val stem = if (dot > 0) fileName.substring(0, dot) else fileName
+            val extension = if (dot > 0) fileName.substring(dot) else ""
+            candidate = "$root/${stem}_$index$extension"
+            index++
+        }
+        return candidate
+    }
+
+    private fun sanitizeFileName(raw: String): String = raw
+        .map { if (it.code < 32 || it in "\\/:*?\\\"<>|") '_' else it }
+        .joinToString("")
+        .trim()
+        .trim('.')
+        .ifBlank { "file" }
+        .take(160)
+
+    private fun guessMimeType(fileName: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return when (extension) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "bmp" -> "image/bmp"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "txt", "md", "kt", "java", "js", "ts", "json", "xml", "html", "css", "py", "sh", "gradle", "kts" -> "text/plain"
+            else -> URLConnection.guessContentTypeFromName(fileName) ?: "application/octet-stream"
+        }
+    }
 
     private companion object {
         const val DEFAULT_LIST_LIMIT = 50

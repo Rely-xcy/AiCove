@@ -1,13 +1,13 @@
 package com.aicove.feature.plugin.domain
 
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
 import com.aicove.feature.workspace.domain.LocalFileAccess
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
-import com.aicove.feature.workspace.domain.FileEntry
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.WorkspacePathMapper
+import com.aicove.core.workspace.FileEntry
+import com.aicove.feature.execution.domain.PathHomeResolver
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -342,9 +342,10 @@ class PluginHostPathsTest {
     private fun useBackendPathResolution() {
         val workspace = mockk<WorkspaceRepository>()
         val installer = mockk<ContainerInstaller>()
-        val settings = mockk<ContainerSettingsRepository>()
+        val settings = mockk<ContainerSettings>()
         every { workspace.currentPath() } returns File(tmp.root, "workspace").apply { mkdirs() }.path
         every { installer.aicodeDir } returns File(tmp.root, "aicode").apply { mkdirs() }
+        every { installer.projectsDir } returns File(tmp.root, "projects").apply { mkdirs() }
         every { installer.rootfsDirFor(any()) } returns File(tmp.root, "rootfs").apply { mkdirs() }
         every { settings.activeProfileFlow } returns emptyFlow()
         val access = LocalFileAccess(WorkspacePathMapper(workspace, installer, settings, homeResolver))

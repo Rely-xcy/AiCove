@@ -31,8 +31,41 @@ data class SlashCommand(
     val name: String,
     val description: String,
     val kind: SlashCommandKind,
-    val acceptsArgs: Boolean = false
+    val acceptsArgs: Boolean = false,
+    /** 技能触发词（内置命令恒为空）。 */
+    val triggers: List<String> = emptyList()
 )
+
+/** 触发词后只接受空白（空格/换行/制表）或消息结尾；标点等其它字符不算边界。 */
+private fun isTriggerBoundary(c: Char): Boolean = c.isWhitespace()
+
+/**
+ * 技能触发词匹配：消息必须以触发词开头（忽略大小写），且触发词之后只能是空白或消息结尾，
+ * 聊天里随口提到触发词或紧跟标点都不触发；以 `\` 开头视为转义，强制不触发。
+ * 多个命中时取最长触发词。
+ *
+ * @return 命中的条目与该触发词之后的参数文本（已去掉前导空白）；未命中返回 null。
+ */
+internal fun <T> matchTrigger(input: String, candidates: List<Pair<T, List<String>>>): Pair<T, String>? {
+    val trimmed = input.trimStart()
+    if (trimmed.isEmpty() || trimmed.startsWith("/") || trimmed.startsWith("\\")) return null
+    var best: Pair<T, String>? = null
+    var bestLen = 0
+    for ((item, triggers) in candidates) {
+        for (raw in triggers) {
+            val trigger = raw.trim()
+            if (trigger.isEmpty() || trigger.startsWith("/")) continue
+            if (trigger.length <= bestLen || trimmed.length < trigger.length) continue
+            if (!trimmed.regionMatches(0, trigger, 0, trigger.length, ignoreCase = true)) continue
+            if (trimmed.length > trigger.length && !isTriggerBoundary(trimmed[trigger.length])) continue
+            best = item to trigger
+            bestLen = trigger.length
+        }
+    }
+    val matched = best ?: return null
+    val rest = trimmed.substring(matched.second.length).trim()
+    return matched.first to rest
+}
 
 /**
  * 内置斜杠命令处理器（本地动作型）。每条命令实现一个此类，

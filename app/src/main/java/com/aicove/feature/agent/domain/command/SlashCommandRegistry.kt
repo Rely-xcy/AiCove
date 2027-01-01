@@ -2,11 +2,11 @@ package com.aicove.feature.agent.domain.command
 
 import android.content.Context
 import com.aicove.core.util.FileLogger
+import com.aicove.feature.agent.domain.model.SKILL_LOADED_PREFIX
 import com.aicove.feature.agent.domain.skill.Skill
 import com.aicove.feature.agent.domain.skill.SkillRepository
 import com.aicove.feature.workspace.domain.RemoteAgentConfigIdentityChangedException
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicove.feature.plugin.domain.PluginManager
 import javax.inject.Inject
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -35,9 +35,9 @@ class SlashCommandRegistry @Inject constructor(
     actionHandlers: Set<@JvmSuppressWildcards ActionCommandHandler>,
     private val skillRepository: SkillRepository,
     @param:ApplicationContext private val context: Context,
-    private val pluginManager: PluginManager? = null
+    private val pluginContributions: PluginSlashCommandContributions? = null
 ) {
-    /** 供单测等不注入插件管理器的场景使用。 */
+    /** 供单测等不注入插件贡献的场景使用。 */
     constructor(
         actionHandlers: Set<ActionCommandHandler>,
         skillRepository: SkillRepository,
@@ -66,9 +66,9 @@ class SlashCommandRegistry @Inject constructor(
 
     init {
         refreshScope.launch { refresh() }
-        pluginManager?.let { pm ->
+        pluginContributions?.let { contributions ->
             refreshScope.launch {
-                pm.plugins.collect { refresh() }
+                contributions.changes.collect { refresh() }
             }
         }
     }
@@ -109,10 +109,20 @@ class SlashCommandRegistry @Inject constructor(
                     name = it.name,
                     description = it.description,
                     kind = SlashCommandKind.SKILL,
-                    acceptsArgs = true
+                    acceptsArgs = true,
+                    triggers = it.triggers
                 )
             )
         }
+    }
+
+    /**
+     * 按技能触发词解析输入：仅当消息以触发词开头（后接空白/标点或结尾）时命中，
+     * 优先级高于斜杠命令与普通消息。
+     */
+    fun resolveTrigger(input: String): ResolvedCommand? {
+        val matched = matchTrigger(input, skills.map { it to it.triggers }) ?: return null
+        return ResolvedCommand.SkillCommand(matched.first, matched.second)
     }
 
     /**
@@ -177,6 +187,6 @@ class SlashCommandRegistry @Inject constructor(
          * 无占位且 [args] 非空时追加一行，保证用户输入不丢失。
          */
         fun buildSkillPrompt(skill: Skill, args: String): String =
-            substituteArguments(skill.instructions, args)
+            "$SKILL_LOADED_PREFIX ${skill.name}\n\n" + substituteArguments(skill.instructions, args)
     }
 }

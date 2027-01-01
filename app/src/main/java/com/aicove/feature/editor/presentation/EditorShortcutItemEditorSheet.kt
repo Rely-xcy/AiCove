@@ -35,8 +35,8 @@ import com.aicove.core.ui.AppTextField
 import com.aicove.feature.editor.domain.model.EditorShortcutAction
 import com.aicove.feature.editor.domain.model.EditorShortcutActionKind
 import com.aicove.feature.editor.domain.model.EditorShortcutBarItem
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsRow
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsRow
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import java.util.UUID

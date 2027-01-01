@@ -1,43 +1,43 @@
 package com.aicove.feature.settings.domain.parser
 
-import com.aicove.feature.settings.domain.model.ActionButtonElement
-import com.aicove.feature.settings.domain.model.ActionSubmitElement
-import com.aicove.feature.settings.domain.model.AdaptiveCardElement
-import com.aicove.feature.settings.domain.model.AdaptiveCardRoot
-import com.aicove.feature.settings.domain.model.BadgeElement
-import com.aicove.feature.settings.domain.model.CardColor
-import com.aicove.feature.settings.domain.model.CardElement
-import com.aicove.feature.settings.domain.model.CardPadding
-import com.aicove.feature.settings.domain.model.CodeBlockElement
-import com.aicove.feature.settings.domain.model.ColumnElement
-import com.aicove.feature.settings.domain.model.ColumnSetElement
-import com.aicove.feature.settings.domain.model.ColumnWidth
-import com.aicove.feature.settings.domain.model.ContainerElement
-import com.aicove.feature.settings.domain.model.ContainerStyle
-import com.aicove.feature.settings.domain.model.DividerElement
-import com.aicove.feature.settings.domain.model.FactItem
-import com.aicove.feature.settings.domain.model.FactSetElement
-import com.aicove.feature.settings.domain.model.FlowRowElement
-import com.aicove.feature.settings.domain.model.GridElement
-import com.aicove.feature.settings.domain.model.ImageElement
-import com.aicove.feature.settings.domain.model.InputChoiceItem
-import com.aicove.feature.settings.domain.model.InputListElement
-import com.aicove.feature.settings.domain.model.InputSelectElement
-import com.aicove.feature.settings.domain.model.InputTextElement
-import com.aicove.feature.settings.domain.model.InputToggleElement
-import com.aicove.feature.settings.domain.model.MarkdownBlockElement
-import com.aicove.feature.settings.domain.model.MetricElement
-import com.aicove.feature.settings.domain.model.ProgressBarElement
-import com.aicove.feature.settings.domain.model.RowElement
-import com.aicove.feature.settings.domain.model.ScrollRowElement
-import com.aicove.feature.settings.domain.model.SpacingSize
-import com.aicove.feature.settings.domain.model.SpacerElement
-import com.aicove.feature.settings.domain.model.StatusDotElement
-import com.aicove.feature.settings.domain.model.TabElement
-import com.aicove.feature.settings.domain.model.TabSetElement
-import com.aicove.feature.settings.domain.model.TextBlockElement
-import com.aicove.feature.settings.domain.model.TextSize
-import com.aicove.feature.settings.domain.model.TextWeight
+import com.aicove.feature.agent.domain.provider.model.ActionButtonElement
+import com.aicove.feature.agent.domain.provider.model.ActionSubmitElement
+import com.aicove.feature.agent.domain.provider.model.AdaptiveCardElement
+import com.aicove.feature.agent.domain.provider.model.AdaptiveCardRoot
+import com.aicove.feature.agent.domain.provider.model.BadgeElement
+import com.aicove.feature.agent.domain.provider.model.CardColor
+import com.aicove.feature.agent.domain.provider.model.CardElement
+import com.aicove.feature.agent.domain.provider.model.CardPadding
+import com.aicove.feature.agent.domain.provider.model.CodeBlockElement
+import com.aicove.feature.agent.domain.provider.model.ColumnElement
+import com.aicove.feature.agent.domain.provider.model.ColumnSetElement
+import com.aicove.feature.agent.domain.provider.model.ColumnWidth
+import com.aicove.feature.agent.domain.provider.model.ContainerElement
+import com.aicove.feature.agent.domain.provider.model.ContainerStyle
+import com.aicove.feature.agent.domain.provider.model.DividerElement
+import com.aicove.feature.agent.domain.provider.model.FactItem
+import com.aicove.feature.agent.domain.provider.model.FactSetElement
+import com.aicove.feature.agent.domain.provider.model.FlowRowElement
+import com.aicove.feature.agent.domain.provider.model.GridElement
+import com.aicove.feature.agent.domain.provider.model.ImageElement
+import com.aicove.feature.agent.domain.provider.model.InputChoiceItem
+import com.aicove.feature.agent.domain.provider.model.InputListElement
+import com.aicove.feature.agent.domain.provider.model.InputSelectElement
+import com.aicove.feature.agent.domain.provider.model.InputTextElement
+import com.aicove.feature.agent.domain.provider.model.InputToggleElement
+import com.aicove.feature.agent.domain.provider.model.MarkdownBlockElement
+import com.aicove.feature.agent.domain.provider.model.MetricElement
+import com.aicove.feature.agent.domain.provider.model.ProgressBarElement
+import com.aicove.feature.agent.domain.provider.model.RowElement
+import com.aicove.feature.agent.domain.provider.model.ScrollRowElement
+import com.aicove.feature.agent.domain.provider.model.SpacingSize
+import com.aicove.feature.agent.domain.provider.model.SpacerElement
+import com.aicove.feature.agent.domain.provider.model.StatusDotElement
+import com.aicove.feature.agent.domain.provider.model.TabElement
+import com.aicove.feature.agent.domain.provider.model.TabSetElement
+import com.aicove.feature.agent.domain.provider.model.TextBlockElement
+import com.aicove.feature.agent.domain.provider.model.TextSize
+import com.aicove.feature.agent.domain.provider.model.TextWeight
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -53,6 +53,7 @@ import kotlinx.serialization.json.intOrNull
 object AdaptiveCardParser {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private const val DEFAULT_VIEWBOX = 24f
 
     /** 解析原始 JSON 文本为 [AdaptiveCardRoot]。 */
     fun parseAdaptiveCard(rawJson: String): AdaptiveCardRoot {
@@ -96,6 +97,7 @@ object AdaptiveCardParser {
             return AdaptiveCardRoot(
                 version = version,
                 compact = compactElement,
+                gapDp = parseDpOrNull(element["gap"] ?: element["itemGap"]),
                 body = bodyList
             )
         } else if (element is JsonArray) {
@@ -113,7 +115,7 @@ object AdaptiveCardParser {
         val obj = element as? JsonObject ?: return null
         val type = obj["type"]?.primitiveStringOrNull()?.trim()?.lowercase() ?: "textblock"
 
-        val visible = obj["visible"]?.primitiveBooleanOrNull()
+        val visible = obj["visible"]?.primitiveBooleanOrNull() ?: obj["isVisible"]?.primitiveBooleanOrNull()
         if (visible == false) return null
 
         return when (type) {
@@ -169,6 +171,9 @@ object AdaptiveCardParser {
                 ?: obj["horizontal_alignment"]
                 ?: obj["align"]
             )?.primitiveStringOrNull()
+        val verticalContentAlignment = (
+            obj["verticalContentAlignment"] ?: obj["verticalAlignment"]
+            )?.primitiveStringOrNull()
         return ColumnSetElement(
             columns = columns,
             spacing = spacing,
@@ -177,7 +182,8 @@ object AdaptiveCardParser {
             margin = margin,
             minHeightDp = minHeightDp,
             maxHeightDp = maxHeightDp,
-            horizontalAlignment = horizontalAlignment
+            horizontalAlignment = horizontalAlignment,
+            verticalContentAlignment = verticalContentAlignment
         )
     }
 
@@ -239,6 +245,9 @@ object AdaptiveCardParser {
         val minWidthDp = parseDpOrNull(obj["minWidth"] ?: obj["width"])
         val maxWidthDp = parseDpOrNull(obj["maxWidth"])
         val cornerRadiusDp = parseDpOrNull(obj["cornerRadius"] ?: obj["radius"])
+        val borderRaw = obj["border"]
+        val border = if (borderRaw == null) true else borderRaw.primitiveBooleanOrNull() ?: (borderRaw.primitiveStringOrNull() != null)
+        val borderColorHex = borderRaw?.primitiveStringOrNull()
 
         val items = mutableListOf<AdaptiveCardElement>()
         val itemsArray = obj["items"] as? JsonArray ?: obj["elements"] as? JsonArray
@@ -259,6 +268,8 @@ object AdaptiveCardParser {
             minWidthDp = minWidthDp,
             maxWidthDp = maxWidthDp,
             cornerRadiusDp = cornerRadiusDp,
+            border = border,
+            borderColorHex = borderColorHex,
             items = items
         )
     }
@@ -332,7 +343,9 @@ object AdaptiveCardParser {
             for (item in itemsArray) {
                 parseElement(item)?.let {
                     items.add(it)
-                    val weight = (item as? JsonObject)?.get("weight")?.primitiveDoubleOrNull()?.toFloat()
+                    // 数值 weight / flex 为布局权重；字重字符串在 doubleOrNull 下自然落空。
+                    val weight = (item as? JsonObject)?.let { obj -> (obj["flex"] ?: obj["weight"]) }
+                        ?.primitiveDoubleOrNull()?.toFloat()
                     itemWeights.add(weight)
                 }
             }
@@ -403,7 +416,7 @@ object AdaptiveCardParser {
     private fun parseSpacer(obj: JsonObject): SpacerElement {
         val heightDp = parseDpOrNull(obj["height"] ?: obj["heightDp"] ?: obj["size"])
         val widthDp = parseDpOrNull(obj["width"] ?: obj["widthDp"])
-        val weight = obj["weight"]?.primitiveDoubleOrNull()?.toFloat()
+        val weight = (obj["flex"] ?: obj["weight"])?.primitiveDoubleOrNull()?.toFloat()
         return SpacerElement(heightDp = heightDp, widthDp = widthDp, weight = weight)
     }
 
@@ -413,12 +426,30 @@ object AdaptiveCardParser {
         val color = CardColor.fromString(obj["color"]?.primitiveStringOrNull())
         val padding = parsePadding(obj["padding"])
         val margin = parsePadding(obj["margin"])
+        val path = (
+            obj["path"] ?: obj["svgPath"] ?: obj["d"]
+            )?.primitiveStringOrNull()?.takeIf { it.isNotBlank() }
+        val viewBox = obj["viewBox"]
+        var viewBoxWidth = DEFAULT_VIEWBOX
+        var viewBoxHeight = DEFAULT_VIEWBOX
+        if (viewBox != null) {
+            val numbers = viewBox.primitiveDoubleOrNull()?.let { listOf(it, it) }
+                ?: viewBox.primitiveStringOrNull()?.trim()?.split(Regex("[ ,]+"))
+                    ?.mapNotNull { it.toDoubleOrNull() }
+            if (numbers != null && numbers.size >= 2) {
+                viewBoxWidth = numbers[numbers.size - 2].toFloat()
+                viewBoxHeight = numbers[numbers.size - 1].toFloat()
+            }
+        }
         return ImageElement(
             icon = icon,
             sizeDp = sizeDp,
             color = color,
             padding = padding,
-            margin = margin
+            margin = margin,
+            path = path,
+            viewBoxWidth = viewBoxWidth,
+            viewBoxHeight = viewBoxHeight
         )
     }
 
@@ -476,6 +507,7 @@ object AdaptiveCardParser {
 
     private fun parseActionButton(obj: JsonObject): ActionButtonElement {
         val title = obj["title"]?.primitiveStringOrNull() ?: obj["text"]?.primitiveStringOrNull() ?: ""
+        val id = obj["id"]?.primitiveStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         val actionType = obj["actionType"]?.primitiveStringOrNull() ?: obj["action"]?.primitiveStringOrNull() ?: "openUrl"
         val url = obj["url"]?.primitiveStringOrNull()
         val value = obj["value"]?.primitiveStringOrNull()
@@ -486,6 +518,7 @@ object AdaptiveCardParser {
         val margin = parsePadding(obj["margin"])
         return ActionButtonElement(
             title = title,
+            id = id,
             actionType = actionType,
             url = url,
             value = value,
@@ -548,6 +581,7 @@ object AdaptiveCardParser {
             color = color,
             isSubtle = isSubtle,
             maxLines = maxLines,
+            strike = obj["strike"]?.primitiveBooleanOrNull() ?: obj["strikethrough"]?.primitiveBooleanOrNull() ?: false,
             verticalAlignment = verticalAlignment,
             horizontalAlignment = horizontalAlignment,
             padding = padding,
@@ -612,7 +646,13 @@ object AdaptiveCardParser {
         val text = obj["text"]?.primitiveStringOrNull() ?: ""
         val style = ContainerStyle.fromString(obj["style"]?.primitiveStringOrNull())
         val icon = obj["icon"]?.primitiveStringOrNull()
-        return BadgeElement(text = text, style = style, icon = icon)
+        return BadgeElement(
+            text = text,
+            style = style,
+            icon = icon,
+            fontSizeSp = parseSpOrNull(obj["size"] ?: obj["fontSize"]),
+            border = obj["border"]?.primitiveBooleanOrNull() ?: true
+        )
     }
 
     private fun parseStatusDot(obj: JsonObject): StatusDotElement {
@@ -632,7 +672,11 @@ object AdaptiveCardParser {
                 facts.add(FactItem(title, value))
             }
         }
-        return FactSetElement(facts = facts)
+        return FactSetElement(
+            facts = facts,
+            fontSizeSp = parseSpOrNull(obj["fontSize"] ?: obj["size"]),
+            gapDp = parseDpOrNull(obj["gap"])
+        )
     }
 
     private fun parseDivider(obj: JsonObject): DividerElement {

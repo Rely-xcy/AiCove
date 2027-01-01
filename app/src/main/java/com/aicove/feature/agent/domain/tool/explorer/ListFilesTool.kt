@@ -7,9 +7,9 @@ import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileEntry
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

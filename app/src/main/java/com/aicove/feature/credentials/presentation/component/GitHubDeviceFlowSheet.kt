@@ -60,7 +60,7 @@ import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AdaptiveModalBottomSheet
 import com.aicove.feature.credentials.data.remote.GITHUB_APP_INSTALL_URL
 import com.aicove.feature.credentials.presentation.QuickLoginUiState
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.Check

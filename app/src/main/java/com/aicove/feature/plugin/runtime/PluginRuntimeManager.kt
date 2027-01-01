@@ -1,22 +1,22 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import com.aicove.core.net.GitHubMirrorLookup
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.LinuxContainerEngine
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicove.feature.execution.domain.ContainerSettings
 import com.aicove.feature.plugin.overlay.PluginOverlayException
 import com.aicove.feature.plugin.overlay.PluginOverlayManager
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.feature.execution.domain.ExecutionModeHolder
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
 import java.io.File
 import java.security.SecureRandom
 import java.util.Base64
@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -61,15 +62,16 @@ class PluginRuntimeManager @Inject constructor(
     private val pluginManager: PluginManager,
     private val installer: ContainerInstaller,
     private val engine: LinuxContainerEngine,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val homeResolver: PathHomeResolver,
     private val workspaceRepository: WorkspaceRepository,
     private val executionModeHolder: ExecutionModeHolder,
     private val eventBus: PluginEventBus,
     private val workflowEventBus: PluginWorkflowEventBus,
     private val overlayManager: PluginOverlayManager,
-    private val hostApiDispatcher: PluginHostApiDispatcher
-) {
+    private val hostApiDispatcher: PluginHostApiDispatcher,
+    private val githubMirror: GitHubMirrorLookup
+) : HookRuntimeInvoker {
 
     private class Entry(
         val pluginId: String,
@@ -102,7 +104,7 @@ class PluginRuntimeManager @Inject constructor(
                         timeoutMs = OVERLAY_MESSAGE_TIMEOUT_MS
                     )
                 }.onFailure {
-                    FileLogger.w(TAG, "overlay message failed: $pluginId", it)
+                    PluginLog.w(pluginId, "overlay message failed", it)
                 }
             }
         }
@@ -114,14 +116,15 @@ class PluginRuntimeManager @Inject constructor(
         }
     }
 
-    suspend fun invoke(
+    /** 默认参数继承自 [HookRuntimeInvoker]；省略 timeoutMs 的调用方沿用工具调用的 120 秒。 */
+    override suspend fun invoke(
         pluginId: String,
         version: String,
         runtime: PluginRuntime,
         handler: String,
         args: JsonObject,
-        method: String = "tool.invoke",
-        timeoutMs: Long = TOOL_TIMEOUT_MS
+        method: String,
+        timeoutMs: Long
     ): JsonElement {
         requireActive(pluginId)
         val entry = getOrCreate(pluginId, version, runtime)
@@ -131,6 +134,7 @@ class PluginRuntimeManager @Inject constructor(
             throw PluginProcessException("PLUGIN_INACTIVE", "[$pluginId] 插件已停用或卸载")
         }
         entry.lastUsed = System.currentTimeMillis()
+        PluginLog.d(pluginId) { "→ $method handler=$handler" }
         return try {
             entry.transport.request(
                 method = method,
@@ -175,14 +179,21 @@ class PluginRuntimeManager @Inject constructor(
             put("handler", handler)
             put("args", args)
         }
+        val startedAt = System.nanoTime()
+        PluginLog.d(pluginId) { "→ $method handler=$handler (binary)" }
         return try {
-            entry.transport.requestBinary(
+            val result = entry.transport.requestBinary(
                 method = method,
                 metaParams = metaParams,
                 payload = payload,
                 timeoutMs = timeoutMs
             )
+            PluginLog.d(pluginId) { "← $method 完成 (${PluginLog.elapsedMs(startedAt)}ms)" }
+            result
         } catch (e: PluginProcessException) {
+            if (e !is PluginIpcUnavailableException) {
+                PluginLog.w(pluginId, "← $method 失败: ${e.code} ${e.message}")
+            }
             if (e is PluginIpcUnavailableException) {
                 val fallbackArgs = if (payload.isEmpty() || args.containsKey("payloadBase64")) {
                     args
@@ -373,6 +384,7 @@ class PluginRuntimeManager @Inject constructor(
         }
         val profile = runtimeProfile()
         engine.notReadyHintFor(profile)?.let {
+            PluginLog.w(pluginId, "插件运行时容器未就绪: $it")
             throw PluginProcessException("PLUGIN_RUNTIME_UNAVAILABLE", it)
         }
         val dataDir = dataDirectory(pluginId)
@@ -393,6 +405,8 @@ class PluginRuntimeManager @Inject constructor(
                 put("AICODE_IPC_SOCKET", ipc.containerSockPath)
                 put("AICODE_IPC_TOKEN", ipc.token)
             }
+            // 偏好设置里的 GitHub 加速前缀；未配置（直连）时不下发，插件 SDK 的 githubUrl 据此改写。
+            githubMirror.mirror.first().trim().takeIf { it.isNotEmpty() }?.let { put(ENV_GITHUB_MIRROR, it) }
         }
         val transport = PluginProcessTransport(
             pluginId = pluginId,
@@ -456,7 +470,7 @@ class PluginRuntimeManager @Inject constructor(
             return
         }
         if (method != "plugin.event") {
-            FileLogger.d(TAG, "[$pluginId] 忽略插件通知: $method")
+            PluginLog.d(pluginId, "忽略插件通知: $method")
             return
         }
         eventBus.publish(pluginId, params)
@@ -526,9 +540,9 @@ class PluginRuntimeManager @Inject constructor(
         val sockName = sockNameBytes.joinToString("") { "%02x".format(it) } + ".sock"
         val hostSockFile = File(ipcDir, sockName)
         if (hostSockFile.absolutePath.toByteArray(Charsets.UTF_8).size > MAX_UNIX_SOCKET_PATH_BYTES) {
-            FileLogger.w(
-                TAG,
-                "[$pluginId] IPC socket 路径超过 $MAX_UNIX_SOCKET_PATH_BYTES 字节，回退 NDJSON: ${hostSockFile.absolutePath}"
+            PluginLog.w(
+                pluginId,
+                "IPC socket 路径超过 $MAX_UNIX_SOCKET_PATH_BYTES 字节，回退 NDJSON: ${hostSockFile.absolutePath}"
             )
             return null
         }
@@ -548,8 +562,7 @@ class PluginRuntimeManager @Inject constructor(
     )
 
     private companion object {
-        const val TAG = "PluginRuntime"
-        const val TOOL_TIMEOUT_MS = 120_000L
+        const val TOOL_TIMEOUT_MS = HookRuntimeInvoker.DEFAULT_TIMEOUT_MS
         const val IDLE_TIMEOUT_MS = 10 * 60_000L
         const val IDLE_CHECK_MS = 60_000L
         const val MAX_TERMINAL_TITLE_CHARS = 120
@@ -559,6 +572,7 @@ class PluginRuntimeManager @Inject constructor(
         const val BACKEND_INVOKE_METHOD = "backend.invoke"
         const val WORKFLOW_INVOKE_METHOD = "workflow.invoke"
         const val WORKFLOW_TIMEOUT_MS = 30 * 60_000L
+        const val ENV_GITHUB_MIRROR = "AICODE_GITHUB_MIRROR"
         const val IPC_DIR = "ipc"
         const val MAX_UNIX_SOCKET_PATH_BYTES = 100
         const val IPC_TOKEN_BYTES = 16

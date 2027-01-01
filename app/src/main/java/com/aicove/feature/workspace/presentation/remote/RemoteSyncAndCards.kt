@@ -53,9 +53,9 @@ import com.aicove.core.theme.Radius
 import com.aicove.core.ui.SwipeToDeleteRow
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.settingsLightMode
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.settingsLightMode
 import com.aicove.feature.workspace.domain.model.RemoteConnection
 import com.aicove.feature.workspace.domain.model.RemoteMount
 import com.aicove.feature.workspace.domain.model.RemoteProtocol

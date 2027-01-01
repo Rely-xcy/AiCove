@@ -1,18 +1,18 @@
 package com.aicove.feature.plugin.runtime
 
 import android.content.Context
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.tool.ToolRegistry
 import com.aicove.feature.plugin.data.PluginRecord
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginManifest
 import com.aicove.feature.plugin.domain.PluginRuntime
 import com.aicove.feature.plugin.domain.PluginStatus
 import com.aicove.feature.plugin.overlay.PluginOverlayManager
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk

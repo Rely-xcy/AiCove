@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.core.workspace.model.BrowserWorkspaceState
+import com.aicove.core.workspace.model.StaleBrowserWorkspaceException
+import com.aicove.core.workspace.model.WorkspaceRef
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

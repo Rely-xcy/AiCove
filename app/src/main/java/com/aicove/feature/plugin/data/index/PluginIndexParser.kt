@@ -1,6 +1,6 @@
 package com.aicove.feature.plugin.data.index
 
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginManifestParser
 import com.aicove.feature.plugin.domain.SemVer
 import kotlinx.serialization.decodeFromString

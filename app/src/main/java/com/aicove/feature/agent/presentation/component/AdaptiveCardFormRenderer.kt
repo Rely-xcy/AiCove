@@ -35,11 +35,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.compositionLocalOf
 import com.aicove.core.ui.AppSwitch
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.settings.domain.model.ActionSubmitElement
-import com.aicove.feature.settings.domain.model.InputListElement
-import com.aicove.feature.settings.domain.model.InputSelectElement
-import com.aicove.feature.settings.domain.model.InputTextElement
-import com.aicove.feature.settings.domain.model.InputToggleElement
+import com.aicove.feature.agent.domain.provider.model.ActionSubmitElement
+import com.aicove.feature.agent.domain.provider.model.InputListElement
+import com.aicove.feature.agent.domain.provider.model.InputSelectElement
+import com.aicove.feature.agent.domain.provider.model.InputTextElement
+import com.aicove.feature.agent.domain.provider.model.InputToggleElement
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Plus

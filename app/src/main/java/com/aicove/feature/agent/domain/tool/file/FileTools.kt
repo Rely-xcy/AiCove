@@ -14,7 +14,7 @@ import com.aicove.feature.agent.domain.tool.WorkspaceFileLock
 import com.aicove.feature.agent.domain.tool.staleFileMessage
 import com.aicove.core.util.FileLogger
 import com.aicove.core.util.LineDiff
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray

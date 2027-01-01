@@ -43,7 +43,7 @@ import com.aicove.feature.workspace.domain.UriPathResolver
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
+import com.aicove.feature.execution.domain.RemoteSshConnection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -66,12 +66,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
-import com.aicove.feature.settings.presentation.component.rememberSheetFlingFix
-import com.aicove.feature.agent.domain.container.SshLoginKey
+import com.aicove.core.ui.rememberSheetFlingFix
+import com.aicove.feature.execution.domain.SshLoginKey
 import com.aicove.feature.workspace.domain.model.RemoteConnection
 import com.aicove.feature.workspace.domain.model.RemoteMount
 import com.aicove.feature.workspace.domain.model.RemoteProtocol
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
+import com.aicove.feature.execution.domain.RemoteAuth
 import com.aicove.R
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
@@ -442,7 +442,7 @@ fun AddRemoteConnectionDialog(
 fun AddRemoteMountDialog(
     initialMount: RemoteMount? = null,
     connections: List<RemoteConnection>,
-    workspaces: List<com.aicove.feature.workspace.domain.model.Workspace>,
+    workspaces: List<com.aicove.core.workspace.model.Workspace>,
     mounts: List<RemoteMount> = emptyList(),
     onDismiss: () -> Unit,
     onAdd: (String, String, String, Boolean) -> Unit,

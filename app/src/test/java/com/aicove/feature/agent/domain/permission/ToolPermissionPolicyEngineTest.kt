@@ -2,14 +2,14 @@ package com.aicove.feature.agent.domain.permission
 
 import android.content.Context
 import com.aicove.R
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
+import com.aicove.feature.agent.domain.preferences.ToolSafetyPreferences
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
 import com.aicove.feature.agent.domain.model.AgentMode
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ToolCapability
-import com.aicove.feature.settings.data.repository.ToolSafetySettingsRepository
-import com.aicove.feature.workspace.domain.model.Workspace
+import com.aicove.core.workspace.model.Workspace
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -37,18 +37,19 @@ class ToolPermissionPolicyEngineTest {
 
     private fun appContext(): Context = mockk {
         every { getString(any()) } answers { "resource:${firstArg<Int>()}" }
-        // 带格式参数的文案（拦截原因回显命中规则 / 触发片段）：记录参数，返回资源 id 便于断言。
+        // 带格式参数的文案（拦截原因回显命中规则 / 触发片段）：记录参数并按位置回显，
+        // 便于断言最终渲染文本确实包含各格式参数（如提权提示 elevate: true）。
         every { getString(any(), *anyVararg()) } answers {
             formatArgs.clear()
             formatArgs += secondArg<Array<Any?>>().map { it.toString() }
-            "resource:${firstArg<Int>()}"
+            "resource:${firstArg<Int>()}(${formatArgs.joinToString(" | ")})"
         }
     }
 
     private fun engine(vararg rules: PermissionRule, safetyDisabled: Boolean = false): ToolPermissionPolicyEngine {
         val repo = mockk<PermissionRulesRepository>(relaxed = true)
         coEvery { repo.loadEffectiveForCurrentProject() } returns rules.toList()
-        val safety = mockk<ToolSafetySettingsRepository>(relaxed = true)
+        val safety = mockk<ToolSafetyPreferences>(relaxed = true)
         coEvery { safety.isSafetyInterceptionDisabled() } returns safetyDisabled
         return ToolPermissionPolicyEngine(repo, safety, appContext())
     }
@@ -96,6 +97,36 @@ class ToolPermissionPolicyEngineTest {
     }
 
     @Test
+    fun planMode_deniesTaskMutations() = runTest {
+        val e = engine()
+
+        listOf("create", "send", "stop", "del").forEach { action ->
+            val result = e.evaluate(
+                tool(ToolCapability.MODIFY_SESSION_STATE),
+                "task",
+                mapOf("action" to JsonPrimitive(action)),
+                AgentMode.PLAN
+            )
+            assertEquals("PLAN must deny task action $action", ToolPermissionPolicyEngine.Verdict.DENY, result.verdict)
+        }
+    }
+
+    @Test
+    fun planMode_allowsTaskReadOnlyActions() = runTest {
+        val e = engine()
+
+        listOf("read", "list").forEach { action ->
+            val result = e.evaluate(
+                tool(ToolCapability.MODIFY_SESSION_STATE),
+                "task",
+                mapOf("action" to JsonPrimitive(action)),
+                AgentMode.PLAN
+            )
+            assertEquals("PLAN should allow task action $action", ToolPermissionPolicyEngine.Verdict.ALLOW, result.verdict)
+        }
+    }
+
+    @Test
     fun planMode_allowsTerminalRead() = runTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.READ_WORKSPACE), "terminal", terminal("read"), AgentMode.PLAN)
@@ -124,7 +155,13 @@ class ToolPermissionPolicyEngineTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash("rm -rf /"), AgentMode.AUTO)
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason?.startsWith("安全防护：禁止执行高危删除操作（根目录删除）") == true)
+        // 灾难性删除的拦截原因按资源回显，并作为提权提示的格式参数传入
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_rm_root} | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_reason_rm_root}", "elevate: true"), formatArgs.takeLast(2))
     }
 
     @Test
@@ -328,7 +365,13 @@ class ToolPermissionPolicyEngineTest {
         val e = engine()
         val r = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash("rm -rf /"), AgentMode.BUILD)
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason?.contains("elevate") == true)
+        // 提权提示在资源文案里，断言渲染文本带上了 elevate 提示的格式参数
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_rm_root} | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_reason_rm_root}", "elevate: true"), formatArgs.takeLast(2))
     }
 
     @Test
@@ -362,6 +405,8 @@ class ToolPermissionPolicyEngineTest {
         assertTrue(denied("rm -rf /usr*"))
         assertTrue(denied("rm -rf /srv"))
         assertTrue(denied("rm -rf /mnt"))
+        assertTrue(denied("rm -rf /root/.aicode"))
+        assertTrue(denied("rm -rf /root/.aicode/tmp/.."))
     }
 
     @Test
@@ -369,6 +414,8 @@ class ToolPermissionPolicyEngineTest {
         assertTrue(!denied("rm -rf ~/workspace/build"))
         assertTrue(!denied("rm -rf ~/workspace/app/src"))
         assertTrue(!denied("rm -rf /tmp/build"))
+        assertTrue(!denied("rm -f /root/.aicode/tmp/check_imports.py"))
+        assertTrue(!denied("rm -rf ~/.aicode/tmp/scratch"))
     }
 
     @Test
@@ -460,7 +507,10 @@ class ToolPermissionPolicyEngineTest {
             "echo \"\$(date)\" > result.txt",
             "VER=\$(git rev-parse --short HEAD) && printf '%s\\n' \"\$VER\" > build/version.txt",
             "grep -rn 'rm -rf' \$(git ls-files)",
-            "grep -rn -- '-delete' \$(git ls-files)"
+            "grep -rn -- '-delete' \$(git ls-files)",
+            "cat > /tmp/arch_scan.py <<'EOF'",
+            "git show HEAD:app/build.gradle.kts > /tmp/arch_prev.kt",
+            "rm -f /root/.aicode/tmp/check_imports.py"
         ).forEach { cmd ->
             val autoVerdict = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash(cmd), AgentMode.AUTO).verdict
             assertEquals("AUTO 模式不应误拦截常见安全命令: $cmd", ToolPermissionPolicyEngine.Verdict.ALLOW, autoVerdict)
@@ -486,6 +536,7 @@ class ToolPermissionPolicyEngineTest {
             "echo \$(date) > \$OUTPUT_FILE",
             "find . -type f -name '*.tmp' -delete \$(git rev-parse --show-toplevel)",
             "rm -rf \$(echo /etc) >/dev/null",
+            "echo \$(date) > /tmp/../etc/passwd",
             "(rm -rf /etc)"
         ).forEach { cmd ->
             val autoVerdict = e.evaluate(tool(ToolCapability.EXECUTE_COMMANDS), "Bash", bash(cmd), AgentMode.AUTO).verdict
@@ -617,7 +668,10 @@ class ToolPermissionPolicyEngineTest {
         )
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertEquals("resource:${R.string.tool_command_rule_denied_detail}", r.denyReason)
+        assertEquals(
+            "resource:${R.string.tool_command_rule_denied_detail}(Bash(git push) | git push origin main)",
+            r.denyReason
+        )
         assertEquals(listOf("Bash(git push)", "git push origin main"), formatArgs)
     }
 
@@ -633,8 +687,21 @@ class ToolPermissionPolicyEngineTest {
         )
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.DENY, r.verdict)
-        assertTrue(r.denyReason!!.contains("触发构造：命令替换 \$(...)"))
-        assertTrue(r.denyReason!!.contains("elevate"))
+        // 拦截原因模板带上不可静态判定的破坏性原因（内层已嵌套构造资源），并提示可用提权参数重试
+        assertEquals(
+            "resource:${R.string.tool_elevation_deny_reason}" +
+                "(resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                "(resource:${R.string.tool_construct_command_substitution}) | elevate: true)",
+            r.denyReason
+        )
+        assertEquals(
+            listOf(
+                "resource:${R.string.tool_reason_unanalyzable_destructive}" +
+                    "(resource:${R.string.tool_construct_command_substitution})",
+                "elevate: true"
+            ),
+            formatArgs.takeLast(2)
+        )
     }
 
     /** 非 AUTO 下不可静态判定走弹窗：弹窗也要说明为什么不能「始终允许」。 */
@@ -650,8 +717,12 @@ class ToolPermissionPolicyEngineTest {
 
         assertEquals(ToolPermissionPolicyEngine.Verdict.ASK, r.verdict)
         assertTrue(r.rememberablePatterns.isEmpty())
-        assertEquals("resource:${R.string.tool_command_unanalyzable_reason}", r.rememberDisabledReason)
-        assertEquals(listOf("命令替换 \$(...)"), formatArgs)
+        assertEquals(
+            "resource:${R.string.tool_command_unanalyzable_reason}" +
+                "(resource:${R.string.tool_construct_command_substitution})",
+            r.rememberDisabledReason
+        )
+        assertEquals(listOf("resource:${R.string.tool_construct_command_substitution}"), formatArgs)
     }
 
     @Test

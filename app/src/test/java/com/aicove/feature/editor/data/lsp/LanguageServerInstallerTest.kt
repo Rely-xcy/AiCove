@@ -1,14 +1,15 @@
 package com.aicove.feature.editor.data.lsp
 
-import com.aicove.feature.agent.domain.container.CommandResult
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import android.content.Context
+import com.aicove.feature.execution.domain.CommandResult
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.LinuxContainerEngine
 import com.aicove.feature.plugin.runtime.PluginTerminalPoll
 import com.aicove.feature.plugin.runtime.PluginTerminalRunner
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
+import com.aicove.feature.execution.domain.ContainerSettings
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,11 +25,19 @@ import org.junit.Test
 
 class LanguageServerInstallerTest {
 
+    /** 文案资源替身：普通文案返回 "resource"，带参数的文案回显参数，便于断言退出码与输出尾行。 */
+    private fun appContext(): Context = mockk {
+        every { getString(any()) } returns "resource"
+        every { getString(any(), *anyVararg()) } answers {
+            "resource:" + secondArg<Array<Any?>>().joinToString(" ") { it.toString() }
+        }
+    }
+
     private fun installer(
         engine: LinuxContainerEngine,
         installed: Boolean = true,
         terminal: PluginTerminalRunner = mockk(relaxed = true),
-        settings: ContainerSettingsRepository = mockk(relaxed = true)
+        settings: ContainerSettings = mockk(relaxed = true)
     ): LanguageServerInstaller {
         val containerInstaller = mockk<ContainerInstaller>(relaxed = true)
         every { containerInstaller.isInstalledFor(any()) } returns installed
@@ -37,7 +46,8 @@ class LanguageServerInstallerTest {
             containerInstaller = containerInstaller,
             terminalRunner = terminal,
             containerSettingsRepository = settings,
-            executionModeHolder = ExecutionModeHolder()
+            executionModeHolder = ExecutionModeHolder(),
+            appContext = appContext()
         )
     }
 
@@ -72,7 +82,7 @@ class LanguageServerInstallerTest {
         )
 
         assertFalse(result.success)
-        assertTrue(result.message.orEmpty().contains("退出码 127"))
+        assertTrue(result.message.orEmpty().contains("resource:127"))
         assertTrue(result.message.orEmpty().contains("line-2"))
     }
 
@@ -94,7 +104,7 @@ class LanguageServerInstallerTest {
         coEvery { terminal.poll(any(), any(), any()) } returns
             PluginTerminalPoll(output = "", offset = 0, state = "finished", exitCode = 0, truncated = false)
         coEvery { terminal.close(any(), any()) } returns true
-        val settings = mockk<ContainerSettingsRepository>()
+        val settings = mockk<ContainerSettings>()
         coEvery { settings.resolveRuntimeProfile(false) } returns ContainerProfile.BUILTIN_ALPINE
 
         val installer = installer(

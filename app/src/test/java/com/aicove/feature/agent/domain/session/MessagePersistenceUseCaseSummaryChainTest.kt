@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.aicove.feature.agent.data.local.database.AgentDatabase
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicove.feature.agent.data.repository.RoomMessageRepository
 import com.aicove.feature.agent.domain.model.AgentMessage
 import com.aicove.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicove.feature.agent.domain.model.id
@@ -36,7 +37,7 @@ class MessagePersistenceUseCaseSummaryChainTest {
             ApplicationProvider.getApplicationContext(),
             AgentDatabase::class.java
         ).allowMainThreadQueries().build()
-        useCase = MessagePersistenceUseCase(db.agentMessageDao(), db, PluginObservationEvents { null })
+        useCase = MessagePersistenceUseCase(RoomMessageRepository(db.agentMessageDao(), db), PluginObservationEvents { null })
     }
 
     @After

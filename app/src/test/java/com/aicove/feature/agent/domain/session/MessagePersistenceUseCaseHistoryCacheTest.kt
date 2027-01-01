@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aicove.feature.agent.data.local.database.AgentDatabase
 import com.aicove.feature.agent.data.local.dao.AgentMessageDao
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
+import com.aicove.feature.agent.data.repository.RoomMessageRepository
 import com.aicove.feature.plugin.runtime.PluginObservationEvents
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -36,7 +37,7 @@ class MessagePersistenceUseCaseHistoryCacheTest {
             AgentDatabase::class.java
         ).allowMainThreadQueries().build()
         dao = db.agentMessageDao()
-        useCase = MessagePersistenceUseCase(dao, db, PluginObservationEvents { null })
+        useCase = MessagePersistenceUseCase(RoomMessageRepository(dao, db), PluginObservationEvents { null })
     }
 
     @After

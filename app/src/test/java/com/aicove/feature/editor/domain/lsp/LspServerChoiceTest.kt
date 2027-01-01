@@ -1,7 +1,7 @@
 package com.aicove.feature.editor.domain.lsp
 
 import com.aicove.feature.editor.data.lsp.LspServerChoice
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.core.workspace.model.WorkspaceRef
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

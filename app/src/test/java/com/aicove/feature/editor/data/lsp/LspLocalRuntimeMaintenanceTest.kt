@@ -1,9 +1,9 @@
 package com.aicove.feature.editor.data.lsp
 
 import android.content.Context
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.LinuxContainerEngine
 import com.aicove.feature.editor.domain.lsp.LspServerSpec
 import io.mockk.every
 import io.mockk.mockk

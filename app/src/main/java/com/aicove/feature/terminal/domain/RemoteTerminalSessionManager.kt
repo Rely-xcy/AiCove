@@ -4,15 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.tool.explorer.shellQuote
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
+import com.aicove.core.util.shellQuote
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.core.workspace.model.WorkspaceRef
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +38,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.execution.domain.RunState
+import com.aicove.feature.execution.domain.TAIL_LINES
+import com.aicove.feature.execution.domain.takeTailLines
+import com.aicove.feature.execution.domain.TabFinishedEvent
+import com.aicove.feature.execution.domain.TabInfo
+import com.aicove.feature.execution.domain.TerminalTabStatus
 
 private const val TAG = "RemoteTerminalSessionManager"
 private const val TRANSCRIPT_ROWS = 2000

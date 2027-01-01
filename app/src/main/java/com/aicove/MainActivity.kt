@@ -57,13 +57,13 @@ import com.aicove.feature.editor.presentation.EditorEditSessionRegistry
 import com.aicove.feature.plugin.presentation.PluginWebViewCache
 import com.aicove.feature.plugin.presentation.PluginOverlayController
 import com.aicove.feature.settings.data.repository.KeepaliveSettingsRepository
-import com.aicove.feature.settings.data.repository.AppThemeMode
 import com.aicove.feature.settings.data.repository.AppearanceConfiguration
 import com.aicove.feature.settings.data.repository.ScreenOnSettingsRepository
 import com.aicove.feature.settings.data.repository.ThemePackRepository
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import com.aicove.feature.settings.presentation.component.decodeBackgroundBitmap
 import com.aicove.feature.starprompt.domain.StarPromptCoordinator
-import com.aicove.feature.terminal.domain.TerminalKeepaliveService
+import com.aicove.feature.terminal.service.TerminalKeepaliveService
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,10 +98,10 @@ class MainActivity : ComponentActivity() {
 
     /** App 回到前台时，远程模式下若 SSH 断了触发重连。 */
     @Inject
-    lateinit var remoteSshConnection: com.aicove.feature.agent.domain.container.RemoteSshConnection
+    lateinit var remoteSshConnection: com.aicove.feature.execution.domain.RemoteSshConnection
 
     @Inject
-    lateinit var executionModeHolder: com.aicove.feature.settings.data.repository.ExecutionModeHolder
+    lateinit var executionModeHolder: com.aicove.feature.execution.domain.ExecutionModeHolder
 
     /** 三端（UI/AI Bash/交互终端）git 缺凭据统一弹窗桥：在 AIEditorApp 启动后监听 helper 的文件 IPC 请求。 */
     @Inject
@@ -250,9 +250,9 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             dark = dark,
                             widthDp = widthDp,
-                            icons = if (sameIcons && previous != null) previous.icons
+                            icons = if (sameIcons) previous.icons
                             else themePacks.startupIconSet(settings.selection, dark, widthDp),
-                            background = if (sameBackground && previous != null) previous.background
+                            background = if (sameBackground) previous.background
                             else themePacks.startupBackground(settings)
                         )
                     }
@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 远程模式回到前台时，若 SSH 断了立即触发重连，不等 supervisor 轮询
         val backend = executionModeHolder.currentBackend()
-        if (backend.id == com.aicove.feature.agent.domain.container.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID &&
+        if (backend.id == com.aicove.feature.execution.domain.ExecutionBackendRegistry.BUILTIN_REMOTE_SSH_ID &&
             backend.capabilities.isRemoteEnvironment
         ) {
             lifecycleScope.launch {

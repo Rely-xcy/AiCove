@@ -1,6 +1,6 @@
 package com.aicove.di
 
-import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerInstaller
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,7 +72,7 @@ import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
 import com.aicove.core.ui.FloatingTabBar
 import com.aicove.core.ui.FloatingTabItem
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.core.ui.settingsPageBackground
 import com.aicove.feature.git.domain.model.GitStatus
 import com.aicove.feature.git.domain.model.GitTab
 import com.aicove.feature.git.presentation.GitViewModel
@@ -99,7 +100,9 @@ fun GitScreen(
     onOpenFile: ((String) -> Unit)? = null,
     embedded: Boolean = false
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state = viewModel.state.collectAsStateWithLifecycle().value
+    val repoError = state.repoError
+    val status = state.status
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
@@ -113,9 +116,9 @@ fun GitScreen(
         }
     }
 
-    var showCommitDialog by remember { mutableStateOf(false) }
-    var showPullConfirm by remember { mutableStateOf(false) }
-    var showMasterRenameConfirm by remember { mutableStateOf(false) }
+    var showCommitDialog by remember(state.currentRepo, repoError, state.loading) { mutableStateOf(false) }
+    var showPullConfirm by remember(state.currentRepo, repoError, state.loading) { mutableStateOf(false) }
+    var showMasterRenameConfirm by remember(state.currentRepo, repoError, state.loading) { mutableStateOf(false) }
 
     // 三个 tab 的滚动状态统一提升到页面层，聚合出「是否正在滚动」用于底部 tab 栏滚动弱化。
     val statusListState = rememberLazyListState()
@@ -153,7 +156,7 @@ fun GitScreen(
                         val currentRepo = state.currentRepo
                         if (currentRepo != null) {
                             Row(
-                                modifier = Modifier.clickable { viewModel.showRepoPicker() },
+                                modifier = Modifier.clickable(enabled = state.idle) { viewModel.showRepoPicker() },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -191,7 +194,7 @@ fun GitScreen(
                     IconButton(onClick = onNavigateToCredentials) {
                         Icon(FeatherIcons.Key, contentDescription = stringResource(R.string.git_credentials_and_identity))
                     }
-                    IconButton(onClick = { viewModel.refresh() }, enabled = !state.busy) {
+                    IconButton(onClick = { viewModel.refresh() }, enabled = state.idle) {
                         Icon(FeatherIcons.RefreshCw, contentDescription = stringResource(R.string.git_refresh))
                     }
                 }
@@ -205,19 +208,25 @@ fun GitScreen(
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
+                repoError != null -> GitLoadErrorState(
+                    error = repoError,
+                    onRetry = viewModel::refresh,
+                    onPickExisting = viewModel::showRepoPicker
+                )
                 state.notARepo -> NotARepoState(
                     busy = state.busy,
                     onInit = viewModel::initRepo,
                     onClone = viewModel::cloneRepo,
                     onPickExisting = viewModel::showRepoPicker
                 )
-                else -> HorizontalPager(
+                status != null -> HorizontalPager(
                     state = pagerState,
+                    key = { page -> "${state.currentRepo}:$page" },
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     when (GitTab.entries[page]) {
                         GitTab.STATUS -> StatusTab(
-                            status = state.status,
+                            status = status,
                             busy = state.busy,
                             hasRemote = state.hasRemote,
                             hasIdentity = state.hasIdentity,
@@ -232,7 +241,7 @@ fun GitScreen(
                             onUnstageAll = viewModel::unstageAll,
                             onCommit = { showCommitDialog = true },
                             onPull = {
-                                if (state.status?.hasChanges == true) showPullConfirm = true else viewModel.pull()
+                                if (status.hasChanges) showPullConfirm = true else viewModel.pull()
                             },
                             onPush = { viewModel.push(onPromptRenameMaster = { showMasterRenameConfirm = true }) },
                             onFileDiff = viewModel::loadWorktreeDiff,
@@ -291,12 +300,13 @@ fun GitScreen(
                         )
                     }
                 }
+                else -> Unit
             }
         }
 
         // 底部渐变蒙版 + 悬浮 tab 组：内容可滚动到屏幕底部穿过 tab 栏，被渐变遮罩（同主页输入框）。
         // 仅仓库态显示：加载中/非仓库态时 HorizontalPager 未组合，点击 tab 无内容可切换。
-        if (!state.loading && !state.notARepo) {
+        if (!state.loading && status != null && repoError == null) {
             FloatingTabBar(
                 pagerState = pagerState,
                 items = listOf(
@@ -405,22 +415,6 @@ internal fun StatusMetric(label: String, count: Int, color: Color, modifier: Mod
     }
 }
 
-@Composable
-internal fun SectionHeader(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, top = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.semanticColors.subtleText,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
 /**
  * 状态码 → 配色（容器色 + 前景色）。
  *
@@ -467,6 +461,41 @@ internal fun StatusChip(text: String) {
 internal fun EmptyState(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 仓库读取失败态：保留真实错误，并允许重试或切换到其他仓库。 */
+@Composable
+private fun GitLoadErrorState(
+    error: String,
+    onRetry: () -> Unit,
+    onPickExisting: () -> Unit
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(Spacing.lg)
+        ) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(onClick = onRetry) {
+                    Text(stringResource(R.string.common_retry))
+                }
+                OutlinedButton(onClick = onPickExisting) {
+                    Icon(FeatherIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(stringResource(R.string.git_pick_existing_repo))
+                }
+            }
+        }
     }
 }
 
@@ -570,8 +599,8 @@ private fun RepoPickerSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val entries = remember(workspaceRoot, subdirs) {
-        (if (workspaceRoot.isNotBlank()) listOf(workspaceRoot) else emptyList()) + subdirs
+    val entries = remember(workspaceRoot, subdirs, repos) {
+        (listOf(workspaceRoot) + subdirs + repos).filter { it.isNotBlank() }.distinct()
     }
     AdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,

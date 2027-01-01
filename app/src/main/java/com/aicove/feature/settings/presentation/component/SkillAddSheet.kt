@@ -21,6 +21,9 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Archive
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.FileText
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsRow
 
 /**
  * 「添加技能」底部弹层：顶部选作用域（全局 / 当前项目），下方三种添加方式——

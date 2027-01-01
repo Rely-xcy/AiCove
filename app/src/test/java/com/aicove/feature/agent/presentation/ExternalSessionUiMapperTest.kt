@@ -1,8 +1,9 @@
 package com.aicove.feature.agent.presentation
 
-import com.aicove.feature.plugin.domain.session.ExternalAttachmentContext
-import com.aicove.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicove.feature.plugin.domain.session.ExternalSessionMessage
+import com.aicove.feature.agent.domain.session.external.ExternalAttachmentContext
+import com.aicove.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicove.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicove.feature.agent.domain.session.external.ExternalSessionUsage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -77,5 +78,22 @@ class ExternalSessionUiMapperTest {
         assertEquals("token", attachment.externalSelectionToken)
         assertTrue(attachment.hasExternalSource)
         assertNull(attachment.localPath.takeIf { it.isNotBlank() })
+    }
+
+    @Test
+    fun assistantMessageCarriesUsageIntoUiMessage() {
+        val message = ExternalSessionMessage(
+            id = "m2",
+            role = "assistant",
+            blocks = listOf(ExternalMessageBlock.Text("done")),
+            timestamp = 1L,
+            usage = ExternalSessionUsage(inputTokens = 9124, outputTokens = 2, cachedInputTokens = 8192)
+        )
+
+        val result = ExternalSessionUiMapper.toUiMessages(message).single()
+
+        assertEquals(9124, result.inputTokens)
+        assertEquals(2, result.outputTokens)
+        assertEquals(8192, result.cachedInputTokens)
     }
 }

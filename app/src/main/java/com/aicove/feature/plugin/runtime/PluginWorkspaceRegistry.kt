@@ -1,6 +1,6 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.workspace.domain.model.Workspace
+import com.aicove.core.workspace.model.Workspace
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow

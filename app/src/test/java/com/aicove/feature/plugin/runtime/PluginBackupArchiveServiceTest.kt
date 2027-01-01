@@ -7,14 +7,14 @@ import com.aicove.feature.plugin.domain.InstalledPlugin
 import com.aicove.feature.plugin.domain.PluginBackupDefinition
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginHook
-import com.aicove.feature.plugin.domain.PluginHookEvents
+import com.aicove.feature.plugin.domain.HookEventSpec
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginManifest
 import com.aicove.feature.plugin.domain.PluginRuntime
 import com.aicove.feature.plugin.domain.PluginStatus
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileReadTooLargeException
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileReadTooLargeException
+import com.aicove.feature.execution.domain.PathHomeResolver
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -62,14 +62,14 @@ class PluginBackupArchiveServiceTest {
         PluginHook(
             pluginId = PLUGIN_ID,
             localId = "export",
-            event = PluginHookEvents.BACKUP_EXPORT_BEFORE,
+            event = HookEventSpec.BACKUP_EXPORT_BEFORE.event,
             handler = "hooks.onExportBefore",
             runtime = runtimeRef
         ),
         PluginHook(
             pluginId = PLUGIN_ID,
             localId = "import",
-            event = PluginHookEvents.BACKUP_IMPORT_FINISHED,
+            event = HookEventSpec.BACKUP_IMPORT_FINISHED.event,
             handler = "hooks.onImport",
             runtime = runtimeRef
         )

@@ -64,8 +64,8 @@ import com.aicove.feature.editor.domain.model.EditorShortcutActionKind
 import com.aicove.feature.editor.domain.model.EditorShortcutBarConfig
 import com.aicove.feature.editor.domain.model.EditorShortcutBarGroup
 import com.aicove.feature.editor.domain.model.EditorShortcutBarItem
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.settingsPageBackground
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.settingsPageBackground
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Menu

@@ -1,7 +1,7 @@
 package com.aicove.feature.workspace.domain.remote.agent
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 

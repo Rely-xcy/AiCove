@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.presentation.component
 
-import com.aicove.feature.agent.presentation.AgentUIMessage
-import com.aicove.feature.agent.presentation.MessageRole
+import com.aicove.feature.agent.domain.model.AgentUIMessage
+import com.aicove.feature.agent.domain.model.MessageRole
 import com.aicove.feature.agent.presentation.hasVisibleContent
 
 /**
@@ -51,7 +51,7 @@ private const val TURN_HEADER_CONTENT_TYPE = "turn-header"
 /** 助手思考独立过程项的 contentType。 */
 internal const val REASONING_CONTENT_TYPE = "reasoning"
 
-/** 轮首用户消息 id → 整轮折叠的持久化 key（与 ViewModel.turnExpansionOverrides 同口径）。 */
+/** 轮首用户消息 id → 整轮折叠的持久化 key（与 ChatExpansionState.turnExpansionOverrides 同口径）。 */
 internal fun turnKeyOf(firstMessageId: String): String = "turn:$firstMessageId"
 
 /**
@@ -303,7 +303,7 @@ internal fun splitChatTurns(messages: List<AgentUIMessage>): Pair<List<AgentUIMe
     var user: AgentUIMessage? = null
     var body: MutableList<AgentUIMessage>? = null
     for (message in messages) {
-        if (message.role == MessageRole.USER && !message.isBackgroundNotification && !message.isCompactionMarker) {
+        if (message.role == MessageRole.USER && !message.isBackgroundNotification && !message.isSkillLoadedHint && !message.isCompactionMarker) {
             user?.let { turns += ChatTurn(turnKeyOf(it.id), it, body?.toList().orEmpty()) }
             user = message
             body = ArrayList()
@@ -330,7 +330,7 @@ private fun AgentUIMessage.isPersistentInTurn(): Boolean =
  * 轮「结果」或轮末耗时锚点——压缩摘要是 ASSISTANT 角色，不排除会顶掉真正的回复正文。
  */
 private fun AgentUIMessage.isSystemCardInTurn(): Boolean =
-    isCompactionMarker || isContextSummary || isCompactionFailure || isBackgroundNotification
+    isCompactionMarker || isContextSummary || isCompactionFailure || isBackgroundNotification || isSkillLoadedHint
 
 /** 能否作为一轮的「结果」：最后一条有可见正文的普通助手消息（系统卡片不算，见 [isSystemCardInTurn]）。 */
 internal fun AgentUIMessage.isResultCandidate(): Boolean =

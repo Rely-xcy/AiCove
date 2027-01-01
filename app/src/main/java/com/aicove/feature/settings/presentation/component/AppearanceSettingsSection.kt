@@ -31,10 +31,14 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.isDynamicColorSupported
 import com.aicove.core.ui.AppSwitch
 import com.aicove.core.ui.ContentWidth
-import com.aicove.feature.settings.data.repository.AppThemeMode
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Package
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
 
 @Composable
 internal fun AppearanceSettingsSection(

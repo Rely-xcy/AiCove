@@ -49,6 +49,9 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Book
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Trash2
+import com.aicove.core.ui.CollapsibleGroupHeader
+import com.aicove.core.ui.LazyGroupItem
+import com.aicove.core.ui.SettingsGroup
 
 /**
  * 技能二级页：与「工具授权」一致的折叠分组列表——「当前项目 / 全局」两组各自可折叠，

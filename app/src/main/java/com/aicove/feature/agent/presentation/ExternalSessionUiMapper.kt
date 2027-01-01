@@ -1,12 +1,18 @@
 package com.aicove.feature.agent.presentation
 
+import android.content.Context
+import com.aicove.R
+import com.aicove.feature.agent.domain.model.AgentAttachment
 import com.aicove.feature.agent.domain.model.AgentMessage
+import com.aicove.feature.agent.domain.model.AgentUIMessage
 import com.aicove.feature.agent.domain.model.ChatSession
+import com.aicove.feature.agent.domain.model.ReasoningEffort
+import com.aicove.feature.agent.domain.model.MessageRole
 import com.aicove.feature.agent.domain.tool.ToolCall
-import com.aicove.feature.plugin.domain.session.ExternalAttachmentContext
-import com.aicove.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicove.feature.plugin.domain.session.ExternalSessionMessage
-import com.aicove.feature.plugin.domain.session.ExternalSessionSummary
+import com.aicove.feature.agent.domain.session.external.ExternalAttachmentContext
+import com.aicove.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicove.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicove.feature.agent.domain.session.external.ExternalSessionSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -17,9 +23,23 @@ object ExternalSessionUiMapper {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private fun defaultAttachmentFallback(name: String): String =
+        if (name.isBlank()) "[附件]" else "[附件：$name]"
+
+    /** 本地化版附件占位文案，供持有 [Context] 的调用方使用。 */
+    fun attachmentFallback(context: Context): (String) -> String = { name ->
+        if (name.isBlank()) context.getString(R.string.chat_external_attachment)
+        else context.getString(R.string.chat_external_attachment_named, name)
+    }
+
+    /**
+     * @param attachmentFallback 附件无法映射为可打开的附件时写进正文的占位文案；入参为附件名（可能为空）。
+     * UI 调用方传 [attachmentFallback]（按当前语言取资源），默认值保持旧的中文占位。
+     */
     fun toUiMessages(
         message: ExternalSessionMessage,
-        attachmentContext: ExternalAttachmentContext? = null
+        attachmentContext: ExternalAttachmentContext? = null,
+        attachmentFallback: (String) -> String = ::defaultAttachmentFallback
     ): List<AgentUIMessage> {
         val mappedAttachments = mutableListOf<AgentAttachment>()
         val text = buildString {
@@ -36,9 +56,7 @@ object ExternalSessionUiMapper {
                             mappedAttachments += attachment
                         } else {
                             if (isNotEmpty()) append('\n')
-                            append("[附件")
-                            if (block.name.isNotBlank()) append("：").append(block.name)
-                            append("]")
+                            append(attachmentFallback(block.name))
                         }
                     }
                     is ExternalMessageBlock.Reasoning, is ExternalMessageBlock.Tool -> Unit
@@ -66,7 +84,10 @@ object ExternalSessionUiMapper {
                 content = text,
                 timestamp = timestamp,
                 reasoning = reasoning,
-                attachments = mappedAttachments
+                attachments = mappedAttachments,
+                inputTokens = message.usage?.inputTokens ?: 0,
+                outputTokens = message.usage?.outputTokens ?: 0,
+                cachedInputTokens = message.usage?.cachedInputTokens ?: 0
             )
         }
         message.blocks.filterIsInstance<ExternalMessageBlock.Tool>().forEachIndexed { index, tool ->
@@ -85,8 +106,9 @@ object ExternalSessionUiMapper {
 
     fun toUiMessages(
         messages: List<ExternalSessionMessage>,
-        attachmentContext: ExternalAttachmentContext? = null
-    ): List<AgentUIMessage> = messages.flatMap { toUiMessages(it, attachmentContext) }
+        attachmentContext: ExternalAttachmentContext? = null,
+        attachmentFallback: (String) -> String = ::defaultAttachmentFallback
+    ): List<AgentUIMessage> = messages.flatMap { toUiMessages(it, attachmentContext, attachmentFallback) }
 
     private fun ExternalMessageBlock.Attachment.toAgentAttachment(
         messageId: String,
@@ -168,7 +190,11 @@ object ExternalSessionUiMapper {
         providerId = session.providerId,
         model = session.model,
         isPinned = session.isPinned,
-        workflowId = session.workflowId
+        workflowId = session.workflowId,
+        reasoningEffort = session.reasoningEffort
+            ?.takeIf { it.isNotBlank() }
+            ?.let { value -> ReasoningEffort.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } }
+            ?: ReasoningEffort.MEDIUM
     )
 
     private fun parseJsonObjectOrEmpty(raw: String): JsonObject {

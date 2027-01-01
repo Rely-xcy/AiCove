@@ -1,6 +1,6 @@
 package com.aicove.feature.settings.data.repository
 
-import com.aicove.feature.settings.domain.model.ProviderKey
+import com.aicove.feature.agent.domain.provider.model.ProviderKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

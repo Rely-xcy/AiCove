@@ -1,10 +1,10 @@
 package com.aicove.feature.agent.domain.subagent
 
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.execution.domain.ContainerInstaller
 import com.aicove.feature.agent.domain.model.AgentMode
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.ProjectAicodeRoot
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.ProjectAicodeRoot
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk

@@ -1,18 +1,23 @@
 package com.aicove.feature.workspace.domain
 
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
 import java.io.File
 import java.io.InputStream
 import java.nio.charset.Charset
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.AgentConfigSnapshot
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 
 /**
  * [FileAccessProvider] 的委托层：每次方法调用时按 [ExecutionBackendRegistry.currentBackend]
- * 动态转发到当前激活执行后端的 [com.aicove.feature.agent.domain.container.ExecutionBackend.fileAccess]。
+ * 动态转发到当前激活执行后端的 [com.aicove.feature.execution.domain.ExecutionBackend.fileAccess]。
  *
  * 文件树添加的本机文件夹（[WorkspacePathMapper.LOCAL_FS_ROOT] 下的虚拟路径）在任何执行后端下
  * 都走本地实现 [localFileAccess]：它们就是当前设备上的目录，与远程或插件后端无关。
@@ -22,24 +27,28 @@ class DelegatingFileAccess private constructor(
     private val executionBackendRegistry: ExecutionBackendRegistry?,
     private val modeHolder: ExecutionModeHolder?,
     private val localFileAccess: LocalFileAccess,
-    private val remoteSftpFileAccess: RemoteSftpFileAccess
+    private val remoteSftpFileAccess: RemoteSftpFileAccess,
+    private val safFileAccess: SafFileAccess?
 ) : FileAccessProvider {
 
     @Inject
     constructor(
         executionBackendRegistry: ExecutionBackendRegistry,
         localFileAccess: LocalFileAccess,
-        remoteSftpFileAccess: RemoteSftpFileAccess
-    ) : this(executionBackendRegistry, null, localFileAccess, remoteSftpFileAccess)
+        remoteSftpFileAccess: RemoteSftpFileAccess,
+        safFileAccess: SafFileAccess
+    ) : this(executionBackendRegistry, null, localFileAccess, remoteSftpFileAccess, safFileAccess)
 
     /** 兼容旧单测构造。 */
     constructor(
         modeHolder: ExecutionModeHolder,
         localFileAccess: LocalFileAccess,
         remoteSftpFileAccess: RemoteSftpFileAccess
-    ) : this(null, modeHolder, localFileAccess, remoteSftpFileAccess)
+    ) : this(null, modeHolder, localFileAccess, remoteSftpFileAccess, null)
 
     private fun delegate(path: String): FileAccessProvider {
+        // SAF 挂载目录（/.aicode-saf/...）是系统授权的文档树，不依赖当前执行后端
+        if (SafMounts.isSafPath(path)) return safFileAccess ?: localFileAccess
         val binding = BackendExecutionContext.binding()
         if (binding != null && executionBackendRegistry != null) {
             binding.checkActive(executionBackendRegistry)

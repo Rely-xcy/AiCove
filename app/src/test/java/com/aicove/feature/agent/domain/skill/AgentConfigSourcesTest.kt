@@ -1,9 +1,9 @@
 package com.aicove.feature.agent.domain.skill
 
 import com.aicove.feature.agent.domain.subagent.GlobalDirectoryAgentSource
-import com.aicove.feature.workspace.domain.AgentConfigKind
-import com.aicove.feature.workspace.domain.AgentConfigSnapshot
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.AgentConfigSnapshot
+import com.aicove.core.workspace.FileAccessProvider
 import com.aicove.testutil.TestFileAccessProvider
 import java.io.File
 import java.io.IOException

@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +67,10 @@ import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.material3.DropdownMenu
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
 
 @Composable
 internal fun ThemePackSettingsSection(

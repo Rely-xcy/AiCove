@@ -12,24 +12,23 @@ import com.aicove.feature.agent.data.local.dao.LlmCallRecordDao
 import com.aicove.feature.agent.data.local.dao.TodoItemDao
 import com.aicove.feature.backup.data.local.dao.BackupTargetDao
 import com.aicove.feature.settings.data.local.dao.AIProviderDao
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
 import com.aicove.feature.agent.data.local.database.AgentDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aicove.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicove.feature.agent.data.remote.gemini.GeminiApi
 import com.aicove.feature.agent.data.remote.openai.ChatCompletionRequestConverterFactory
 import com.aicove.feature.agent.data.remote.openai.OpenAIApi
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.DelegatingCommandEngine
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.RemoteSshEngine
-import com.aicove.feature.agent.domain.container.SharedPrefsSshHostKeyStore
-import com.aicove.feature.agent.domain.container.SharedPrefsSshLoginKeyStore
-import com.aicove.feature.agent.domain.container.SshHostKeyStore
-import com.aicove.feature.agent.domain.container.SshLoginKeyStore
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.execution.domain.DelegatingCommandEngine
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.LinuxContainerEngine
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.RemoteSshEngine
+import com.aicove.feature.execution.domain.SharedPrefsSshHostKeyStore
+import com.aicove.feature.execution.domain.SharedPrefsSshLoginKeyStore
+import com.aicove.feature.execution.domain.SshHostKeyStore
+import com.aicove.feature.execution.domain.SshLoginKeyStore
 import com.aicove.feature.agent.domain.tool.file.ReadFileTool
 import com.aicove.feature.agent.domain.tool.file.SendFileTool
 import com.aicove.feature.agent.domain.tool.file.GenerateImageTool
@@ -48,20 +47,15 @@ import com.aicove.feature.agent.domain.tool.subagent.TaskTool
 import com.aicove.feature.agent.domain.tool.subagent.MessageParentTool
 import com.aicove.feature.agent.domain.subagent.SubAgentEventBus
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
-import com.aicove.feature.agent.domain.provider.ProviderInstanceFactory
 import com.aicove.feature.agent.domain.workflow.AgentWorkflow
 import com.aicove.feature.agent.domain.workflow.CompactedHistoryArchive
 import com.aicove.feature.agent.domain.workflow.FileCompactedHistoryArchive
-import com.aicove.feature.agent.domain.tool.ToolPermissionManager
-import com.aicove.feature.agent.domain.permission.ToolPermissionPolicyEngine
 import com.aicove.feature.agent.domain.tool.ToolRegistry
-import com.aicove.feature.agent.domain.tool.ToolOutputStore
-import com.aicove.feature.settings.data.remote.ModelMetadataService
 import com.aicove.feature.terminal.domain.DelegatingTerminalSessionProvider
 import com.aicove.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicove.feature.terminal.domain.TerminalSessionManager
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.core.workspace.FileAccessProvider
 import com.aicove.feature.workspace.domain.DelegatingFileAccess
 import com.aicove.feature.workspace.domain.LocalFileAccess
 import com.aicove.feature.workspace.domain.RemoteSftpFileAccess
@@ -87,27 +81,26 @@ import javax.inject.Singleton
 
 import com.aicove.core.db.MigrationLoader
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.checkpoint.CheckpointManager
 import com.aicove.feature.agent.domain.notification.AgentEventInjector
 import com.aicove.feature.agent.domain.notification.AgentNotificationCenter
 import com.aicove.feature.agent.domain.notification.DefaultAgentEventInjector
 import com.aicove.feature.agent.domain.session.MessagePersistenceUseCase
-import com.aicove.feature.agent.domain.session.SessionUseCase
 import com.aicove.feature.agent.domain.tool.mcp.ManageMcpTool
 import com.aicove.feature.agent.domain.tool.memory.MemoryTool
-import com.aicove.feature.agent.domain.tool.mode.PlanApprovalManager
 import com.aicove.feature.agent.domain.tool.mode.PlanModeTool
 import com.aicove.feature.agent.domain.tool.goal.GoalStatusTool
 import com.aicove.feature.agent.domain.tool.search.WebFetchTool
 import com.aicove.feature.agent.domain.tool.search.WebSearchTool
 import com.aicove.feature.agent.domain.tool.browser.BrowserTool
-import com.aicove.feature.agent.domain.workflow.ContextCompactor
+import com.aicove.feature.agent.domain.workflow.AgentModeTransitions
+import com.aicove.feature.agent.domain.workflow.LlmCallRecorder
+import com.aicove.feature.agent.domain.workflow.LlmRequestPipeline
+import com.aicove.feature.agent.domain.workflow.RunCompactor
 import com.aicove.feature.agent.domain.workflow.StatefulAgentWorkflow
-import com.aicove.feature.settings.data.repository.CompactionModelSettingsRepository
-import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicove.feature.settings.data.repository.TitleModelSettingsRepository
+import com.aicove.feature.agent.domain.workflow.ToolCallPipeline
+import com.aicove.feature.agent.domain.workflow.WorkflowModelResolver
 import com.aicove.feature.workspace.data.local.dao.RemoteConnectionDao
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -451,54 +444,28 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideAgentWorkflow(
-        toolRegistry: ToolRegistry,
-        aiProviderRepository: AIProviderRepository,
-        providerInstanceFactory: ProviderInstanceFactory,
         promptProvider: SystemPromptProvider,
-        permissionManager: ToolPermissionManager,
-        policyEngine: ToolPermissionPolicyEngine,
-        contextCompactor: ContextCompactor,
-        planApprovalManager: PlanApprovalManager,
-        toolOutputStore: ToolOutputStore,
-        modelMetadataService: ModelMetadataService,
-        compactionModelSettingsRepository: CompactionModelSettingsRepository,
-        titleModelSettingsRepository: TitleModelSettingsRepository,
-        defaultModelSettingsRepository: DefaultModelSettingsRepository,
-        sessionUseCase: SessionUseCase,
+        modelResolver: WorkflowModelResolver,
+        runCompactor: RunCompactor,
+        llmRequestPipeline: LlmRequestPipeline,
+        toolCallPipeline: ToolCallPipeline,
+        modeTransitions: AgentModeTransitions,
         messagePersistenceUseCase: MessagePersistenceUseCase,
-        checkpointManager: CheckpointManager,
-        llmCallRecordDao: LlmCallRecordDao,
         agentNotificationCenter: AgentNotificationCenter,
-        eventInjector: AgentEventInjector,
-        fileAccess: FileAccessProvider,
-        pluginHookDispatcher: com.aicove.feature.plugin.runtime.PluginHookDispatcher,
-        pluginObservations: com.aicove.feature.plugin.runtime.PluginObservationEvents,
-        @ApplicationContext context: Context
+        callRecorder: LlmCallRecorder,
+        pluginHookDispatcher: com.aicove.feature.agent.domain.hook.AgentHookDispatcher
     ): AgentWorkflow {
         return StatefulAgentWorkflow(
-            toolRegistry,
-            aiProviderRepository,
-            providerInstanceFactory,
             promptProvider,
-            permissionManager,
-            policyEngine,
-            contextCompactor,
-            planApprovalManager,
-            toolOutputStore,
-            modelMetadataService,
-            compactionModelSettingsRepository,
-            titleModelSettingsRepository,
-            defaultModelSettingsRepository,
-            sessionUseCase,
+            modelResolver,
+            runCompactor,
+            llmRequestPipeline,
+            toolCallPipeline,
+            modeTransitions,
             messagePersistenceUseCase,
-            checkpointManager,
-            llmCallRecordDao,
             agentNotificationCenter,
-            eventInjector,
-            fileAccess,
             pluginHookDispatcher,
-            pluginObservations,
-            context
+            callRecorder
         )
     }
 }

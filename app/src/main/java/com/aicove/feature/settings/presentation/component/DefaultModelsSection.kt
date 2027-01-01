@@ -59,10 +59,10 @@ import com.aicove.feature.agent.domain.subagent.SubagentTierSelection
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
 import com.aicove.feature.settings.data.local.ModelSheetCollapseStore
-import com.aicove.feature.settings.data.remote.ModelTestResult
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ModelMetadata
-import com.aicove.feature.settings.domain.model.modelMetadataKey
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelTestResult
+import com.aicove.feature.agent.domain.provider.model.modelMetadataKey
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import compose.icons.feathericons.ArrowUp
@@ -74,6 +74,14 @@ import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.Type
 import compose.icons.feathericons.Zap
 import kotlinx.coroutines.delay
+import com.aicove.core.ui.CollapsibleGroupHeader
+import com.aicove.core.ui.LazyGroupItem
+import com.aicove.core.ui.ModelSearchField
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.settingsPageBackground
 
 /**
  * 默认模型二级页：集中管理应用中的默认/特定用途模型设置（如识图模型、压缩模型）。

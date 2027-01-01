@@ -75,9 +75,10 @@ import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.rememberImeBottomInset
-import com.aicove.feature.agent.domain.container.ContainerInitState
-import com.aicove.feature.terminal.data.repository.TerminalSettings
-import com.aicove.feature.terminal.domain.RunState
+import com.aicove.feature.execution.domain.ContainerInitState
+import com.aicove.feature.terminal.domain.model.TerminalSettings
+import com.aicove.feature.execution.domain.RunState
+import com.aicove.feature.terminal.domain.AppTerminalSessionClient
 import com.aicove.feature.terminal.domain.TerminalTab
 import com.aicove.feature.terminal.domain.font.TerminalFontManager
 import com.aicove.feature.terminal.domain.model.TerminalThemePreset

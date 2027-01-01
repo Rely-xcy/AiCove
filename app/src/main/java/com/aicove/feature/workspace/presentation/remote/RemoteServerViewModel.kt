@@ -8,11 +8,11 @@ import androidx.lifecycle.viewModelScope
 import com.aicove.feature.workspace.domain.model.RemoteConnection
 import com.aicove.feature.workspace.domain.model.RemoteMount
 import com.aicove.feature.workspace.domain.model.RemoteProtocol
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.SshLoginKey
-import com.aicove.feature.agent.domain.container.SshLoginKeyStore
-import com.aicove.feature.agent.domain.container.SshPrivateKeyStore
+import com.aicove.feature.execution.domain.RemoteAuth
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.SshLoginKey
+import com.aicove.feature.execution.domain.SshLoginKeyStore
+import com.aicove.feature.execution.domain.SshPrivateKeyStore
 import com.aicove.feature.workspace.domain.repository.RemoteRepository
 import com.aicove.feature.workspace.domain.repository.HostKeyConfirmationRequiredException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,8 +31,8 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
-import com.aicove.feature.workspace.domain.model.Workspace
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.core.workspace.model.Workspace
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicove.feature.settings.data.repository.SyncSettingsRepository
 import com.aicove.feature.workspace.domain.remote.ftp.FtpServerManager
 

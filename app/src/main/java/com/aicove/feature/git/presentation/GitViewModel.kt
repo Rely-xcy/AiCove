@@ -25,14 +25,20 @@ import com.aicove.feature.git.presentation.component.DiffData
 import com.aicove.feature.git.presentation.component.DiffRow
 import com.aicove.feature.git.presentation.component.highlightCode
 import com.aicove.feature.git.presentation.component.inferSyntaxLanguage
-import com.aicove.feature.settings.data.repository.AppThemeMode
 import com.aicove.feature.settings.data.repository.ThemeSettingsRepository
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +81,8 @@ class GitViewModel @Inject constructor(
     data class GitUiState(
         val loading: Boolean = true,
         val notARepo: Boolean = false,
+        /** 当前仓库可发现但无法读取时的持久错误；非 null 时禁止渲染旧仓库快照。 */
+        val repoError: String? = null,
         val status: GitStatus? = null,
         val branches: List<GitBranch> = emptyList(),
         val commits: List<GitCommit> = emptyList(),
@@ -128,10 +136,53 @@ class GitViewModel @Inject constructor(
         val diffPath: String? = null,
         /** diff 视图数据；非 null 时 diff 页渲染内容。 */
         val diffData: DiffData? = null
+    ) {
+        val idle: Boolean get() = !loading && !busy && checkoutLoading == null
+        val ready: Boolean get() = idle && repoError == null && currentRepo != null && status != null && !notARepo
+    }
+
+    private val _state = MutableStateFlow(GitUiState(loading = false))
+    val state: StateFlow<GitUiState> = _state.asStateFlow()
+    private val reads = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+
+    private fun GitUiState.withoutSnapshot() = GitUiState(
+        tab = tab, repos = repos, currentRepo = currentRepo, subdirs = subdirs, workspaceRoot = workspaceRoot
     )
 
-    private val _state = MutableStateFlow(GitUiState())
-    val state: StateFlow<GitUiState> = _state.asStateFlow()
+    private fun GitUiState.stopReads(): GitUiState {
+        reads.coroutineContext.cancelChildren()
+        return copy(
+            branchesLoading = false, graphLoadingMore = false, loadingCommit = null,
+            stashesLoading = false, generatingCommitMessage = false, untrackedDirLoading = null,
+            diffVisible = false, diffPath = null, diffData = null, repoPickerVisible = false, toast = null
+        )
+    }
+
+    private fun <T> readRepo(
+        load: suspend () -> T,
+        onFailure: (Exception) -> Unit,
+        onResult: (T) -> Unit
+    ) {
+        reads.launch {
+            val result = try {
+                load()
+            } catch (e: Exception) {
+                ensureActive()
+                if (e is CancellationException) throw e
+                onFailure(e)
+                return@launch
+            }
+            // 命令后端可能在取消后仍返回结果，不能覆盖新仓库（包括切走再切回）。
+            ensureActive()
+            onResult(result)
+        }
+    }
+
+    private fun friendlyError(error: Throwable): String {
+        val raw = (error as? GitCommandFailureException)?.output ?: error.message.orEmpty()
+        if (raw.isBlank()) return context.getString(R.string.common_error_unknown)
+        return GitErrorMessage.friendly(context, raw).lineSequence().distinct().take(20).joinToString("\n").take(2000)
+    }
 
     init { refresh() }
 
@@ -147,22 +198,22 @@ class GitViewModel @Inject constructor(
     )
 
     /** 并发拉取轻量快照：status + graph(本地 refs) + remote + 可选 identity。 */
-    private suspend fun loadSnapshot(includeIdentity: Boolean): RepoSnapshot = coroutineScope {
+    private suspend fun loadSnapshot(includeIdentity: Boolean, expanded: Set<String>): RepoSnapshot = coroutineScope {
         val s = async { repository.status() }
         val localRefs = async { repository.localRefsOnly() }
         val r = async { repository.hasRemote() }
-        val id = async { if (includeIdentity) repository.getUserName().isNotBlank() else false }
+        val id = async { if (includeIdentity) repository.getUserName().isNotBlank() else _state.value.hasIdentity }
         val g = async { repository.graph(refs = localRefs.await()) }
         val status = s.await()
-        RepoSnapshot(status, g.await(), r.await(), id.await(), reloadExpandedUntrackedDirs(status))
+        RepoSnapshot(status, g.await(), r.await(), id.await(), reloadExpandedUntrackedDirs(status, expanded))
     }
 
     /**
      * 刷新后重查已展开的未跟踪目录，保住展开态。只保留仍出现在 [GitStatus.untracked] 里的目录——
      * 目录被暂存或删除后就不该再留着陈旧的文件列表。
      */
-    private suspend fun reloadExpandedUntrackedDirs(status: GitStatus): Map<String, List<String>> {
-        val dirs = _state.value.untrackedDirFiles.keys.filter { it in status.untracked }
+    private suspend fun reloadExpandedUntrackedDirs(status: GitStatus, expanded: Set<String>): Map<String, List<String>> {
+        val dirs = expanded.filter { it in status.untracked }
         if (dirs.isEmpty()) return emptyMap()
         return coroutineScope {
             dirs.map { dir -> dir to async { repository.untrackedFilesIn(dir) } }
@@ -172,124 +223,140 @@ class GitViewModel @Inject constructor(
 
     fun setTab(tab: GitTab) {
         _state.update { it.copy(tab = tab) }
-        // 兜底：进入页面即已异步加载；若尚未开始/完成（如加载失败后重进），切 tab 时再补一次。
-        if (tab == GitTab.BRANCHES && !_state.value.branchesLoaded && !_state.value.branchesLoading) {
-            loadBranches()
-        }
+        if (tab == GitTab.BRANCHES) loadBranches()
     }
 
-    /**
-     * 加载全量分支/标签（进入页面 [refresh] 成功后即触发，无需等切 BRANCHES tab）。
-     * 一次 [repository.loadAllRefs] 拉取，填充 branches/tags 并用全量 refs 更新 graph 的标注。
-     * 不置 busy，只读不阻塞写操作。已加载过则跳过；写操作后需手动调 [refreshBranchesIfLoaded] 同步。
-     */
     fun loadBranches() {
-        if (_state.value.branchesLoading || _state.value.branchesLoaded) return
+        val current = _state.value
+        if (!current.ready || current.branchesLoading || current.branchesLoaded) return
         _state.update { it.copy(branchesLoading = true) }
-        viewModelScope.launch {
-            try {
-                val allRefs = repository.loadAllRefs()
-                // 用全量 refs 更新 graph 标注（远程分支+标签补全）。
-                val graph = repository.graphAppend(_state.value.graph.commits, allRefs.refsByCommit)
-                val commits = graph.toGitCommits()
-                _state.update {
-                    it.copy(branches = allRefs.branches, tags = allRefs.tags, graph = graph, commits = commits, branchesLoading = false, branchesLoaded = true)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "加载分支列表失败", e)
-                _state.update { it.copy(branchesLoading = false, toast = context.getString(R.string.git_toast_load_branches_failed, e.message)) }
+        readRepo({ repository.loadAllRefs() }, { e ->
+            _state.update {
+                it.copy(branchesLoading = false, toast = context.getString(R.string.git_toast_load_branches_failed, friendlyError(e)))
+            }
+        }) { refs ->
+            _state.update {
+                it.copy(
+                    branches = refs.branches, tags = refs.tags, graph = it.graph.copy(refs = refs.refsByCommit),
+                    branchesLoading = false, branchesLoaded = true
+                )
             }
         }
     }
 
-    /**
-     * 写操作后同步刷新已加载的分支/标签（若已加载过）。未加载过则不主动拉，保持延迟加载语义。
-     */
-    private fun refreshBranchesIfLoaded() {
-        if (!_state.value.branchesLoaded) return
-        viewModelScope.launch {
-            try {
-                val allRefs = repository.loadAllRefs()
-                _state.update { it.copy(branches = allRefs.branches, tags = allRefs.tags) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "刷新分支列表失败", e)
-            }
-        }
-    }
+    fun refresh() = startRefresh(null)
 
-    fun refresh() {
-        if (_state.value.busy) return
-        // 容器未就绪时不执行 git 命令，直接提示用户去终端页完成初始化，避免误显示"非 Git 仓库"。
+    fun switchRepo(path: String) = startRefresh(path)
+
+    private fun startRefresh(path: String?) {
+        if (!_state.value.idle) return
+        val before = _state.value.stopReads()
+        _state.value = before.withoutSnapshot()
         repository.notReadyHint()?.let { hint ->
-            _state.update { it.copy(loading = false, toast = hint) }
+            _state.update { it.copy(loading = false, repoError = hint) }
             return
         }
-        _state.update { it.copy(loading = true, toast = null) }
         viewModelScope.launch {
-            try {
-                // 发现工作区里的 git 仓库（根 + 一层子目录），选中当前或默认仓库。
-                val repos = repository.discoverRepos()
-                val subdirs = repository.listSubdirectories()
-                val workspaceRoot = repository.workspaceRoot()
-                val current = repository.currentRepoPath
-                // 当前选中仓库已不在发现列表（如切换了工作区）时回退默认：工作区根优先，否则第一个子目录仓库。
-                val effectiveRepo = current?.takeIf { it in repos } ?: repos.firstOrNull()
-                repository.setRepoPath(effectiveRepo)
-                if (effectiveRepo == null) {
-                    _state.update { it.copy(loading = false, notARepo = true, repos = repos, subdirs = subdirs, workspaceRoot = workspaceRoot, currentRepo = null) }
+            if (path != null) {
+                val failure = try {
+                    if (repository.workspaceRoot() == before.workspaceRoot && repository.isGitRepo(path)) null
+                    else context.getString(R.string.git_toast_not_repo)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    context.getString(R.string.git_toast_switch_repo_failed, friendlyError(e))
+                }
+                ensureActive()
+                if (failure != null) {
+                    _state.value = before.copy(toast = failure)
+                    loadBranches()
                     return@launch
                 }
-                val snap = loadSnapshot(includeIdentity = true)
-                val commits = snap.graph.toGitCommits()
-                _state.update {
-                    it.copy(loading = false, notARepo = false, status = snap.status, commits = commits, graph = snap.graph, hasRemote = snap.hasRemote, hasIdentity = snap.hasIdentity, untrackedDirFiles = snap.untrackedDirFiles, branchesLoaded = false, branchesLoading = false, branches = emptyList(), tags = emptyList(), repos = repos, subdirs = subdirs, workspaceRoot = workspaceRoot, currentRepo = effectiveRepo)
-                }
-                // 页面已打开：后台拉取全量分支/标签，用户切到 BRANCHES tab 时无需再等。
-                loadBranches()
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "刷新失败", e)
-                _state.update { it.copy(loading = false, toast = context.getString(R.string.git_toast_refresh_failed, e.message)) }
+                repository.setRepoPath(path)
+                _state.update { it.copy(currentRepo = path, repos = (it.repos + path).distinct()) }
             }
+            refreshSnapshot(before, discover = path == null)
         }
     }
 
-    /** 执行一个写操作：置 busy → 跑命令 → 刷新 → 反馈。操作间互斥。 */
+    private suspend fun refreshSnapshot(before: GitUiState, discover: Boolean, feedback: String? = null): Boolean {
+        try {
+            if (discover) {
+                val root = repository.workspaceRoot()
+                val repos = repository.discoverRepos()
+                val subdirs = repository.listSubdirectories()
+                currentCoroutineContext().ensureActive()
+                val path = repository.currentRepoPath?.takeIf { it in repos } ?: repos.firstOrNull()
+                repository.setRepoPath(path)
+                _state.update {
+                    it.withoutSnapshot().copy(workspaceRoot = root, repos = repos, subdirs = subdirs, currentRepo = path)
+                }
+                if (path == null) {
+                    _state.update { it.copy(loading = false, notARepo = true, toast = feedback) }
+                    return false
+                }
+            }
+            val sameRepo = before.currentRepo == _state.value.currentRepo && before.workspaceRoot == _state.value.workspaceRoot
+            val expanded = if (sameRepo) before.untrackedDirFiles.keys else emptySet()
+            val snap = loadSnapshot(includeIdentity = feedback == null || !sameRepo, expanded = expanded)
+            currentCoroutineContext().ensureActive()
+            _state.update {
+                it.copy(
+                    loading = false, busy = false, checkoutLoading = null, repoError = null, notARepo = false,
+                    status = snap.status, commits = snap.graph.toGitCommits(), graph = snap.graph,
+                    hasRemote = snap.hasRemote, hasIdentity = snap.hasIdentity, untrackedDirFiles = snap.untrackedDirFiles,
+                    branchesLoaded = false, branches = emptyList(), tags = emptyList(), toast = feedback
+                )
+            }
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (e is CancellationException) throw e
+            val reason = friendlyError(e)
+            val error = if (feedback == null) context.getString(R.string.git_toast_refresh_failed, reason)
+            else context.getString(R.string.git_toast_action_refresh_failed, feedback) + "\n" + reason
+            _state.update { it.withoutSnapshot().copy(loading = false, repoError = error) }
+            return false
+        }
+        loadBranches()
+        return true
+    }
+
     private fun runAction(
         @StringRes nameRes: Int,
         action: suspend () -> String,
-        onComplete: (suspend () -> Unit)? = null
+        createsRepo: Boolean = false,
+        onComplete: (() -> Unit)? = null
+    ) = performWrite(action, createsRepo = createsRepo, onComplete = onComplete) { reason ->
+        val name = context.getString(nameRes)
+        if (reason == null) context.getString(R.string.git_toast_action_success, name)
+        else context.getString(R.string.git_toast_action_failed, name, reason)
+    }
+
+    private fun performWrite(
+        action: suspend () -> String,
+        createsRepo: Boolean = false,
+        checkoutRef: String? = null,
+        onComplete: (() -> Unit)? = null,
+        feedback: (String?) -> String
     ) {
-        if (_state.value.busy) return
-        _state.update { it.copy(busy = true, toast = null) }
+        val current = _state.value
+        if (!current.idle || current.repoError != null) return
+        if (createsRepo) {
+            if (!current.notARepo || current.currentRepo != null) return
+        } else if (!current.ready) return
+        if (repository.currentRepoPath != current.currentRepo || repository.workspaceRoot() != current.workspaceRoot) {
+            refresh()
+            return
+        }
+        _state.value = current.stopReads().copy(busy = true, checkoutLoading = checkoutRef)
         viewModelScope.launch {
-            val name = context.getString(nameRes)
-            val msg = try {
+            val reason = try {
                 action()
-                context.getString(R.string.git_toast_action_success, name)
+                null
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                FileLogger.e(TAG, "${name}失败", e)
-                val reason = (e as? GitCommandFailureException)?.output ?: e.message
-                context.getString(R.string.git_toast_action_failed, name, GitErrorMessage.friendly(reason ?: ""))
+                friendlyError(e)
             }
-            // 刷新以反映新状态；失败也刷新，让 UI 与仓库一致。
-            try {
-                if (repository.isRepo()) {
-                    val snap = loadSnapshot(includeIdentity = false)
-                    val commits = snap.graph.toGitCommits()
-                    _state.update { it.copy(busy = false, status = snap.status, commits = commits, graph = snap.graph, hasRemote = snap.hasRemote, untrackedDirFiles = snap.untrackedDirFiles, notARepo = false, toast = msg) }
-                    refreshBranchesIfLoaded()
-                    onComplete?.invoke()
-                } else {
-                    _state.update { it.copy(busy = false, notARepo = true, toast = msg) }
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _state.update { it.copy(busy = false, toast = context.getString(R.string.git_toast_action_refresh_failed, msg)) }
-            }
+            if (refreshSnapshot(current, discover = createsRepo, feedback = feedback(reason))) onComplete?.invoke()
         }
     }
 
@@ -319,25 +386,21 @@ class GitViewModel @Inject constructor(
      * 未跟踪文件，使其可单独查看差异或删除。不置 busy——只读查询不该阻塞写操作。
      */
     fun toggleUntrackedDir(dir: String) {
-        if (dir in _state.value.untrackedDirFiles) {
+        val current = _state.value
+        if (!current.ready) return
+        if (dir in current.untrackedDirFiles) {
             _state.update { it.copy(untrackedDirFiles = it.untrackedDirFiles - dir) }
             return
         }
-        if (_state.value.untrackedDirLoading != null) return
+        if (current.untrackedDirLoading != null) return
         _state.update { it.copy(untrackedDirLoading = dir) }
-        viewModelScope.launch {
-            val files = try {
-                repository.untrackedFilesIn(dir)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "加载未跟踪目录失败: $dir", e)
-                emptyList()
-            }
-            _state.update {
-                it.copy(untrackedDirFiles = it.untrackedDirFiles + (dir to files), untrackedDirLoading = null)
-            }
+        readRepo({ repository.untrackedFilesIn(dir) }, { e ->
+            _state.update { it.copy(untrackedDirLoading = null, toast = friendlyError(e)) }
+        }) { files ->
+            _state.update { it.copy(untrackedDirFiles = it.untrackedDirFiles + (dir to files), untrackedDirLoading = null) }
         }
     }
+
     fun commit(message: String, amend: Boolean = false) =
         runAction(R.string.git_action_commit, { repository.commit(message, amend) })
 
@@ -345,16 +408,18 @@ class GitViewModel @Inject constructor(
      * 调用 AI 根据暂存差异生成提交信息。
      */
     fun generateCommitMessage(onResult: (String) -> Unit) {
-        if (_state.value.generatingCommitMessage) return
+        if (!_state.value.ready || _state.value.generatingCommitMessage) return
         _state.update { it.copy(generatingCommitMessage = true) }
-        viewModelScope.launch {
+        reads.launch {
             try {
                 val diff = repository.diffForCommitMessage()
+                ensureActive()
                 if (diff.isBlank()) {
                     _state.update { it.copy(generatingCommitMessage = false, toast = context.getString(R.string.git_toast_no_diff_for_commit)) }
                     return@launch
                 }
                 val message = agentWorkflow.generateCommitMessage(diff)
+                ensureActive()
                 _state.update { it.copy(generatingCommitMessage = false) }
                 if (!message.isNullOrBlank()) {
                     onResult(message)
@@ -362,47 +427,26 @@ class GitViewModel @Inject constructor(
                     _state.update { it.copy(toast = context.getString(R.string.git_toast_generate_commit_failed)) }
                 }
             } catch (e: Exception) {
+                ensureActive()
                 if (e is CancellationException) throw e
-                FileLogger.e(TAG, "生成提交信息异常", e)
                 _state.update { it.copy(generatingCommitMessage = false, toast = context.getString(R.string.git_toast_generate_commit_failed)) }
             }
         }
     }
+
     /** 在当前工作区执行 `git init` 初始化仓库；成功后 runAction 末尾自动刷新（notARepo 翻 false）。 */
-    fun initRepo() = runAction(R.string.git_action_init, { repository.initRepo() })
+    fun initRepo() = runAction(R.string.git_action_init, { repository.initRepo() }, createsRepo = true)
 
     /** 显示仓库选择弹窗（列出工作区发现的 git 仓库）。 */
-    fun showRepoPicker() = _state.update { it.copy(repoPickerVisible = true) }
+    fun showRepoPicker() = _state.update { if (it.idle) it.copy(repoPickerVisible = true) else it }
 
     /** 关闭仓库选择弹窗。 */
     fun hideRepoPicker() = _state.update { it.copy(repoPickerVisible = false) }
 
-    /**
-     * 切换到指定路径的 git 仓库（手动指定或从发现列表选择）。
-     * 先校验目标路径是 git 仓库，通过后设置当前仓库路径并刷新。
-     */
-    fun switchRepo(path: String) {
-        if (_state.value.busy) return
-        _state.update { it.copy(repoPickerVisible = false) }
-        viewModelScope.launch {
-            try {
-                if (!repository.isGitRepo(path)) {
-                    _state.update { it.copy(toast = context.getString(R.string.git_toast_not_repo)) }
-                    return@launch
-                }
-                repository.setRepoPath(path)
-                refresh()
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "切换仓库失败", e)
-                _state.update { it.copy(toast = context.getString(R.string.git_toast_switch_repo_failed, e.message)) }
-            }
-        }
-    }
-
     /** 在当前工作区克隆远程仓库；成功后 runAction 末尾自动刷新进仓库态。 */
-    fun cloneRepo(url: String) = runAction(R.string.git_action_clone, { repository.cloneRepo(url) })
+    fun cloneRepo(url: String) = runAction(R.string.git_action_clone, { repository.cloneRepo(url) }, createsRepo = true)
     fun pull() {
+        if (!_state.value.ready) return
         if (!_state.value.hasRemote) {
             _state.update { it.copy(toast = context.getString(R.string.git_toast_no_remote_pull)) }
             return
@@ -410,16 +454,15 @@ class GitViewModel @Inject constructor(
         runAction(R.string.git_pull, { repository.pull() })
     }
     fun push(onPromptRenameMaster: () -> Unit = {}) {
+        if (!_state.value.ready) return
         if (!_state.value.hasRemote) {
             _state.update { it.copy(toast = context.getString(R.string.git_toast_no_remote_push)) }
             return
         }
-        viewModelScope.launch {
-            if (repository.isFirstPushOfMaster()) {
-                onPromptRenameMaster()
-            } else {
-                runAction(R.string.git_push, { repository.push() })
-            }
+        readRepo({ repository.isFirstPushOfMaster() }, { e ->
+            _state.update { it.copy(toast = friendlyError(e)) }
+        }) { firstPush ->
+            if (firstPush) onPromptRenameMaster() else pushDirectly()
         }
     }
 
@@ -437,20 +480,15 @@ class GitViewModel @Inject constructor(
      */
     fun openCommitDetail(hash: String) {
         val current = _state.value
-        if (current.commitDetailHash == hash) return
+        if (!current.ready || current.commitDetailHash == hash) return
         _state.update { it.copy(commitDetailHash = hash) }
         if (hash in current.commitFiles) return
         _state.update { it.copy(loadingCommit = hash) }
-        viewModelScope.launch {
-            val files = try {
-                repository.commitFiles(hash)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "加载提交文件失败: $hash", e)
-                emptyList()
-            }
+        readRepo({ repository.commitFiles(hash) }, { e ->
+            _state.update { if (it.loadingCommit == hash) it.copy(loadingCommit = null, toast = friendlyError(e)) else it }
+        }) { files ->
             _state.update {
-                it.copy(commitFiles = it.commitFiles + (hash to files), loadingCommit = null)
+                it.copy(commitFiles = it.commitFiles + (hash to files), loadingCommit = it.loadingCommit?.takeUnless { id -> id == hash })
             }
         }
     }
@@ -466,51 +504,23 @@ class GitViewModel @Inject constructor(
      */
     fun loadMoreCommits() {
         val current = _state.value
-        if (current.graphLoadingMore || !current.graph.hasMore) return
+        if (!current.ready || current.graphLoadingMore || !current.graph.hasMore) return
         _state.update { it.copy(graphLoadingMore = true) }
-        viewModelScope.launch {
-            try {
-                val graph = repository.graphAppend(current.graph.commits, current.graph.refs)
-                val commits = graph.toGitCommits()
-                _state.update { it.copy(graph = graph, commits = commits, graphLoadingMore = false) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "加载更多提交失败", e)
-                _state.update { it.copy(graphLoadingMore = false, toast = context.getString(R.string.git_toast_load_more_failed, e.message)) }
+        readRepo({ repository.graphAppend(current.graph.commits, current.graph.refs) }, { e ->
+            _state.update {
+                it.copy(graphLoadingMore = false, toast = context.getString(R.string.git_toast_load_more_failed, friendlyError(e)))
+            }
+        }) { graph ->
+            _state.update {
+                it.copy(graph = graph.copy(refs = it.graph.refs), commits = graph.toGitCommits(), graphLoadingMore = false)
             }
         }
     }
 
-    /**
-     * 切换到指定分支或标签。成功后刷新全量状态。
-     */
     fun checkoutBranch(ref: String, isRemote: Boolean = false) {
-        if (_state.value.busy || _state.value.checkoutLoading != null) return
-        _state.update { it.copy(checkoutLoading = ref, toast = null) }
-        viewModelScope.launch {
-            val msg = try {
-                repository.checkout(ref, isRemote)
-                context.getString(R.string.git_toast_checkout_success, ref)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                FileLogger.e(TAG, "切换分支失败", e)
-                val reason = (e as? GitCommandFailureException)?.output ?: e.message
-                context.getString(R.string.git_toast_checkout_failed, GitErrorMessage.friendly(reason ?: ""))
-            }
-            try {
-                if (repository.isRepo()) {
-                    val snap = loadSnapshot(includeIdentity = false)
-                    val commits = snap.graph.toGitCommits()
-                    _state.update { it.copy(checkoutLoading = null, status = snap.status, commits = commits, graph = snap.graph, hasRemote = snap.hasRemote, notARepo = false, toast = msg) }
-                    // 切换分支后分支列表可能变化，若已加载过则刷新。
-                    refreshBranchesIfLoaded()
-                } else {
-                    _state.update { it.copy(checkoutLoading = null, notARepo = true, toast = msg) }
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _state.update { it.copy(checkoutLoading = null, toast = context.getString(R.string.git_toast_action_refresh_failed, msg)) }
-            }
+        performWrite({ repository.checkout(ref, isRemote) }, checkoutRef = ref) { reason ->
+            if (reason == null) context.getString(R.string.git_toast_checkout_success, ref)
+            else context.getString(R.string.git_toast_checkout_failed, reason)
         }
     }
 
@@ -598,9 +608,11 @@ class GitViewModel @Inject constructor(
      * 加载储藏列表。
      */
     fun loadStashes() {
-        viewModelScope.launch {
-            _state.update { it.copy(stashesLoading = true) }
-            val list = runCatching { repository.stashList() }.getOrDefault(emptyList())
+        if (!_state.value.ready || _state.value.stashesLoading) return
+        _state.update { it.copy(stashesLoading = true) }
+        readRepo({ repository.stashList() }, { e ->
+            _state.update { it.copy(stashesLoading = false, toast = friendlyError(e)) }
+        }) { list ->
             _state.update { it.copy(stashes = list, stashesLoading = false) }
         }
     }
@@ -660,15 +672,7 @@ class GitViewModel @Inject constructor(
  * hash 为提交 hash，path 为文件路径。后台线程算 diff + 高亮，完成后填 diffData。
  */
     fun loadCommitFileDiff(hash: String, path: String) {
-        openDiff(path)
-        viewModelScope.launch {
-            val data = runCatching { computeDiff(path, "${hash}^", hash, repository::showFileContent) }
-                .getOrElse { e ->
-                    FileLogger.e(TAG, "加载提交文件 diff 失败: $path", e)
-                    null
-                }
-            finishDiff(data)
-        }
+        loadDiff(path, "${hash}^", hash, repository::showFileContent)
     }
 
     /**
@@ -705,30 +709,16 @@ class GitViewModel @Inject constructor(
         newRef: String,
         contentProvider: suspend (String, String) -> String
     ) {
-        openDiff(path)
-        viewModelScope.launch {
-            val data = runCatching {
-                computeDiff(path, oldRef, newRef, contentProvider)
-            }.getOrElse { e ->
-                FileLogger.e(TAG, "加载 diff 失败: $path", e)
-                null
-            }
-            finishDiff(data)
-        }
-    }
-
-    /** 进入 diff 全屏页（页内加载中），已有 diff 页打开时忽略。 */
-    private fun openDiff(path: String) {
-        if (_state.value.diffVisible) return
+        if (!_state.value.ready || _state.value.diffVisible) return
         _state.update { it.copy(diffVisible = true, diffPath = path, diffData = null) }
-    }
-
-    /** diff 计算完成：成功填数据，失败关闭 diff 页并 toast。 */
-    private fun finishDiff(data: DiffData?) {
-        if (data == null) {
-            _state.update { it.copy(diffVisible = false, diffData = null, toast = context.getString(R.string.git_toast_diff_failed)) }
-        } else {
-            _state.update { it.copy(diffData = data) }
+        readRepo({ computeDiff(path, oldRef, newRef, contentProvider) }, {
+            if (_state.value.diffPath == path) {
+                _state.update {
+                    it.copy(diffVisible = false, diffPath = null, diffData = null, toast = context.getString(R.string.git_toast_diff_failed))
+                }
+            }
+        }) { data ->
+            _state.update { if (it.diffPath == path) it.copy(diffData = data) else it }
         }
     }
 

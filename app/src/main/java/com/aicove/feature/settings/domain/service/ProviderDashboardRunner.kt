@@ -1,44 +1,44 @@
 package com.aicove.feature.settings.domain.service
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.settings.data.repository.ProviderKeyRotator
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.AdaptiveCardAction
-import com.aicove.feature.settings.domain.model.AdaptiveCardElement
-import com.aicove.feature.settings.domain.model.AdaptiveCardRoot
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.agent.domain.provider.ProviderKeyRotator
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.AdaptiveCardAction
+import com.aicove.feature.agent.domain.provider.model.AdaptiveCardElement
+import com.aicove.feature.agent.domain.provider.model.AdaptiveCardRoot
 import com.aicove.feature.settings.domain.parser.AdaptiveCardParser
-import com.aicove.feature.settings.domain.model.ActionButtonElement
-import com.aicove.feature.settings.domain.model.BadgeElement
-import com.aicove.feature.settings.domain.model.CardColor
-import com.aicove.feature.settings.domain.model.CardPadding
-import com.aicove.feature.settings.domain.model.ColumnElement
-import com.aicove.feature.settings.domain.model.ColumnSetElement
-import com.aicove.feature.settings.domain.model.ColumnWidth
-import com.aicove.feature.settings.domain.model.ContainerElement
-import com.aicove.feature.settings.domain.model.ContainerStyle
-import com.aicove.feature.settings.domain.model.DashboardContext
-import com.aicove.feature.settings.domain.model.DividerElement
-import com.aicove.feature.settings.domain.model.FactItem
-import com.aicove.feature.settings.domain.model.FactSetElement
-import com.aicove.feature.settings.domain.model.FlowRowElement
-import com.aicove.feature.settings.domain.model.ImageElement
-import com.aicove.feature.settings.domain.model.MetricElement
-import com.aicove.feature.settings.domain.model.ProgressBarElement
-import com.aicove.feature.settings.domain.model.ProviderDashboardResult
-import com.aicove.feature.settings.domain.model.RowElement
-import com.aicove.feature.settings.domain.model.ScrollRowElement
-import com.aicove.feature.settings.domain.model.SpacerElement
-import com.aicove.feature.settings.domain.model.SpacingSize
-import com.aicove.feature.settings.domain.model.StatusDotElement
-import com.aicove.feature.settings.domain.model.TabElement
-import com.aicove.feature.settings.domain.model.TabSetElement
-import com.aicove.feature.settings.domain.model.TextBlockElement
-import com.aicove.feature.settings.domain.model.TextSize
-import com.aicove.feature.settings.domain.model.TextWeight
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.feature.agent.domain.provider.model.ActionButtonElement
+import com.aicove.feature.agent.domain.provider.model.BadgeElement
+import com.aicove.feature.agent.domain.provider.model.CardColor
+import com.aicove.feature.agent.domain.provider.model.CardPadding
+import com.aicove.feature.agent.domain.provider.model.ColumnElement
+import com.aicove.feature.agent.domain.provider.model.ColumnSetElement
+import com.aicove.feature.agent.domain.provider.model.ColumnWidth
+import com.aicove.feature.agent.domain.provider.model.ContainerElement
+import com.aicove.feature.agent.domain.provider.model.ContainerStyle
+import com.aicove.feature.agent.domain.provider.model.DashboardContext
+import com.aicove.feature.agent.domain.provider.model.DividerElement
+import com.aicove.feature.agent.domain.provider.model.FactItem
+import com.aicove.feature.agent.domain.provider.model.FactSetElement
+import com.aicove.feature.agent.domain.provider.model.FlowRowElement
+import com.aicove.feature.agent.domain.provider.model.ImageElement
+import com.aicove.feature.agent.domain.provider.model.MetricElement
+import com.aicove.feature.agent.domain.provider.model.ProgressBarElement
+import com.aicove.feature.agent.domain.provider.model.ProviderDashboardResult
+import com.aicove.feature.agent.domain.provider.model.RowElement
+import com.aicove.feature.agent.domain.provider.model.ScrollRowElement
+import com.aicove.feature.agent.domain.provider.model.SpacerElement
+import com.aicove.feature.agent.domain.provider.model.SpacingSize
+import com.aicove.feature.agent.domain.provider.model.StatusDotElement
+import com.aicove.feature.agent.domain.provider.model.TabElement
+import com.aicove.feature.agent.domain.provider.model.TabSetElement
+import com.aicove.feature.agent.domain.provider.model.TextBlockElement
+import com.aicove.feature.agent.domain.provider.model.TextSize
+import com.aicove.feature.agent.domain.provider.model.TextWeight
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.PathHomeResolver
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -182,6 +182,14 @@ class ProviderDashboardRunner @Inject constructor(
             envs.add("AICODE_LAST_CACHED_TOKENS=${context.lastCachedTokens}")
             envs.add("AICODE_TOTAL_INPUT_TOKENS=${context.totalInputTokens}")
             envs.add("AICODE_TOTAL_OUTPUT_TOKENS=${context.totalOutputTokens}")
+            envs.add("AICODE_TOTAL_CACHED_TOKENS=${context.totalCachedTokens}")
+            envs.add("AICODE_CALL_COUNT=${context.callCount}")
+            envs.add("AICODE_MODEL_DURATION_MS=${context.modelDurationMillis}")
+            envs.add("AICODE_AVG_TTFB_MS=${context.avgTtfbMillis}")
+            envs.add("AICODE_OUTPUT_TPS=${context.outputTokensPerSecond}")
+            envs.add("AICODE_CONTEXT_USED_TOKENS=${context.contextUsedTokens}")
+            envs.add("AICODE_CONTEXT_LIMIT_TOKENS=${context.contextLimitTokens}")
+            envs.add("AICODE_USER_TURN_COUNT=${context.userTurnCount}")
             envs.add("AICODE_MODEL_CONTEXT_TOKENS=${context.modelContextTokens}")
             envs.add("AICODE_MODEL_MAX_INPUT_TOKENS=${context.modelMaxInputTokens}")
             envs.add("AICODE_MODEL_MAX_OUTPUT_TOKENS=${context.modelMaxOutputTokens}")

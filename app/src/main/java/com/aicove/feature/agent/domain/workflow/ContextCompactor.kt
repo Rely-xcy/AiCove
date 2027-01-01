@@ -2,25 +2,23 @@ package com.aicove.feature.agent.domain.workflow
 
 import android.os.SystemClock
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.data.local.dao.AgentMessageDao
-import com.aicove.feature.agent.data.local.dao.LlmCallRecordDao
-import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
-import com.aicove.feature.agent.data.local.entity.LlmCallRecordEntity
 import com.aicove.feature.agent.domain.model.AgentMessage
+import com.aicove.feature.agent.domain.model.AgentMessageRecord
 import com.aicove.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicove.feature.agent.domain.model.CONTEXT_SUMMARY_LEGACY_PREFIX
 import com.aicove.feature.agent.domain.model.id
 import com.aicove.feature.agent.domain.memory.MemoryExtractor
+import com.aicove.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicove.feature.agent.domain.provider.AIProvider
 import com.aicove.feature.agent.domain.provider.AIResponse
+import com.aicove.feature.agent.domain.provider.ModelMetadataSource
+import com.aicove.feature.agent.domain.repository.LlmCallRecordRepository
+import com.aicove.feature.agent.domain.repository.MessageRepository
 import com.aicove.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicove.feature.agent.domain.tool.AgentTool
-import com.aicove.feature.agent.presentation.MessageRole
-import com.aicove.feature.settings.data.remote.ModelMetadataService
-import com.aicove.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicove.feature.settings.domain.model.ModelContextPolicy
-import com.aicove.feature.settings.domain.model.ProviderType
+import com.aicove.feature.agent.domain.model.MessageRole
+import com.aicove.feature.agent.domain.provider.model.ModelContextPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
@@ -44,11 +42,11 @@ data class CompactionResult(
 
 @Singleton
 class ContextCompactor @Inject constructor(
-    private val agentMessageDao: AgentMessageDao,
-    private val modelMetadataService: ModelMetadataService,
+    private val messageRepository: MessageRepository,
+    private val modelMetadataService: ModelMetadataSource,
     private val systemPromptProvider: SystemPromptProvider,
-    private val llmCallRecordDao: LlmCallRecordDao,
-    private val generalSettingsRepository: GeneralSettingsRepository,
+    private val llmCallRecordRepository: LlmCallRecordRepository,
+    private val generalSettingsRepository: AgentRuntimeSettings,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val compactedHistoryArchive: CompactedHistoryArchive,
     private val memoryExtractor: MemoryExtractor
@@ -180,7 +178,7 @@ class ContextCompactor @Inject constructor(
     ): CompactionResult {
         val unchanged = CompactionResult(messages, compacted = false)
         val windowModel = windowProvider ?: aiProvider
-        val metadata = modelMetadataService.resolve(windowModel.providerId, inferProviderType(windowModel), windowModel.model)
+        val metadata = modelMetadataService.resolve(windowModel.providerId, windowModel.providerType, windowModel.model)
         val inputBudget = ModelContextPolicy.effectiveInputBudget(metadata)
         val estimatedTokens = ContextTokenEstimator.estimate(systemPrompt, messages, tools)
         val currentTokens = currentInputTokens.takeIf { it > 0 } ?: estimatedTokens
@@ -221,7 +219,7 @@ class ContextCompactor @Inject constructor(
         val markerTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         val summaryTimestamp = if (sessionId != null) messagePersistenceUseCase.nextTimestamp() else null
         try {
-            val expectedHistory = sessionId?.let { agentMessageDao.getCompactionCandidates(it) }
+            val expectedHistory = sessionId?.let { messageRepository.getCompactionCandidates(it) }
             val persistedIds = expectedHistory.orEmpty().mapTo(HashSet()) { it.id }
             if (expectedHistory != null) {
                 val summaryIds = expectedHistory.filter { it.isContextSummary }.mapTo(HashSet()) { it.id }
@@ -261,7 +259,7 @@ class ContextCompactor @Inject constructor(
             val ledgerSection = renderFileLedger(ledgerEntries)
             // 折叠前先固化：这段历史马上离开上下文，里面的稳定用户结论应该进记忆库而不是只被摘要吞掉。
             extractMemoriesBeforeFold(aiProvider, material)
-            val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, inferProviderType(aiProvider), aiProvider.model)
+            val summaryMetadata = modelMetadataService.resolve(aiProvider.providerId, aiProvider.providerType, aiProvider.model)
             val summaryContext = summaryMetadata.contextTokens.takeIf { it > 0 } ?: ModelContextPolicy.DEFAULT_CONTEXT_TOKENS
             val outputLimit = minOf(
                 4_096,
@@ -318,12 +316,12 @@ class ContextCompactor @Inject constructor(
                 foldFailedTokens.remove(sessionId)
                 if (compactedTokens >= threshold) foldedStillOverTokens[sessionId] = compactedTokens
                 else foldedStillOverTokens.remove(sessionId)
-                agentMessageDao.commitCompaction(
+                messageRepository.commitCompaction(
                     sessionId = sessionId,
                     messages = listOf(
-                        AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
+                        AgentMessageRecord(id = markerId, sessionId = sessionId, role = MessageRole.USER,
                             content = CONTEXT_COMPACTION_MARKER, timestamp = requireNotNull(markerTimestamp), isCompactionMarker = true),
-                        AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
+                        AgentMessageRecord(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT,
                             content = summaryForStorage, timestamp = requireNotNull(summaryTimestamp), isContextSummary = true,
                             foldsUpToTimestamp = headEndTs)
                     ),
@@ -382,7 +380,7 @@ class ContextCompactor @Inject constructor(
         summary: String
     ): String {
         val path = runCatching {
-            val referenced = runCatching { agentMessageDao.getActiveSummaryContents() }
+            val referenced = runCatching { messageRepository.getActiveSummaryContents() }
                 .getOrNull()
                 ?.let(::referencedArchiveFileNames)
             compactedHistoryArchive.archive(sessionId, head, referenced)
@@ -436,6 +434,7 @@ class ContextCompactor @Inject constructor(
                     inputTokens = resolution.inputTokens,
                     outputTokens = resolution.outputTokens,
                     cachedInputTokens = response?.cachedInputTokens ?: 0,
+                    cacheCreationTokens = response?.cacheCreationTokens ?: 0,
                     durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
                     status = status,
                     errorMessage = error,
@@ -447,34 +446,12 @@ class ContextCompactor @Inject constructor(
                     runCatching { persistence.recordLlmCall(stats) }
                         .onFailure { FileLogger.e(TAG, "记录压缩调用统计失败", it) }
                 } else try {
-                    llmCallRecordDao.insert(LlmCallRecordEntity(
-                        sessionId = sessionId,
-                        providerId = provider.providerId.ifBlank { null },
-                        model = provider.model,
-                        kind = "compaction",
-                        inputTokens = resolution.inputTokens,
-                        outputTokens = resolution.outputTokens,
-                        cachedInputTokens = response?.cachedInputTokens ?: 0,
-                        cacheCreationTokens = response?.cacheCreationTokens ?: 0,
-                        ttfbMillis = null,
-                        durationMillis = (SystemClock.elapsedRealtime() - startElapsed).toInt(),
-                        status = status,
-                        errorMessage = error,
-                        stopReason = response?.stopReason,
-                        tokensEstimated = resolution.estimated,
-                        createdAt = startWall
-                    ))
+                    llmCallRecordRepository.record(sessionId, stats)
                 } catch (e: Exception) {
                     FileLogger.e(TAG, "记录压缩调用统计失败", e)
                 }
             }
         }
-    }
-
-    private fun inferProviderType(provider: AIProvider): ProviderType = when {
-        "Anthropic" in provider::class.simpleName.orEmpty() -> ProviderType.ANTHROPIC
-        "Gemini" in provider::class.simpleName.orEmpty() -> ProviderType.GEMINI
-        else -> ProviderType.OPENAI
     }
 
     private fun buildSummaryInstruction(previous: String?): String = if (previous.isNullOrBlank()) {

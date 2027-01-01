@@ -1,9 +1,9 @@
 package com.aicove.feature.workspace.domain.remote.agent
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileEntry
-import com.aicove.feature.workspace.domain.FileReadTooLargeException
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
+import com.aicove.core.workspace.FileReadTooLargeException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

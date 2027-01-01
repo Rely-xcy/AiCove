@@ -1,6 +1,6 @@
 package com.aicove.feature.agent.domain.provider
 
-import com.aicove.feature.settings.domain.model.DEFAULT_KEY_SWITCH_STATUS_CODES
+import com.aicove.feature.agent.domain.provider.model.DEFAULT_KEY_SWITCH_STATUS_CODES
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

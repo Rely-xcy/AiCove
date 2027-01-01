@@ -1,5 +1,7 @@
 package com.aicove.feature.settings.presentation.component
 
+import com.aicove.core.ui.AppStatusPill
+import com.aicove.core.theme.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,14 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
-import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.BatchDeleteConfirmDialog
 import com.aicove.core.ui.FloatingSelectionBar
@@ -59,7 +58,9 @@ import compose.icons.feathericons.Search
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Trash2
 import com.aicove.R
-import com.aicove.core.ui.AppStatusPill
+import com.aicove.core.ui.LazyGroupItem
+import com.aicove.core.ui.ModelSearchField
+import com.aicove.core.ui.SettingsEmptyState
 
 /**
  * MCP 二级页：与提供商/默认模型一致的 iOS 分组列表。

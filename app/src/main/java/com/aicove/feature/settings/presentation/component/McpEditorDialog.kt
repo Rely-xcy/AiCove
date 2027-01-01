@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.SegmentedTabs
+import com.aicove.core.ui.rememberSheetFlingFix
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +72,7 @@ import compose.icons.feathericons.Tool
 import kotlinx.serialization.json.JsonObject
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
+import com.aicove.core.ui.ModelSearchField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

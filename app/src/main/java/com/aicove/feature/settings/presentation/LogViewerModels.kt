@@ -30,6 +30,28 @@ enum class LogSourceTab {
     CRASH
 }
 
+/**
+ * 应用日志的来源筛选：只保留某个外部贡献者（MCP server / 插件）相关的行。
+ * 各来源自行定义行匹配规则，日志查看器只负责展示与清除。
+ */
+sealed interface LogSourceFilter {
+    fun matches(line: String, tag: String): Boolean
+
+    data class Mcp(val serverName: String) : LogSourceFilter {
+        override fun matches(line: String, tag: String): Boolean =
+            tag.startsWith("Mcp") && (
+                line.contains("[$serverName]") || line.contains("mcp__${serverName}__")
+                )
+    }
+
+    /** 插件 ID 作为完整 token 出现即匹配：覆盖 `plugin:<id>` tag、正文 `[id]` 前缀，且 `foo` 不会命中 `foo-bar`。 */
+    data class Plugin(val pluginId: String) : LogSourceFilter {
+        private val token = Regex("(?<![\\w.-])${Regex.escape(pluginId)}(?![\\w.-])")
+
+        override fun matches(line: String, tag: String): Boolean = token.containsMatchIn(line)
+    }
+}
+
 /** 前端查看时的等级过滤（不影响后台实际落盘等级）。 */
 enum class LogLevelFilter {
     ALL,
@@ -88,7 +110,7 @@ data class LogViewerUiState(
     val source: LogSourceTab = LogSourceTab.APP,
     val files: List<LogFileItem> = emptyList(),
     val selectedFileName: String? = null,
-    val filterServerName: String? = null,
+    val sourceFilter: LogSourceFilter? = null,
     val filterTag: String? = null,
     val levelFilter: LogLevelFilter = LogLevelFilter.ALL,
     val maxVisibleLines: Int = INITIAL_LOG_LINES,
@@ -136,12 +158,12 @@ internal object LogViewerHelper {
      */
     fun readFilteredAppLogTail(
         file: File,
-        mcpServerName: String?,
+        sourceFilter: LogSourceFilter?,
         levelFilter: LogLevelFilter,
         tagFilter: String?,
         maxLines: Int
     ): TailLinesResult {
-        val needFilter = !mcpServerName.isNullOrBlank() ||
+        val needFilter = sourceFilter != null ||
             levelFilter != LogLevelFilter.ALL ||
             !tagFilter.isNullOrBlank()
         if (!needFilter) {
@@ -165,11 +187,8 @@ internal object LogViewerHelper {
                         LogLevelFilter.INFO_PLUS -> level == LogLevel.INFO || level == LogLevel.WARN || level == LogLevel.ERROR
                     }
                     val passTag = tagFilter.isNullOrBlank() || tag.equals(tagFilter, ignoreCase = true)
-                    val passMcp = mcpServerName.isNullOrBlank() || (
-                        tag.startsWith("Mcp") &&
-                            (line.contains("[$mcpServerName]") || line.contains("mcp__${mcpServerName}__"))
-                        )
-                    keepContinuation = passLevel && passTag && passMcp
+                    val passSource = sourceFilter == null || sourceFilter.matches(line, tag)
+                    keepContinuation = passLevel && passTag && passSource
                     if (keepContinuation) {
                         totalMatched++
                         if (ring.size >= maxLines) ring.removeFirst()
@@ -418,8 +437,16 @@ internal object LogViewerHelper {
         }
     }
 
-    /** 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。 */
-    fun readAiBlockDetail(file: File, block: AiLogBlock): AiLogDetail {
+    /**
+     * 按 [AiLogBlock.byteRanges] 从文件精确读取单次交互正文。
+     *
+     * @param truncatedNotice 单块超过 2MB 被截断时追加的提示；UI 调用方传本地化文案。
+     */
+    fun readAiBlockDetail(
+        file: File,
+        block: AiLogBlock,
+        truncatedNotice: String = "\n… (内容超过 2MB 已截断，可通过右上角分享查看完整文件)\n"
+    ): AiLogDetail {
         if (!file.exists() || block.byteRanges.isEmpty()) {
             return AiLogDetail("", null, "")
         }
@@ -434,7 +461,7 @@ internal object LogViewerHelper {
                     raf.seek(range.first)
                     raf.readFully(buf)
                     append(String(buf, Charsets.UTF_8))
-                    if (len > capped) append("\n… (内容超过 2MB 已截断，可通过右上角分享查看完整文件)\n")
+                    if (len > capped) append(truncatedNotice)
                 }
             }
         }.trimEnd()
@@ -484,13 +511,17 @@ internal object LogViewerHelper {
     }
 
     /** 把崩溃追踪文件转为可读文本；`.pb` tombstone 经 [TombstoneParser] 解析。 */
-    fun readCrashTraceText(file: File): String {
+    /** @param tombstoneFailure `.pb` 无法解析时的占位文案，入参为文件名和字节数；UI 调用方传本地化文案。 */
+    fun readCrashTraceText(
+        file: File,
+        tombstoneFailure: (fileName: String, bytes: Int) -> String = { name, size -> "(无法解析 tombstone: $name, $size bytes)" }
+    ): String {
         if (!file.exists()) return ""
         if (file.name.endsWith(".pb", ignoreCase = true)) {
             val bytes = file.readBytes()
             return TombstoneParser.parse(bytes)
                 ?: extractPrintableSummary(bytes)
-                ?: "(无法解析 tombstone: ${file.name}, ${bytes.size} bytes)"
+                ?: tombstoneFailure(file.name, bytes.size)
         }
         return file.readText(Charsets.UTF_8)
     }

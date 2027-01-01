@@ -1,8 +1,8 @@
 package com.aicove.feature.workspace.domain
 
 import android.content.Context
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import net.schmizz.sshj.connection.channel.direct.Session
 import java.io.File
@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.aicove.core.workspace.AgentConfigKind
+import com.aicove.core.workspace.AgentConfigSnapshot
 
 @Singleton
 class RemoteAgentConfigCache @Inject constructor(

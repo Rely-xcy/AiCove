@@ -1,4 +1,5 @@
 package com.aicove.feature.workspace.domain
+import com.aicove.core.workspace.AgentConfigSnapshot
 
 class AgentConfigParseCache<T> {
     private data class Entry<T>(val revision: String, val value: T, val bytes: Long)

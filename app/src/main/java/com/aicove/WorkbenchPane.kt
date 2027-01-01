@@ -1,6 +1,7 @@
 package com.aicove
 
 import androidx.compose.foundation.layout.Box
+import com.aicove.core.ui.enterFade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,9 +18,9 @@ import com.aicove.feature.browser.presentation.BrowserScreen
 import com.aicove.feature.browser.presentation.BrowserViewModel
 import com.aicove.feature.git.presentation.GitViewModel
 import com.aicove.feature.git.presentation.component.GitScreen
-import com.aicove.feature.plugin.domain.PluginPage
-import com.aicove.feature.plugin.domain.PluginUiEntry
-import com.aicove.feature.plugin.presentation.PluginEntryContext
+import com.aicove.core.plugin.PluginEntryContext
+import com.aicove.core.plugin.PluginPage
+import com.aicove.core.plugin.PluginUiEntry
 import com.aicove.feature.plugin.presentation.PluginPageHost
 import com.aicove.feature.plugin.presentation.PluginsViewModel
 import com.aicove.feature.terminal.presentation.TerminalViewModel
@@ -55,7 +56,7 @@ internal fun WorkbenchPaneContent(
     editorBackHandlerEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier) {
+    Box(modifier = modifier.enterFade(kind)) {
         when (kind) {
             WorkbenchPaneKind.NONE -> Unit
 

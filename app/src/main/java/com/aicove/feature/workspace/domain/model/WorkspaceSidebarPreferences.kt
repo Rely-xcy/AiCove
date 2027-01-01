@@ -1,6 +1,7 @@
 package com.aicove.feature.workspace.domain.model
 
 import kotlinx.serialization.Serializable
+import com.aicove.core.workspace.model.WorkspaceRef
 
 /**
  * 某个执行后端实例内的侧栏展示偏好。

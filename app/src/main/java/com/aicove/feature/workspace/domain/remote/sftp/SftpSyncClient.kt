@@ -1,8 +1,8 @@
 package com.aicove.feature.workspace.domain.remote.sftp
 
-import com.aicove.feature.agent.domain.container.SshHostKeyVerifier
-import com.aicove.feature.agent.domain.container.SshPrivateKeyStore
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
+import com.aicove.feature.execution.domain.SshHostKeyVerifier
+import com.aicove.feature.execution.domain.SshPrivateKeyStore
+import com.aicove.feature.execution.domain.RemoteAuth
 import com.aicove.feature.workspace.domain.remote.RemoteFileInfo
 import com.aicove.feature.workspace.domain.remote.RemoteSyncClient
 import kotlinx.coroutines.Dispatchers

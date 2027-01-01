@@ -1,29 +1,29 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.BuiltinLocalProotBackend
-import com.aicove.feature.agent.domain.container.BuiltinRemoteSshBackend
-import com.aicove.feature.agent.domain.container.CommandEvent
-import com.aicove.feature.agent.domain.container.ContainerInitState
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
-import com.aicove.feature.agent.domain.container.ProjectConfigLocation
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.RemoteSshEngine
-import com.aicove.feature.agent.domain.container.WorkspaceDiscoveryMode
+import com.aicove.feature.execution.domain.BuiltinLocalProotBackend
+import com.aicove.feature.execution.domain.BuiltinRemoteSshBackend
+import com.aicove.feature.execution.domain.CommandEvent
+import com.aicove.feature.execution.domain.ContainerInitState
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.LinuxContainerEngine
+import com.aicove.feature.execution.domain.ProjectConfigLocation
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.RemoteSshEngine
+import com.aicove.feature.execution.domain.WorkspaceDiscoveryMode
 import com.aicove.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicove.feature.terminal.domain.TerminalSessionManager
 import com.aicove.feature.workspace.domain.LocalFileAccess
 import com.aicove.feature.workspace.domain.RemoteSftpFileAccess
 import com.aicove.feature.plugin.domain.InstalledPlugin
-import com.aicove.feature.plugin.domain.LocalizedText
+import com.aicove.core.plugin.LocalizedText
 import com.aicove.feature.plugin.domain.PluginContent
 import com.aicove.feature.plugin.domain.PluginExecutionBackendCapabilitiesRef
 import com.aicove.feature.plugin.domain.PluginExecutionBackendDefinition
 import com.aicove.feature.plugin.domain.PluginExecutionBackendHandlersRef
 import com.aicove.feature.plugin.domain.PluginManager
 import com.aicove.feature.plugin.domain.PluginRuntime
-import com.aicove.feature.workspace.domain.FileReadTooLargeException
-import com.aicove.feature.workspace.domain.model.WorkspaceType
+import com.aicove.core.workspace.FileReadTooLargeException
+import com.aicove.core.workspace.model.WorkspaceType
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -392,14 +392,16 @@ class PluginExecutionBackendAdapterTest {
             every { plugins } returns MutableStateFlow(listOf(plugin))
         }
 
-        val registrar = PluginExecutionBackendRegistrar(pluginManager, runtimeManager, backendRegistry, workspaceRegistry)
+        val registrar = PluginExecutionBackendRegistrar(
+            pluginManager, runtimeManager, backendRegistry, workspaceRegistry, PluginWorkspaceModelRegistry()
+        )
         registrar.sync("demo.cloud")
         val registeredBackend = checkNotNull(backendRegistry.find("demo.cloud:sandbox"))
         assertTrue(backendRegistry.setActiveBackend("demo.cloud:sandbox"))
 
         workspaceRegistry.set("demo.cloud:sandbox", listed)
         active = false
-        var cleanedBackend: com.aicove.feature.agent.domain.container.ExecutionBackend? = null
+        var cleanedBackend: com.aicove.feature.execution.domain.ExecutionBackend? = null
         registrar.sync("demo.cloud") { backend ->
             cleanedBackend = backend
             assertSame(backend, backendRegistry.currentBackend())

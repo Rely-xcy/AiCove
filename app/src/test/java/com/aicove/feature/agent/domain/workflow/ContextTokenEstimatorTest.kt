@@ -11,8 +11,8 @@ import com.aicove.feature.agent.domain.tool.ToolCall
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.tool.modelToolResultText
-import com.aicove.feature.settings.domain.model.ModelContextPolicy
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelContextPolicy
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
 import com.google.gson.Gson
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive

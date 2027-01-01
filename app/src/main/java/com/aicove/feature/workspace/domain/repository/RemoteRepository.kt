@@ -3,24 +3,24 @@ package com.aicove.feature.workspace.domain.repository
 import androidx.room.withTransaction
 import com.aicove.core.security.KeystoreCipher
 import com.aicove.core.util.FileLogger
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.core.watch.WatchFilter
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.workspace.watch.WatchFilter
 import com.aicove.feature.agent.data.local.database.AgentDatabase
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.SshHostKeyStore
-import com.aicove.feature.agent.domain.container.SshHostKeyVerifier
-import com.aicove.feature.agent.domain.container.SshLoginKeyStore
-import com.aicove.feature.agent.domain.container.SshPrivateKeyStore
-import com.aicove.feature.agent.domain.container.friendlySshError
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.SshHostKeyStore
+import com.aicove.feature.execution.domain.SshHostKeyVerifier
+import com.aicove.feature.execution.domain.SshLoginKeyStore
+import com.aicove.feature.execution.domain.SshPrivateKeyStore
+import com.aicove.feature.execution.domain.friendlySshError
 import com.aicove.feature.workspace.data.local.dao.RemoteConnectionDao
 import com.aicove.feature.workspace.data.local.entity.RemoteConnectionEntity
 import com.aicove.feature.workspace.data.local.entity.RemoteMountEntity
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import com.aicove.feature.workspace.domain.model.RemoteConnection
 import com.aicove.feature.workspace.domain.model.RemoteMount
 import com.aicove.feature.workspace.domain.model.RemoteProtocol
 import com.aicove.feature.workspace.domain.model.SyncConnectionState
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
+import com.aicove.feature.execution.domain.RemoteAuth
 import com.aicove.feature.workspace.domain.remote.RemoteSyncClient
 import com.aicove.feature.workspace.domain.remote.SyncEngine
 import com.aicove.feature.workspace.domain.remote.SyncIndexStore
@@ -339,7 +339,7 @@ class RemoteRepository @Inject constructor(
                 fallbackPoll = false
             ).collect { batch ->
                 FileLogger.d(TAG, "同步监听收到变更: mount=$mountId count=${batch.changes.size} truncated=${batch.truncated}")
-                for (change in batch.changes) engine.enqueueLocalChange(change.hostPath)
+                engine.enqueueLocalChanges(batch.changes.map { it.hostPath }, batch.truncated)
             }
         }
     }

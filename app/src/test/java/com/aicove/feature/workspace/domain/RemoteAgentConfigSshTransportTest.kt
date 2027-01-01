@@ -1,9 +1,9 @@
 package com.aicove.feature.workspace.domain
 
 import android.content.Context
-import com.aicove.feature.agent.domain.container.RemoteConnectionConfig
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.RemoteConnectionConfig
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.aicove.core.workspace.AgentConfigKind
 
 class RemoteAgentConfigSshTransportTest {
     @get:Rule val temporary = TemporaryFolder()

@@ -27,9 +27,9 @@ import com.aicove.core.ui.AdaptiveModalBottomSheet
 import com.aicove.core.ui.AppTextField
 import com.aicove.core.ui.dialogTextFieldColors
 import com.aicove.feature.editor.domain.model.EditorShortcutBarGroup
-import com.aicove.feature.settings.presentation.component.SettingsDivider
-import com.aicove.feature.settings.presentation.component.SettingsGroup
-import com.aicove.feature.settings.presentation.component.SettingsRow
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsRow
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit3
 import compose.icons.feathericons.Plus

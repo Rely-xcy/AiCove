@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
-import com.aicove.feature.agent.presentation.AgentUIMessage
+import com.aicove.feature.agent.domain.model.AgentUIMessage
 import com.aicove.feature.agent.presentation.hasVisibleContent
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Copy

@@ -52,9 +52,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.feature.settings.domain.model.KeyRotationStrategy
-import com.aicove.feature.settings.domain.model.MAX_KEY_WEIGHT
-import com.aicove.feature.settings.domain.model.ProviderKey
+import com.aicove.feature.agent.domain.provider.model.KeyRotationStrategy
+import com.aicove.feature.agent.domain.provider.model.MAX_KEY_WEIGHT
+import com.aicove.feature.agent.domain.provider.model.ProviderKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.aicove.core.ui.ExpandableChevronIcon
@@ -69,6 +69,11 @@ import androidx.compose.ui.res.stringResource
 import com.aicove.R
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.settingsPageBackground
 
 @Composable
 internal fun keyRotationStrategyLabel(strategy: KeyRotationStrategy): String = stringResource(

@@ -1,9 +1,9 @@
 package com.aicove.feature.agent.domain.tool
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.BackendExecutionContext
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.feature.execution.domain.BackendExecutionContext
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap

@@ -1,10 +1,10 @@
 package com.aicove.feature.agent.domain.subagent
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.AgentConfigKind
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.AgentConfigKind
 import com.aicove.feature.workspace.domain.AgentConfigParseCache
-import com.aicove.feature.workspace.domain.AgentConfigSnapshot
+import com.aicove.core.workspace.AgentConfigSnapshot
 
 /** 子代理定义来源：一个目录下的 `*.md`，每个文件一个 agent。 */
 interface AgentDefinitionSource {

@@ -3,12 +3,12 @@ package com.aicove.feature.agent.domain.permission
 import android.content.Context
 import com.aicove.core.branding.BrandPaths
 import com.aicove.core.util.FileLogger
-import com.aicove.core.watch.FileChangeBatch
-import com.aicove.core.watch.FileChangeHub
+import com.aicove.feature.workspace.watch.FileChangeBatch
+import com.aicove.feature.workspace.watch.FileChangeHub
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.ProjectAicodeRoot
-import com.aicove.feature.workspace.domain.WorkspacePathMapper
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.ProjectAicodeRoot
+import com.aicove.feature.execution.domain.WorkspacePathMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +107,8 @@ class PermissionRulesRepository @Inject constructor(
     private suspend fun refreshFromDisk(batch: FileChangeBatch) {
         val globalPath = globalFile.absolutePath
         if (batch.changes.any { it.hostPath == globalPath }) {
-            val rules = loadFromFile(globalFile)
+            // 只读刷新：解析失败按空列表展示，不写回文件；写路径自行从磁盘重读并在失败时中止。
+            val rules = loadFromFile(globalFile) ?: emptyList()
             if (rules != (globalState.value ?: emptyList<PermissionRule>())) {
                 globalState.value = rules
                 FileLogger.i(TAG, "检测到全局权限配置变化，已刷新")
@@ -118,7 +119,7 @@ class PermissionRulesRepository @Inject constructor(
             val state = getProjectState(path)
             // 缓存尚未加载时不处理：首次加载由 [ensureProjectLoaded] 完成，工作区切换不算外部变更。
             if (state.value != null) {
-                val rules = loadFromFile(projectFileForPath(path))
+                val rules = loadFromFile(projectFileForPath(path)) ?: emptyList()
                 if (rules != state.value) {
                     state.value = rules
                     FileLogger.i(TAG, "检测到项目权限配置变化，已刷新")
@@ -135,11 +136,13 @@ class PermissionRulesRepository @Inject constructor(
 
     // ── 懒加载 ──────────────────────────────────────────────────
 
+    /** 解析失败时缓存保持 null（下次调用重试），不把失败当成空列表缓存。 */
     private suspend fun ensureGlobalLoaded() {
         if (globalState.value != null) return
         mutex.withLock {
-            if (globalState.value != null) return
-            globalState.value = loadFromFile(globalFile)
+            if (globalState.value != null) return@withLock
+            val rules = loadFromFile(globalFile) ?: return@withLock
+            globalState.value = rules
         }
     }
 
@@ -150,25 +153,26 @@ class PermissionRulesRepository @Inject constructor(
         val state = getProjectState(project)
         if (state.value != null) return
         mutex.withLock {
-            if (state.value != null) return
-            state.value = loadFromResolvedFile(project.file)
+            if (state.value != null) return@withLock
+            val rules = loadFromResolvedFile(project.file) ?: return@withLock
+            state.value = rules
         }
     }
 
-    private suspend fun loadFromFile(file: File): List<PermissionRule> =
+    private suspend fun loadFromFile(file: File): List<PermissionRule>? =
         withContext(Dispatchers.IO) {
             loadFromResolvedFile(pathMapper.resolveHostFile(file))
         }
 
-    private suspend fun loadFromResolvedFile(file: File): List<PermissionRule> =
+    /** 文件不存在视为空列表；解析失败返回 null，调用方必须据此拒绝写回，否则会把旧规则覆盖掉。 */
+    private suspend fun loadFromResolvedFile(file: File): List<PermissionRule>? =
         withContext(Dispatchers.IO) {
             if (!file.isFile) return@withContext emptyList()
             runCatching {
                 JSON.decodeFromString<PermissionFile>(file.readText()).toRuleList()
-            }.getOrElse {
+            }.onFailure {
                 FileLogger.w(TAG, "读取 ${file.path} 失败: ${it.message}")
-                emptyList()
-            }
+            }.getOrNull()
         }
 
     private fun writeToFile(file: File, rules: List<PermissionRule>) =
@@ -199,10 +203,15 @@ class PermissionRulesRepository @Inject constructor(
     }
 
     suspend fun addToProject(project: ProjectContext, rule: PermissionRule) {
-        ensureProjectLoaded(project)
         mutex.withLock {
             val state = getProjectState(project)
-            val rules = (state.value ?: emptyList()).toMutableList()
+            // 以磁盘现状为基底；读不出来时中止，不把空列表写回去。
+            val current = loadFromResolvedFile(project.file)
+            if (current == null) {
+                FileLogger.w(TAG, "项目权限配置读取失败，已拒绝写入 ${project.file.path}")
+                return@withLock
+            }
+            val rules = current.toMutableList()
             if (rule !in rules) rules.add(rule)
             withContext(Dispatchers.IO) { writeToResolvedFile(project.file, rules) }
             state.value = rules
@@ -296,10 +305,15 @@ class PermissionRulesRepository @Inject constructor(
 
     // ── 内部写入 ────────────────────────────────────────────────
 
+    /** 以磁盘现状为基底；读不出来时中止，不把缓存或空列表写回去。 */
     private suspend fun editGlobal(mutate: (MutableList<PermissionRule>) -> Unit) {
-        ensureGlobalLoaded()
         mutex.withLock {
-            val list = (globalState.value ?: emptyList()).toMutableList()
+            val current = loadFromFile(globalFile)
+            if (current == null) {
+                FileLogger.w(TAG, "全局权限配置读取失败，已拒绝写入 ${globalFile.path}")
+                return@withLock
+            }
+            val list = current.toMutableList()
             mutate(list)
             withContext(Dispatchers.IO) { writeToFile(globalFile, list) }
             globalState.value = list
@@ -307,12 +321,17 @@ class PermissionRulesRepository @Inject constructor(
     }
 
     private suspend fun editProject(workspacePath: String, mutate: (MutableList<PermissionRule>) -> Unit) {
-        ensureProjectLoaded(workspacePath)
         mutex.withLock {
             val state = getProjectState(workspacePath)
-            val list = (state.value ?: emptyList()).toMutableList()
+            val file = projectFileForPath(workspacePath)
+            val current = loadFromFile(file)
+            if (current == null) {
+                FileLogger.w(TAG, "项目权限配置读取失败，已拒绝写入 ${file.path}")
+                return@withLock
+            }
+            val list = current.toMutableList()
             mutate(list)
-            withContext(Dispatchers.IO) { writeToFile(projectFileForPath(workspacePath), list) }
+            withContext(Dispatchers.IO) { writeToFile(file, list) }
             state.value = list
         }
     }

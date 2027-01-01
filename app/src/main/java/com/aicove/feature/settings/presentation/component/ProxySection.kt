@@ -43,13 +43,17 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
 import com.aicove.core.ui.AppSwitch
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.settings.data.repository.ProxyConfig
-import com.aicove.feature.settings.domain.model.ProxyType
+import com.aicove.core.net.ProxyConfig
+import com.aicove.core.net.ProxyType
 import com.aicove.feature.settings.presentation.SettingsViewModel.ProxyTestUiState
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Eye
 import compose.icons.feathericons.EyeOff
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
 
 /** 默认测试目标：返回 204 的连通性端点，不依赖响应体格式。 */
 private const val DEFAULT_TEST_URL = "https://www.google.com"

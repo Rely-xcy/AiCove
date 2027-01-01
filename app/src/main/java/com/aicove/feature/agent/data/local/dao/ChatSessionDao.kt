@@ -6,8 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
-import com.aicove.feature.agent.data.local.entity.DETACHED_FILE_SNAPSHOT
 import com.aicove.feature.agent.domain.model.AgentMode
+import com.aicove.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
 import kotlinx.coroutines.flow.Flow
 
 @Dao

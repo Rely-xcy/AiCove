@@ -3,7 +3,7 @@ package com.aicove.feature.agent.domain.subagent
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.model.AgentMode
 import com.aicove.feature.agent.domain.model.ReasoningEffort
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import org.yaml.snakeyaml.Yaml
 
 /**

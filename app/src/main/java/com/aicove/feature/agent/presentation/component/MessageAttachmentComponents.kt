@@ -39,8 +39,8 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.LocalImageViewer
 import com.aicove.core.ui.ThumbnailCache
 import com.aicove.core.util.ApkInstaller
-import com.aicove.feature.agent.presentation.AgentAttachment
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.agent.domain.model.AgentAttachment
+import com.aicove.core.workspace.FileAccessProvider
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.FileText

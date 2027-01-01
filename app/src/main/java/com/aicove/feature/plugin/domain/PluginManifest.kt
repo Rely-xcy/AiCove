@@ -1,70 +1,13 @@
 package com.aicove.feature.plugin.domain
 
 import kotlinx.serialization.json.JsonObject
+import com.aicove.core.plugin.LocalizedText
+import com.aicove.core.plugin.PluginUiSlots
+import com.aicove.core.plugin.PluginUiEntryKind
+import com.aicove.core.plugin.PluginUiEntryWhenRef
 
 /** `contributes` 里指向包内文件的一条贡献。[file] 相对于包根目录。 */
 data class PluginContributionRef(val id: String, val file: String)
-
-/**
- * 插件页可挂载的宿主槽位。插件只能取这里的值，不能自定义插入位置，
- * 避免第三方入口打乱宿主布局；新增槽位属于宿主插件 API 变更。
- */
-object PluginUiSlots {
-    const val SETTINGS_GENERAL = "settings.general"
-    const val SETTINGS_AI = "settings.ai"
-    const val SETTINGS_ENVIRONMENT = "settings.environment"
-    const val SETTINGS_PERMISSIONS = "settings.permissions"
-    const val SETTINGS_DATA = "settings.data"
-    const val SETTINGS_HELP = "settings.help"
-
-    /** 侧栏底部、浏览器与设置之上。 */
-    const val DRAWER_FOOTER = "drawer.footer"
-
-    /** 聊天顶栏「更多」菜单底部。 */
-    const val CHAT_HEADER_MENU = "chat.header.menu"
-
-    /** 聊天空态建议区。 */
-    const val CHAT_WELCOME = "chat.welcome"
-
-    /** 会话长按菜单。 */
-    const val CHAT_SESSION_MENU = "chat.session.menu"
-
-    /** 文件树文件/目录长按菜单。 */
-    const val FILES_TREE_MENU = "files.tree.menu"
-
-    /** 代码编辑器选中文本后的浮动菜单。 */
-    const val EDITOR_SELECTION_MENU = "editor.selection.menu"
-
-    /** 备份页「选择导出数据」组末尾，用于插件提供额外数据选项。 */
-    const val BACKUP_DATA = "backup.data"
-
-    val ALL = setOf(
-        SETTINGS_GENERAL, SETTINGS_AI, SETTINGS_ENVIRONMENT, SETTINGS_PERMISSIONS, SETTINGS_DATA, SETTINGS_HELP,
-        DRAWER_FOOTER, CHAT_HEADER_MENU, CHAT_WELCOME, CHAT_SESSION_MENU, FILES_TREE_MENU, EDITOR_SELECTION_MENU,
-        BACKUP_DATA
-    )
-
-    /** 这些槽位只接受动作入口，不提供页面或提示词。 */
-    val ACTION_ONLY = setOf(FILES_TREE_MENU, EDITOR_SELECTION_MENU)
-
-    /** 这些槽位只接受数据选项：没有页面、没有 handler，由宿主渲染开关。 */
-    val DATA_ONLY = setOf(BACKUP_DATA)
-
-    /** 单插件在每个槽位可声明的入口数；超出在安装时拒绝，避免一个插件挤满列表。 */
-    const val MAX_ENTRIES_PER_PLUGIN = 2
-
-    /** 设置页槽位：只接受页面入口，交互型入口在聊天上下文里使用。 */
-    fun isSettingsSlot(slot: String): Boolean = slot.startsWith("settings.")
-}
-
-/** 槽位入口的三种形态：HTML 页面、调用插件 runtime 的动作，或宿主渲染的数据选项。 */
-enum class PluginUiEntryKind { PAGE, ACTION, DATA }
-
-/** `uiEntries[].when` 的文件过滤条件；目前只用于编辑器选区菜单。 */
-data class PluginUiEntryWhenRef(
-    val extensions: List<String> = emptyList(),
-    val filenames: List<String> = emptyList()
-)
 
 /**
  * `contributes.uiEntries` 声明的一个槽位入口。`page` 与 `handler` 必须且只能出现一个；
@@ -142,6 +85,16 @@ data class PluginWorkspaceToolRef(
     val pageFile: String
 )
 
+/**
+ * `contributes.dashboards` 声明的输入框上方自定义面板：卡片由 runtime [handler] 渲染，
+ * 按钮经同一 handler 回调。[refreshOn] 为 `DashboardRefreshReason.id` 列表，空表示默认时机。
+ */
+data class PluginDashboardRef(
+    val id: String,
+    val handler: String,
+    val refreshOn: List<String> = emptyList()
+)
+
 /** 插件运行时类型：`javascript` 用 node 启动，`python` 用 python3 启动。 */
 object PluginRuntimeTypes {
     const val JAVASCRIPT = "javascript"
@@ -182,103 +135,6 @@ object PluginHookModes {
     const val REVIEW = "review"
 
     val ALL = setOf(OBSERVE, TRANSFORM, REVIEW)
-}
-
-/** 宿主支持的插件生命周期事件；清单 `event` 只能取这里的值。 */
-object PluginHookEvents {
-    /** App 进程启动完成；用于常驻插件初始化自己的进程与服务。 */
-    const val APP_STARTED = "app.started"
-    const val APP_FOREGROUND_CHANGED = "app.foreground.changed"
-    const val WORKSPACE_CHANGED = "workspace.changed"
-    const val CHAT_SESSION_CREATED = "chat.session.created"
-    const val CHAT_SESSION_SELECTED = "chat.session.selected"
-    const val CHAT_MODEL_CHANGED = "chat.model.changed"
-    const val CHAT_MODE_CHANGED = "chat.mode.changed"
-    const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
-    const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
-
-    /**
-     * 本机原生聊天中已经完成、可读的助手消息的显示转换。只允许 `transform`；
-     * 返回值只用于聊天界面投影，不回写消息、上下文或日志。
-     */
-    const val CHAT_MESSAGE_DISPLAY = PluginChatDisplayHook.EVENT
-
-    const val AGENT_RUN_STARTED = "agent.run.started"
-    const val AGENT_RUN_FINISHED = "agent.run.finished"
-    const val AGENT_REQUEST_STARTED = "agent.request.started"
-    const val AGENT_REQUEST_FINISHED = "agent.request.finished"
-    const val AGENT_TOOL_STARTED = "agent.tool.started"
-    const val AGENT_TOOL_FINISHED = "agent.tool.finished"
-    const val AGENT_COMPACTION = "agent.compaction"
-
-    /** 一次工具调用执行前；可拒绝或改写参数，改写后重新走完整权限判断。 */
-    const val AGENT_TOOL_BEFORE = "agent.tool.before"
-
-    /** 一次工具调用成功结束后；可改写结果的 `data`。 */
-    const val AGENT_TOOL_AFTER = "agent.tool.after"
-
-    /** 每次实际发出 provider HTTP 请求前；可改写 URL、headers 与 JSON body。 */
-    const val AGENT_HTTP_BEFORE = "agent.http.before"
-
-    /** 宿主判定需要使用者确认后、弹窗前的代审核。 */
-    const val AGENT_PERMISSION_REVIEW = "agent.permission.review"
-
-    /** 插件安装或版本替换完成；只派发给该插件自身。 */
-    const val PLUGIN_INSTALLED = "plugin.installed"
-
-    /** 插件卸载生效前；此时安装目录与数据目录仍可访问。 */
-    const val PLUGIN_UNINSTALLED = "plugin.uninstalled"
-
-    /** 插件启用生效后。 */
-    const val PLUGIN_ENABLED = "plugin.enabled"
-
-    /** 插件停用生效前；此时插件仍可运行。 */
-    const val PLUGIN_DISABLED = "plugin.disabled"
-
-    /** 一次完整备份开始写入归档前；payload 带插件暂存目录，插件把额外数据写入其中。 */
-    const val BACKUP_EXPORT_BEFORE = "backup.export.before"
-
-    /** 一次还原成功后；payload 带备份包中该插件区段的暂存目录，插件从其中恢复数据。 */
-    const val BACKUP_IMPORT_FINISHED = "backup.import.finished"
-
-    /** 涉及备份文件与使用者数据的事件；声明这些事件必须同时声明 contributes.backup。 */
-    val BACKUP = setOf(BACKUP_EXPORT_BEFORE, BACKUP_IMPORT_FINISHED)
-
-    /** 只允许 `mode: "transform"` 的事件。 */
-    val TRANSFORM = setOf(AGENT_TOOL_BEFORE, AGENT_TOOL_AFTER, AGENT_HTTP_BEFORE, CHAT_MESSAGE_DISPLAY)
-
-    /** 只允许 `mode: "review"` 的事件。 */
-    val REVIEW = setOf(AGENT_PERMISSION_REVIEW)
-
-    val ALL = setOf(
-        APP_STARTED,
-        APP_FOREGROUND_CHANGED,
-        WORKSPACE_CHANGED,
-        CHAT_SESSION_CREATED,
-        CHAT_SESSION_SELECTED,
-        CHAT_MODEL_CHANGED,
-        CHAT_MODE_CHANGED,
-        CHAT_MESSAGES_CHANGED,
-        CHAT_APPROVAL_CHANGED,
-        CHAT_MESSAGE_DISPLAY,
-        AGENT_RUN_STARTED,
-        AGENT_RUN_FINISHED,
-        AGENT_REQUEST_STARTED,
-        AGENT_REQUEST_FINISHED,
-        AGENT_TOOL_STARTED,
-        AGENT_TOOL_FINISHED,
-        AGENT_COMPACTION,
-        AGENT_TOOL_BEFORE,
-        AGENT_TOOL_AFTER,
-        AGENT_HTTP_BEFORE,
-        AGENT_PERMISSION_REVIEW,
-        PLUGIN_INSTALLED,
-        PLUGIN_UNINSTALLED,
-        PLUGIN_ENABLED,
-        PLUGIN_DISABLED,
-        BACKUP_EXPORT_BEFORE,
-        BACKUP_IMPORT_FINISHED
-    )
 }
 
 /**
@@ -469,6 +325,7 @@ data class PluginManifest(
     val languageServers: List<PluginLanguageServerRef> = emptyList(),
     val workspaceTools: List<PluginWorkspaceToolRef> = emptyList(),
     val uiEntries: List<PluginUiEntryRef> = emptyList(),
+    val dashboards: List<PluginDashboardRef> = emptyList(),
     val runtime: PluginRuntimeRef? = null,
     val tools: List<PluginToolRef> = emptyList(),
     val hooks: List<PluginHookRef> = emptyList(),
@@ -488,6 +345,7 @@ data class PluginManifest(
     /** 清单声明的贡献总数。 */
     val contributionCount: Int
         get() = skills.size + agents.size + languages.size + completions.size + languageServers.size + workspaceTools.size + uiEntries.size +
+            dashboards.size +
             tools.size + hooks.size + mcp.size + executionBackends.size +
             workflows.size + sessions.size + themes.size +
             (if (shizuku != null) 1 else 0) +
@@ -517,7 +375,17 @@ enum class PluginErrorCode {
     CONTENT_INVALID,
     THEME_DEV_UNSUPPORTED,
     STORAGE_FAILED,
-    PREVIEW_EXPIRED
+    PREVIEW_EXPIRED,
+    REPOSITORY_INVALID,
+    REPOSITORY_UNREACHABLE,
+    RELEASE_NOT_FOUND,
+    DOWNLOAD_FAILED,
+
+    /** 开发项目声明的依赖尚未在项目目录安装；[PluginError.detail] 为安装命令。 */
+    DEV_DEPENDENCIES_MISSING,
+
+    /** 开发项目自动构建失败；[PluginError.detail] 为终端输出尾部。 */
+    DEV_BUILD_FAILED
 }
 
 data class PluginError(val code: PluginErrorCode, val detail: String = "")

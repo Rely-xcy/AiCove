@@ -5,7 +5,7 @@ import com.aicove.feature.agent.domain.tool.FileVersionRegistry
 import com.aicove.feature.agent.domain.tool.STALE_FILE_CODE
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.tool.WorkspaceFileLock
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import com.aicove.testutil.TestFileAccessProvider
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray

@@ -21,9 +21,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
+import com.aicove.core.ui.MarkdownContent
 import com.aicove.feature.agent.domain.prompt.PromptFragment
 import com.aicove.feature.agent.domain.prompt.PromptFragmentSource
-import com.aicove.feature.agent.presentation.component.MarkdownContent
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
 
 /**
  * 提示词片段详情页：只读预览——编号/名称/来源、摘要、正文（Markdown）。

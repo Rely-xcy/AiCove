@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import androidx.compose.material3.AlertDialog
 import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -57,7 +58,6 @@ import com.aicove.core.ui.MARKDOWN_MAX_EDGE
 import com.aicove.core.ui.THUMBNAIL_MAX_EDGE
 import com.aicove.core.ui.decodeSampledBitmap
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.plugin.presentation.currentLanguageTag
 import com.aicove.feature.settings.data.remote.SponsorMethod
 import com.aicove.feature.settings.data.remote.SponsorUser
 import com.aicove.feature.settings.presentation.SponsorUiState
@@ -73,7 +73,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
-import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsEmptyState
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
+import com.aicove.core.ui.openUrl
 
 @Composable
 internal fun SponsorSectionHost(viewModel: SponsorViewModel) {

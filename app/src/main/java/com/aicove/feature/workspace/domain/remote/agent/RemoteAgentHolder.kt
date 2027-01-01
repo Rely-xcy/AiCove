@@ -1,10 +1,10 @@
 package com.aicove.feature.workspace.domain.remote.agent
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ConnectionState
-import com.aicove.feature.agent.domain.container.RemoteFileOps
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.execution.domain.ConnectionState
+import com.aicove.feature.execution.domain.RemoteFileOps
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.core.workspace.FileAccessProvider
 import dagger.Lazy
 import java.nio.file.FileAlreadyExistsException
 import javax.inject.Inject

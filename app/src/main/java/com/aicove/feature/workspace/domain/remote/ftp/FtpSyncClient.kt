@@ -1,7 +1,7 @@
 package com.aicove.feature.workspace.domain.remote.ftp
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.remote.RemoteAuth
+import com.aicove.feature.execution.domain.RemoteAuth
 import com.aicove.feature.workspace.domain.remote.RemoteFileInfo
 import com.aicove.feature.workspace.domain.remote.RemoteFileRejectedException
 import com.aicove.feature.workspace.domain.remote.RemoteSyncClient

@@ -6,20 +6,23 @@ import androidx.test.core.app.ApplicationProvider
 import com.aicove.feature.agent.data.local.database.AgentDatabase
 import com.aicove.feature.agent.data.local.entity.AgentMessageEntity
 import com.aicove.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicove.feature.agent.data.repository.RoomLlmCallRecordRepository
+import com.aicove.feature.agent.data.repository.RoomMessageRepository
 import com.aicove.feature.agent.domain.model.AgentMessage
 import com.aicove.feature.agent.domain.model.CONTEXT_COMPACTION_MARKER
 import com.aicove.feature.agent.domain.model.id
+import com.aicove.feature.agent.domain.preferences.AgentRuntimeSettings
 import com.aicove.feature.agent.domain.prompt.SystemPromptProvider
 import com.aicove.feature.agent.domain.provider.AIProvider
 import com.aicove.feature.agent.domain.provider.AIResponse
+import com.aicove.feature.agent.domain.provider.ModelMetadataSource
 import com.aicove.feature.agent.domain.session.MessagePersistenceUseCase
 import com.aicove.feature.agent.domain.workflow.AgentEvent
 import com.aicove.feature.agent.domain.workflow.CompactedHistoryArchive
 import com.aicove.feature.agent.domain.workflow.ContextCompactor
 import com.aicove.feature.agent.domain.workflow.TurnPersistence
-import com.aicove.feature.settings.data.remote.ModelMetadataService
-import com.aicove.feature.settings.data.repository.GeneralSettingsRepository
-import com.aicove.feature.settings.domain.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ProviderType
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -102,7 +105,7 @@ class AgentMessageDaoRewindTest {
         assertFalse(byId.getValue("marker").isCompacted)
 
         // 回放上下文仍是「摘要 + 保留的压缩后历史」，没有退回压缩前的全量历史。
-        val history = MessagePersistenceUseCase(dao, db, com.aicove.feature.plugin.runtime.PluginObservationEvents { null }).buildHistory(SESSION, "pending")
+        val history = MessagePersistenceUseCase(RoomMessageRepository(dao, db), com.aicove.feature.plugin.runtime.PluginObservationEvents { null }).buildHistory(SESSION, "pending")
         assertEquals(listOf("marker", "summary", "kept"), history.map { it.id })
     }
 
@@ -171,7 +174,7 @@ class AgentMessageDaoRewindTest {
     @Test
     fun automaticRoomCompactionPersistsMarkerSummaryAndTailForNextTurn() = runTest {
         val originalRows = seedCompactionHistory()
-        val persistence = MessagePersistenceUseCase(dao, db, com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
+        val persistence = MessagePersistenceUseCase(RoomMessageRepository(dao, db), com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
         val original = persistence.buildHistory(SESSION, "pending")
         assertEquals(originalRows.map { it.id }, original.map { it.id })
         val sink = mockk<TurnPersistence>(relaxed = true)
@@ -201,7 +204,7 @@ class AgentMessageDaoRewindTest {
     fun automaticRoomCompactionReplacesOlderSummaryWithoutPersistedMarker() = runTest {
         seedCompactionHistory()
         dao.insert(message("legacy-summary", 50, role = "ASSISTANT", summary = true))
-        val persistence = MessagePersistenceUseCase(dao, db, com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
+        val persistence = MessagePersistenceUseCase(RoomMessageRepository(dao, db), com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
         val original = persistence.buildHistory(SESSION, "pending")
         val result = compactor(persistence).compactIfNeeded(original, summaryProvider(), sessionId = SESSION)
 
@@ -215,7 +218,7 @@ class AgentMessageDaoRewindTest {
     @Test
     fun automaticRoomCompactionKeepsHistoryWhenCandidateContentChangesDuringSummary() = runTest {
         val originalRows = seedCompactionHistory()
-        val persistence = MessagePersistenceUseCase(dao, db, com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
+        val persistence = MessagePersistenceUseCase(RoomMessageRepository(dao, db), com.aicove.feature.plugin.runtime.PluginObservationEvents { null })
         val original = persistence.buildHistory(SESSION, "pending")
         val editedTail = originalRows.last().copy(content = "updated request")
         val sink = mockk<TurnPersistence>(relaxed = true)
@@ -233,7 +236,7 @@ class AgentMessageDaoRewindTest {
         assertSame(original, result.messages)
         assertEquals("History changed while summarizing", events.filterIsInstance<AgentEvent.CompactionFailed>().single().reason)
         assertEquals(originalRows.dropLast(1) + editedTail, dao.getMessagesBySessionOnce(SESSION))
-        val replay = MessagePersistenceUseCase(dao, db, com.aicove.feature.plugin.runtime.PluginObservationEvents { null }).buildHistory(SESSION, "pending")
+        val replay = MessagePersistenceUseCase(RoomMessageRepository(dao, db), com.aicove.feature.plugin.runtime.PluginObservationEvents { null }).buildHistory(SESSION, "pending")
         assertEquals(
             original.dropLast(1) + AgentMessage.UserMessage(id = editedTail.id, content = editedTail.content),
             replay
@@ -256,19 +259,24 @@ class AgentMessageDaoRewindTest {
     }
 
     private fun compactor(persistence: MessagePersistenceUseCase): ContextCompactor {
-        val metadata = mockk<ModelMetadataService>()
+        val metadata = mockk<ModelMetadataSource>()
         coEvery { metadata.resolve(any(), any(), any()) } returns ModelMetadata(id = "summary", contextTokens = 16_000)
-        val settings = mockk<GeneralSettingsRepository>()
+        val settings = mockk<AgentRuntimeSettings>()
         coEvery { settings.compactionThresholdPercent() } returns 70
         val prompts = mockk<SystemPromptProvider>()
         every { prompts.resolvePrompt(any()) } returns "{{INSTRUCTION}}"
         val archive = mockk<CompactedHistoryArchive>()
         every { archive.archive(any(), any(), any()) } returns null
-        return ContextCompactor(dao, metadata, prompts, db.llmCallRecordDao(), settings, persistence, archive, mockk(relaxed = true))
+        return ContextCompactor(
+            RoomMessageRepository(dao, db), metadata, prompts,
+            RoomLlmCallRecordRepository(db.llmCallRecordDao()), settings, persistence,
+            archive, mockk(relaxed = true)
+        )
     }
 
     private fun summaryProvider(): AIProvider = mockk<AIProvider>().also { provider ->
         every { provider.providerId } returns "provider"
+        every { provider.providerType } returns ProviderType.OPENAI
         every { provider.model } returns "summary"
         every { provider.maxOutputTokens } returns 8_000
         every { provider.maxOutputTokens = any() } returns Unit

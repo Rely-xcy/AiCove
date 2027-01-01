@@ -1,8 +1,8 @@
 package com.aicove.feature.agent.domain.tool.container
 
-import com.aicove.feature.agent.domain.container.BoundedOutput
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.agent.domain.container.CommandEvent
+import com.aicove.feature.execution.domain.BoundedOutput
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.execution.domain.CommandEvent
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ParameterType
@@ -13,7 +13,7 @@ import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
 import com.aicove.feature.agent.domain.tool.ToolStreamEvent
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

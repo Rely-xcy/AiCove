@@ -1,8 +1,8 @@
 package com.aicove.feature.agent.domain.tool.explorer
 
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.domain.FileAccessProvider
-import com.aicove.feature.workspace.domain.FileEntry
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.FileEntry
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

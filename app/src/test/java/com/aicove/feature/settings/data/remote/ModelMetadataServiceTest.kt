@@ -1,6 +1,6 @@
 package com.aicove.feature.settings.data.remote
 
-import com.aicove.feature.settings.domain.model.ProviderType
+import com.aicove.feature.agent.domain.provider.model.ProviderType
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

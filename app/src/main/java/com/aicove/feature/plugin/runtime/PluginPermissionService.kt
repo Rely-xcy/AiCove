@@ -1,13 +1,13 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.data.local.dao.ChatSessionDao
+import com.aicove.feature.agent.domain.repository.ChatSessionRepository
 import com.aicove.feature.agent.domain.permission.PermissionChoice
 import com.aicove.feature.agent.domain.tool.PendingToolPermission
 import com.aicove.feature.agent.domain.tool.ToolPermissionManager
 import com.aicove.feature.plugin.domain.PluginHostException
 import com.aicove.feature.plugin.domain.PluginHostPaths
 import com.aicove.feature.plugin.domain.PluginManager
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
 class PluginPermissionService @Inject constructor(
     private val pluginManager: PluginManager,
     private val workspaceRepository: WorkspaceRepository,
-    private val sessions: ChatSessionDao,
+    private val sessions: ChatSessionRepository,
     private val permissions: ToolPermissionManager,
     private val externalSessionStore: ExternalSessionStore
 ) {

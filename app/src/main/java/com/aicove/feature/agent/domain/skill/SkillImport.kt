@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.skill
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
@@ -77,7 +77,7 @@ internal object SkillImporter {
         if (parsed.instructions.isBlank()) {
             return SkillImportReport(emptyList(), fatal = SkillImportError.EMPTY_CONTENT)
         }
-        val content = SkillParser.serialize(name, parsed.description, parsed.requiredTools, parsed.instructions)
+        val content = SkillParser.serialize(name, parsed.description, parsed.requiredTools, parsed.instructions, parsed.triggers)
         return try {
             provider.writeFile("${rootFor(skillsRoot, name)}/$SKILL_FILE", content, overwrite = true)
             SkillImportReport(imported = listOf(name))

@@ -9,7 +9,7 @@ import com.aicove.feature.agent.domain.model.AgentMode
 import com.aicove.feature.agent.domain.model.ChatSession
 import com.aicove.feature.agent.domain.model.GoalStatus
 import com.aicove.feature.agent.domain.model.ReasoningEffort
-import com.aicove.feature.workspace.domain.model.WorkspaceRef
+import com.aicove.core.workspace.model.WorkspaceRef
 
 @Entity(
     tableName = "chat_sessions",
@@ -114,3 +114,5 @@ data class ChatSessionEntity(
         )
     }
 }
+
+fun ChatSession.toEntity(): ChatSessionEntity = ChatSessionEntity.fromDomain(this)

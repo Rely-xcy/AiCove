@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,9 @@ import com.aicove.feature.settings.domain.model.StorageEntry
 import com.aicove.feature.settings.domain.model.formatStorageSize
 import com.aicove.feature.settings.presentation.StorageUiState
 import com.aicove.feature.settings.presentation.StorageViewModel
-import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
 
 /** 分类色点缩进宽度：色点 10dp + 与标题的间距，明细行据此与标题左对齐。 */
 private val DetailIndent = 10.dp + Spacing.md

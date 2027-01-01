@@ -43,6 +43,9 @@ import com.aicove.feature.settings.presentation.SkillSaveState
 import com.aicove.feature.settings.presentation.SkillUiEntry
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.settingsPageBackground
 
 /**
  * 技能新建/编辑页：自带顶栏（与 [SubAgentEditorScreen] 一致，不能嵌进设置页的 Scaffold）。
@@ -65,6 +68,9 @@ internal fun SkillEditorScreen(
 ) {
     var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
     var description by rememberSaveable { mutableStateOf(initial?.description ?: "") }
+    var triggersText by rememberSaveable {
+        mutableStateOf(initial?.triggers?.joinToString(", ").orEmpty())
+    }
     var instructions by rememberSaveable { mutableStateOf(initial?.instructions ?: "") }
     var scopeIsGlobal by rememberSaveable {
         mutableStateOf(initial?.scope?.let { it == SkillScope.GLOBAL } ?: (defaultScope == SkillScope.GLOBAL))
@@ -108,7 +114,8 @@ internal fun SkillEditorScreen(
                                     name = name.trim(),
                                     description = description.trim(),
                                     instructions = instructions.trim(),
-                                    requiredTools = initial?.requiredTools ?: emptyList()
+                                    requiredTools = initial?.requiredTools ?: emptyList(),
+                                    triggers = parseTriggers(triggersText)
                                 ),
                                 scope
                             )
@@ -166,6 +173,13 @@ internal fun SkillEditorScreen(
                         minLines = 2,
                         maxLines = 4
                     )
+                    AppTextField(
+                        value = triggersText,
+                        onValueChange = { triggersText = it },
+                        label = stringResource(R.string.skills_triggers),
+                        placeholder = stringResource(R.string.skills_triggers_hint),
+                        singleLine = true
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -208,6 +222,9 @@ internal fun SkillEditorScreen(
         }
     }
 }
+
+private fun parseTriggers(text: String): List<String> =
+    text.split(',', '，', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 private fun SkillSaveError.messageRes(): Int = when (this) {
     SkillSaveError.INVALID_NAME -> R.string.skills_editor_error_invalid_name

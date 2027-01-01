@@ -1,8 +1,9 @@
 package com.aicove.feature.plugin.runtime
 
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import com.aicove.core.net.GitHubMirrorLookup
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.LinuxContainerEngine
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -31,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -699,7 +701,10 @@ class PluginBinaryChannelTest {
             eventBus = mockk(relaxed = true),
             workflowEventBus = mockk(relaxed = true),
             overlayManager = mockk(relaxed = true),
-            hostApiDispatcher = mockk(relaxed = true)
+            hostApiDispatcher = mockk(relaxed = true),
+            githubMirror = object : GitHubMirrorLookup {
+                override val mirror = flowOf("")
+            }
         )
 
     private fun createChannel(sockPath: File, token: String): PluginBinaryChannel =

@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -48,7 +49,10 @@ import compose.icons.feathericons.Shield
 import compose.icons.feathericons.Sun
 import compose.icons.feathericons.Terminal
 import compose.icons.feathericons.Zap
-import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
 
 /**
  * 「软件权限」二级页：集中展示并管理系统级权限。

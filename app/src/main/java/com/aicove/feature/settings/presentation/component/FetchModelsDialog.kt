@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import androidx.compose.material3.AlertDialog
 import com.aicove.core.theme.Radius
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
@@ -47,8 +48,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.semanticColors
-import com.aicove.feature.settings.domain.model.ModelMetadata
-import com.aicove.feature.settings.domain.model.modelMetadataKey
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.modelMetadataKey
 import com.aicove.feature.settings.presentation.FetchState
 import androidx.compose.ui.semantics.contentDescription
 import compose.icons.FeatherIcons
@@ -57,7 +58,11 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Plus
 import androidx.compose.ui.res.stringResource
 import com.aicove.R
-import androidx.compose.material3.AlertDialog
+import com.aicove.core.ui.ModelSearchField
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.settingsPageBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

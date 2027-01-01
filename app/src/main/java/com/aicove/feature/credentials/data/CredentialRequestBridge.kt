@@ -3,8 +3,8 @@ package com.aicove.feature.credentials.data
 import android.content.Context
 import com.aicove.core.branding.BrandPaths
 import com.aicove.core.util.FileLogger
-import com.aicove.core.watch.FileChangeHub
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
+import com.aicove.feature.workspace.watch.FileChangeHub
+import com.aicove.feature.execution.domain.LinuxContainerEngine
 import com.aicove.feature.credentials.domain.model.GitCredential
 import com.aicove.feature.credentials.domain.repository.CredentialRepository
 import dagger.hilt.android.qualifiers.ApplicationContext

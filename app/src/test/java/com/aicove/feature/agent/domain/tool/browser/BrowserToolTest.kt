@@ -5,7 +5,9 @@ import com.aicove.R
 import com.aicove.core.util.FileLogger
 import com.aicove.feature.agent.domain.model.AgentContext
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.core.workspace.FileAccessProvider
+import com.aicove.core.workspace.model.BrowserWorkspaceToken
+import com.aicove.core.workspace.model.StaleBrowserWorkspaceException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
-import com.aicove.feature.plugin.domain.PluginPage
+import com.aicove.core.plugin.PluginPage
 import com.aicove.feature.plugin.domain.PluginWorkspaceTool
 import com.aicove.feature.plugin.presentation.PluginWebBridge
 import com.aicove.feature.plugin.presentation.PluginWebPanelScreen

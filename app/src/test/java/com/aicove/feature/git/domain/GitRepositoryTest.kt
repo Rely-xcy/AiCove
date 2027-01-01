@@ -1,15 +1,15 @@
 package com.aicove.feature.git.domain
 
-import com.aicove.feature.agent.domain.container.BackendCapabilities
-import com.aicove.feature.agent.domain.container.BuiltinLocalProotBackend
-import com.aicove.feature.agent.domain.container.BuiltinRemoteSshBackend
-import com.aicove.feature.agent.domain.container.CommandEngine
-import com.aicove.feature.agent.domain.container.CommandResult
-import com.aicove.feature.agent.domain.container.ExecutionBackend
-import com.aicove.feature.agent.domain.container.ExecutionBackendRegistry
-import com.aicove.feature.agent.domain.container.LinuxContainerEngine
-import com.aicove.feature.agent.domain.container.RemoteSshConnection
-import com.aicove.feature.agent.domain.container.RemoteSshEngine
+import com.aicove.feature.execution.domain.BackendCapabilities
+import com.aicove.feature.execution.domain.BuiltinLocalProotBackend
+import com.aicove.feature.execution.domain.BuiltinRemoteSshBackend
+import com.aicove.feature.execution.domain.CommandEngine
+import com.aicove.feature.execution.domain.CommandResult
+import com.aicove.feature.execution.domain.ExecutionBackend
+import com.aicove.feature.execution.domain.ExecutionBackendRegistry
+import com.aicove.feature.execution.domain.LinuxContainerEngine
+import com.aicove.feature.execution.domain.RemoteSshConnection
+import com.aicove.feature.execution.domain.RemoteSshEngine
 import com.aicove.feature.terminal.domain.RemoteTerminalSessionManager
 import com.aicove.feature.terminal.domain.TerminalSessionManager
 import com.aicove.feature.workspace.domain.LocalFileAccess
@@ -21,11 +21,11 @@ import com.aicove.feature.git.domain.model.GitGraphRef
 import com.aicove.feature.git.domain.model.GitStatus
 import com.aicove.feature.git.domain.model.GitTag
 import com.aicove.feature.git.domain.model.GraphCommit
-import com.aicove.feature.settings.data.repository.ExecutionMode
-import com.aicove.feature.settings.data.repository.ExecutionModeHolder
-import com.aicove.feature.terminal.domain.TerminalSessionProvider
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.execution.domain.ExecutionMode
+import com.aicove.feature.execution.domain.ExecutionModeHolder
+import com.aicove.feature.execution.domain.TerminalSessionProvider
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.core.workspace.FileAccessProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -132,6 +132,41 @@ class GitRepositoryTest {
     }
 
     @Test
+    fun status_repeatedObjectReadErrors_failInsteadOfCreatingFileRows() = runTest {
+        val error = "error: unable to open loose object ${"a".repeat(40)}: Permission denied"
+        val output = "$error\n$error\nfatal: bad object HEAD"
+        val repo = createRepo(output, exitCode = 128)
+
+        val failure = runCatching { repo.status() }.exceptionOrNull()
+
+        assertTrue(failure is GitCommandFailureException)
+        assertEquals(output, (failure as GitCommandFailureException).output)
+    }
+
+    @Test
+    fun status_ignoresDiagnosticsMixedWithSuccessfulPorcelainOutput() = runTest {
+        val warning = "warning: unable to access ignore file: Permission denied"
+        val status = createRepo("$warning\n## main\n$warning\nXX invalid\nMM: malformed\n M error: report.txt").status()
+
+        assertEquals("main", status.branch)
+        assertTrue(status.staged.isEmpty())
+        assertEquals(listOf(GitFileChange("error: report.txt", "M", staged = false)), status.unstaged)
+        assertTrue(status.conflicted.isEmpty())
+        assertTrue(status.untracked.isEmpty())
+    }
+
+    @Test
+    fun status_repeatedPaths_areUniqueWithinEachSection() = runTest {
+        val rows = "MM file.kt\nUU conflict.kt\n?? new.kt\n"
+        val status = createRepo(rows.repeat(2)).status()
+
+        assertEquals(listOf("file.kt"), status.staged.map { it.path })
+        assertEquals(listOf("file.kt"), status.unstaged.map { it.path })
+        assertEquals(listOf("conflict.kt"), status.conflicted.map { it.path })
+        assertEquals(listOf("new.kt"), status.untracked)
+    }
+
+    @Test
     fun status_noUpstream_upstreamNull() = runTest {
         val repo = createRepo("## main")
         val status = repo.status()
@@ -166,6 +201,12 @@ class GitRepositoryTest {
         val status = repo.status()
         assertEquals(listOf(GitFileChange("新目录/新名.txt", "R", staged = true)), status.staged)
         assertTrue(status.unstaged.isEmpty())
+    }
+
+    @Test
+    fun status_literalArrowInFilename_isNotARename() = runTest {
+        val status = createRepo("?? \"a -> b\"\n?? \"c -> b\"").status()
+        assertEquals(listOf("a -> b", "c -> b"), status.untracked)
     }
 
     @Test
@@ -347,6 +388,12 @@ class GitRepositoryTest {
         )
         val files = repo.untrackedFilesIn("newDir")
         assertEquals(listOf("newDir/1.txt", "newDir/2.txt", "中文/新文件.txt"), files)
+    }
+
+    @Test
+    fun untrackedFilesIn_ignoresWarningsAndDuplicateChildPaths() = runTest {
+        val repo = createRepo("warning: cannot access file\ndir/a\ndir/a\n\"dir/a b\"\n")
+        assertEquals(listOf("dir/a", "dir/a b"), repo.untrackedFilesIn("dir/"))
     }
 
     @Test

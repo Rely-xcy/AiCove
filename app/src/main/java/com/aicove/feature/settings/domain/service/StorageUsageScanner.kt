@@ -4,13 +4,12 @@ import android.content.Context
 import com.aicove.R
 import com.aicove.core.util.AILogger
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.data.local.dao.AgentMessageDao
-import com.aicove.feature.agent.data.local.database.AgentDatabase
-import com.aicove.feature.agent.domain.container.ContainerInstaller
-import com.aicove.feature.agent.domain.container.ContainerProfile
+import com.aicove.feature.agent.domain.repository.MessageRepository
 import com.aicove.feature.agent.domain.tool.ToolOutputStore
 import com.aicove.feature.agent.domain.tool.file.VisionSessionStore
-import com.aicove.feature.settings.data.repository.ContainerSettingsRepository
+import com.aicove.feature.execution.domain.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerProfile
+import com.aicove.feature.execution.domain.ContainerSettings
 import com.aicove.feature.settings.domain.model.CleanupKind
 import com.aicove.feature.settings.domain.model.DeviceSpace
 import com.aicove.feature.settings.domain.model.StorageCategory
@@ -47,10 +46,10 @@ import javax.inject.Singleton
 class StorageUsageScanner @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val containerInstaller: ContainerInstaller,
-    private val containerSettingsRepository: ContainerSettingsRepository,
+    private val containerSettingsRepository: ContainerSettings,
     private val toolOutputStore: ToolOutputStore,
     private val visionSessionStore: VisionSessionStore,
-    private val agentMessageDao: AgentMessageDao
+    private val messageRepository: MessageRepository
 ) {
 
     /**
@@ -94,11 +93,11 @@ class StorageUsageScanner @Inject constructor(
 
     // ── 各分类 ──────────────────────────────────────────────────────────────
 
-    /** 聊天记录：整个 databases 目录（本项目只有一个 Room 库，WAL 的 -wal/-shm 也在其中）。 */
+    /** 聊天记录：应用数据目录下的整个 databases 目录（本项目只有一个 Room 库，WAL 的 -wal/-shm 也在其中）。 */
     private suspend fun chatEntry(): StorageEntry {
-        val dbDir = context.getDatabasePath(AgentDatabase.DATABASE_NAME).parentFile
+        val dbDir = context.filesDir.parentFile?.let { File(it, DATABASES_DIR) }
         val bytes = dbDir?.let { dirSize(it) } ?: 0L
-        val details = runCatching { agentMessageDao.sessionStorageUsage(TOP_SESSIONS) }
+        val details = runCatching { messageRepository.sessionStorageUsage(TOP_SESSIONS) }
             .getOrDefault(emptyList())
             .filter { it.bytes > 0 }
             .map { usage ->
@@ -267,6 +266,7 @@ class StorageUsageScanner @Inject constructor(
         private const val IMAGES_DIR = "rootfs_images"
         private const val PROJECTS_DIR = "projects"
         private const val CHECKPOINTS_DIR = "checkpoints"
+        private const val DATABASES_DIR = "databases"
         private const val PREFS_DIR = "shared_prefs"
         private const val ATTACHMENTS_RELATIVE = ".aicode/attachments"
 

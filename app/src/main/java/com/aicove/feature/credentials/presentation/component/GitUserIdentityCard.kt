@@ -28,7 +28,7 @@ import com.aicove.R
 import com.aicove.core.theme.Radius
 import com.aicove.core.theme.Spacing
 import com.aicove.core.ui.AppTextField
-import com.aicove.feature.settings.presentation.component.SettingsGroupHeader
+import com.aicove.core.ui.SettingsGroupHeader
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 

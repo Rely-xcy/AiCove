@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.data.remote.openai
 
+import com.aicove.feature.agent.data.provider.OpenAIAdapter
 import com.aicove.feature.agent.domain.model.AgentMessage
-import com.aicove.feature.agent.domain.provider.OpenAIAdapter
 import com.aicove.feature.agent.domain.provider.StreamApiException
 import com.aicove.feature.agent.domain.provider.isRetriableNetworkError
 import com.google.gson.Gson

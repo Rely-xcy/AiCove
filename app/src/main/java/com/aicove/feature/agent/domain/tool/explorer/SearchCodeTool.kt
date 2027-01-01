@@ -1,15 +1,15 @@
 package com.aicove.feature.agent.domain.tool.explorer
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.CommandEngine
+import com.aicove.feature.execution.domain.CommandEngine
 import com.aicove.feature.agent.domain.tool.AgentTool
 import com.aicove.feature.agent.domain.tool.ParameterType
 import com.aicove.feature.agent.domain.tool.ToolCapability
 import com.aicove.feature.agent.domain.tool.ToolParameter
 import com.aicove.feature.agent.domain.tool.ToolPermissionPolicy
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.workspace.data.repository.WorkspaceRepository
-import com.aicove.feature.workspace.domain.PathHomeResolver
+import com.aicove.feature.workspace.domain.repository.WorkspaceRepository
+import com.aicove.feature.execution.domain.PathHomeResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

@@ -20,10 +20,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aicove.R
 import com.aicove.core.theme.Spacing
+import com.aicove.core.ui.MarkdownContent
 import com.aicove.feature.agent.domain.skill.SkillScope
-import com.aicove.feature.agent.presentation.component.MarkdownContent
-import com.aicove.feature.agent.presentation.component.MarkdownRenderCache
+import com.aicove.core.ui.MarkdownRenderCache
 import com.aicove.feature.settings.presentation.SkillUiEntry
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
 
 /**
  * 技能详情页：分组卡片——「是否启用」开关行、「摘要」描述卡、「正文」指令卡（Markdown 渲染）。
@@ -89,6 +91,20 @@ internal fun SkillDetailSection(
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.lg, vertical = 12.dp)
             )
+        }
+
+        if (entry.triggers.isNotEmpty()) {
+            SettingsGroupHeader(text = stringResource(R.string.skills_triggers))
+            SettingsGroup {
+                Text(
+                    text = entry.triggers.joinToString("、"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = 12.dp)
+                )
+            }
         }
 
         // 卡片 3：正文（Markdown 渲染）

@@ -50,8 +50,8 @@ import com.aicove.core.ui.ListSelectionState
 import com.aicove.core.ui.SelectionActionButton
 import com.aicove.core.ui.SelectionActionIconButton
 import com.aicove.core.ui.SwipeToDeleteRow
-import com.aicove.feature.plugin.runtime.PluginProviderIds
-import com.aicove.feature.settings.domain.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.PluginProviderIds
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Trash2

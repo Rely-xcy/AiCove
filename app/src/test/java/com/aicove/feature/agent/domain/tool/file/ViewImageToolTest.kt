@@ -4,14 +4,16 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.util.Base64
 import com.aicove.feature.agent.domain.model.AgentContext
+import com.aicove.feature.agent.domain.provider.AIProvider
+import com.aicove.feature.agent.domain.provider.ModelMetadataSource
+import com.aicove.feature.agent.domain.provider.ProviderFactory
 import com.aicove.feature.agent.domain.tool.ToolResult
-import com.aicove.feature.settings.data.remote.ModelMetadataService
-import com.aicove.feature.settings.data.repository.DefaultModelSettingsRepository
-import com.aicove.feature.settings.domain.model.AIProviderConfig
-import com.aicove.feature.settings.domain.model.ModelMetadata
-import com.aicove.feature.settings.domain.model.ProviderType
-import com.aicove.feature.settings.domain.repository.AIProviderRepository
-import com.aicove.feature.workspace.domain.FileAccessProvider
+import com.aicove.feature.agent.data.repository.DefaultModelSettingsRepository
+import com.aicove.feature.agent.domain.provider.model.AIProviderConfig
+import com.aicove.feature.agent.domain.provider.model.ModelMetadata
+import com.aicove.feature.agent.domain.provider.model.ProviderType
+import com.aicove.feature.agent.domain.repository.AIProviderRepository
+import com.aicove.core.workspace.FileAccessProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -87,18 +89,16 @@ class ViewImageToolTest {
                 coEvery { getDefaultProviderId() } returns provider.id
                 coEvery { getDefaultModel() } returns provider.defaultModel
             },
-            generalSettingsRepository = mockk(),
             visionModelSettingsRepository = mockk(),
-            modelMetadataService = mockk<ModelMetadataService> {
+            modelMetadataService = mockk<ModelMetadataSource> {
                 coEvery { resolve(provider.id, provider.type, provider.defaultModel) } returns
                     ModelMetadata(id = provider.defaultModel, contextTokens = 4096, supportsVision = true)
             },
             sessionUseCase = mockk(),
-            llmCallRecordDao = mockk(),
-            openAIApi = mockk(),
-            anthropicApi = mockk(),
-            geminiApi = mockk(),
-            requestConcurrencyLimiter = mockk(),
+            llmCallRecordRepository = mockk(),
+            providerFactory = mockk<ProviderFactory> {
+                coEvery { create(any(), any()) } returns mockk<AIProvider>(relaxed = true)
+            },
             appContext = RuntimeEnvironment.getApplication()
         )
         return tool.executeWithContext(

@@ -1,7 +1,7 @@
 package com.aicove.feature.agent.domain.tool.shizuku
 
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.BoundedOutput
+import com.aicove.feature.execution.domain.BoundedOutput
 import com.aicove.feature.agent.domain.shizuku.ShizukuManager
 import com.aicove.feature.agent.domain.shizuku.ShizukuState
 import com.aicove.feature.agent.domain.tool.AgentTool

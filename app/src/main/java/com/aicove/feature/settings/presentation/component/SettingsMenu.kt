@@ -1,5 +1,6 @@
 package com.aicove.feature.settings.presentation.component
 
+import com.aicove.core.ui.AppStatusPill
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -18,13 +19,11 @@ import com.aicove.core.theme.Spacing
 import com.aicove.core.theme.isDynamicColorSupported
 import com.aicove.core.theme.semanticColors
 import com.aicove.R
-import com.aicove.core.ui.AppStatusPill
-import com.aicove.feature.settings.data.repository.AppThemeMode
+import com.aicove.feature.settings.domain.model.AppThemeMode
 import com.aicove.feature.settings.data.repository.BackgroundSettingsRepository
-import com.aicove.feature.plugin.domain.PluginPage
-import com.aicove.feature.plugin.domain.PluginUiSlots
-import com.aicove.feature.plugin.presentation.pluginPageIcon
-import com.aicove.feature.plugin.presentation.currentLanguageTag
+import com.aicove.core.plugin.PluginPage
+import com.aicove.core.plugin.PluginUiSlots
+import com.aicove.core.ui.pluginPageIcon
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.BarChart2
 import compose.icons.feathericons.Book
@@ -53,7 +52,11 @@ import compose.icons.feathericons.Users
 import compose.icons.feathericons.Zap
 import com.aicove.feature.onboarding.domain.OnboardingStep
 import com.aicove.feature.onboarding.presentation.onboardingTarget
-import com.aicove.feature.terminal.data.repository.TerminalSettings
+import com.aicove.feature.terminal.domain.model.TerminalSettings
+import com.aicove.core.ui.SettingsDivider
+import com.aicove.core.ui.SettingsGroup
+import com.aicove.core.ui.SettingsGroupHeader
+import com.aicove.core.ui.SettingsRow
 
 /** 设置首页：每个分区一个可点击的二级菜单入口。 */
 @Composable

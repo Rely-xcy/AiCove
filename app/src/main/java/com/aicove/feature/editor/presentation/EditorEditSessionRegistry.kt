@@ -1,6 +1,6 @@
 package com.aicove.feature.editor.presentation
 
-import com.aicove.feature.plugin.presentation.PluginTextEdit
+import com.aicove.core.plugin.PluginTextEdit
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton

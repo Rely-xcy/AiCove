@@ -2,7 +2,7 @@ package com.aicove.feature.agent.domain.workflow
 
 import com.aicove.core.branding.BrandPaths
 import com.aicove.core.util.FileLogger
-import com.aicove.feature.agent.domain.container.ContainerInstaller
+import com.aicove.feature.execution.domain.ContainerInstaller
 import com.aicove.feature.agent.domain.model.AgentMessage
 import java.io.File
 import java.time.LocalDateTime

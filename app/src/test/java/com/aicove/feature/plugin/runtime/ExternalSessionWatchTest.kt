@@ -1,8 +1,11 @@
 package com.aicove.feature.plugin.runtime
 
 import com.aicove.feature.plugin.domain.PluginHostException
-import com.aicove.feature.plugin.domain.session.ExternalMessageBlock
-import com.aicove.feature.plugin.domain.session.ExternalSessionMessage
+import com.aicove.feature.agent.domain.session.external.ExternalMessageBlock
+import com.aicove.feature.agent.domain.session.external.ExternalSessionMessage
+import com.aicove.feature.agent.domain.session.external.ExternalSessionWatchApply
+import com.aicove.feature.agent.domain.session.external.ExternalSessionWatchEvent
+import com.aicove.feature.agent.domain.session.external.ExternalSessionWatchState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
